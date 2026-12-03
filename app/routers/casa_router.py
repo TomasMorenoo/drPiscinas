@@ -157,7 +157,7 @@ def actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, preci
     ).all()
     _fref = casa.fecha_reactivacion or casa.fecha_creacion
     for f in futuros:
-        es_mes_alta = bool(_fref and _fref.month == f.mes and _fref.year == f.anio)
+        es_mes_alta = bool(_fref and _fref.month == f.mes and _fref.year == f.anio and not casa.cobro_alta_inmediato)
         if es_mes_alta and _fref.day > 14:
             f.monto = 0.0
             continue
@@ -889,7 +889,7 @@ def perfil(id):
 
         prop_pend = 0.0
         es_prop_diferido = False
-        if _fref_h and _fref_h.month == h.mes and _fref_h.year == h.anio and _fref_h.day > 14:
+        if _fref_h and _fref_h.month == h.mes and _fref_h.year == h.anio and _fref_h.day > 14 and not casa.cobro_alta_inmediato:
             es_prop_diferido = True
             if casa.proporcional_pendiente and float(casa.proporcional_pendiente) > 0:
                 prop_pend = float(casa.proporcional_pendiente)
@@ -1089,6 +1089,7 @@ def toggle_casa(id):
         fecha_reac = datetime.now()
         fecha_inac = casa.fecha_inactivacion
         casa.fecha_reactivacion = fecha_reac
+        casa.cobro_alta_inmediato = False
         casa.activo = True
         casa.inactivado_por = None
         casa.fecha_inactivacion = None
@@ -1312,6 +1313,7 @@ def reanudar_casa(id):
     _now = datetime.now()
     fecha_reac = datetime(hasta.year, hasta.month, hasta.day, _now.hour, _now.minute)
     casa.fecha_reactivacion = fecha_reac
+    casa.cobro_alta_inmediato = False
     try:
         pb = float(casa.precio_base or 0)
     except Exception:

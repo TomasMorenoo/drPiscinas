@@ -145,6 +145,7 @@ def migrar_base_de_datos():
 
         print("Saldo a favor individual por casa...")
         _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS saldo_a_favor NUMERIC(10,2) DEFAULT 0;")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS cobro_alta_inmediato BOOLEAN NOT NULL DEFAULT FALSE;")
 
         print("Tabla push_subscriptions...")
         _run("""

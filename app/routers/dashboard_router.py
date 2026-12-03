@@ -66,7 +66,7 @@ def get_nombre_limpio(casa):
 def _calcular_extras_diferidos(casa, mes, anio, prop_cfg=None):
     """Retorna (monto, detalle) de productos diferidos para casas de alta día 15+ en el mes anterior."""
     _fref = casa.fecha_reactivacion or casa.fecha_creacion
-    if not _fref or _fref.day <= 14:
+    if casa.cobro_alta_inmediato or not _fref or _fref.day <= 14:
         return 0.0, []
     has_pend = casa.proporcional_pendiente is not None and float(casa.proporcional_pendiente) > 0
     prev_mes = 12 if mes == 1 else mes - 1
@@ -107,7 +107,7 @@ def _abono_display_wa(casa, mes, anio, hist, prop_cfg=None):
         _fc = casa.fecha_creacion
         if proporcional_aplica(_fc, prop_cfg) or (has_pend and _fc.month == mes and _fc.year == anio):
             fref = _fc
-    es_mes_alta = bool(fref and fref.month == mes and fref.year == anio)
+    es_mes_alta = bool(fref and fref.month == mes and fref.year == anio and not casa.cobro_alta_inmediato)
     if es_mes_alta:
         if fref.day <= 14:
             if casa.proporcional_pendiente is not None:
@@ -160,7 +160,7 @@ def _wa_breakdown(casa, mes, anio, hist, pausado=False, prop_cfg=None):
         fc = casa.fecha_creacion
         if proporcional_aplica(fc, prop_cfg) or (has_pend and fc.month == mes and fc.year == anio):
             fref = fc
-    es_mes_alta = bool(fref and fref.month == mes and fref.year == anio)
+    es_mes_alta = bool(fref and fref.month == mes and fref.year == anio and not casa.cobro_alta_inmediato)
     datos = casa.obtener_gastos_mensuales(mes, anio, hist=hist)
     curr_extras = float(datos.get("extras", 0))
     curr_detalle = obtener_detalle_productos(casa, mes, anio)
@@ -180,7 +180,7 @@ def _wa_breakdown(casa, mes, anio, hist, pausado=False, prop_cfg=None):
         _fref_ant = casa.fecha_reactivacion or casa.fecha_creacion
         _prev_mes = 12 if mes == 1 else mes - 1
         _prev_anio = anio - 1 if mes == 1 else anio
-        if (_fref_ant and _fref_ant.day > 14
+        if (_fref_ant and _fref_ant.day > 14 and not casa.cobro_alta_inmediato
                 and _fref_ant.month == _prev_mes and _fref_ant.year == _prev_anio
                 and (proporcional_aplica(_fref_ant, prop_cfg) or has_pend)):
             if casa.proporcional_pendiente and float(casa.proporcional_pendiente) > 0:
@@ -376,6 +376,7 @@ def aplicar_pago_en_cascada(casa, monto_ingresado, username, mes_contexto, anio_
 
     txn_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
     historiales = AbonoHistorico.query.filter_by(casa_id=casa.id).order_by(AbonoHistorico.anio.asc(), AbonoHistorico.mes.asc()).all()
+    historiales = [h for h in historiales if (h.anio, h.mes) <= (anio_contexto, mes_contexto)]
     plata = float(monto_ingresado)
 
     # Calcular el mes/anio mínimo a considerar según fecha_creacion de la casa
@@ -540,7 +541,9 @@ def calcular_saldos_anteriores_batch(mes, anio):
                     SELECT 1 FROM pausas p
                     WHERE p.casa_id = ah.casa_id
                       AND p.desde <= make_date(ah.anio, ah.mes, 1)
-                      AND (p.hasta IS NULL OR p.hasta >= make_date(ah.anio, ah.mes, 1))
+                      AND (p.hasta IS NULL
+                           OR (EXTRACT(DAY FROM p.hasta) = 1 AND p.hasta >= make_date(ah.anio, ah.mes, 1))
+                           OR p.hasta >= make_date(ah.anio, ah.mes, 1) + INTERVAL '1 month')
                 ) THEN COALESCE(prod_ext.extras, 0) + COALESCE(promo_ext.extras, 0) - COALESCE(ah.monto_pagado, 0)
                      WHEN c.fecha_creacion IS NOT NULL
                       AND (
@@ -558,6 +561,7 @@ def calcular_saldos_anteriores_batch(mes, anio):
                       AND EXTRACT(YEAR  FROM c.fecha_creacion)::int = ah.anio
                       AND EXTRACT(MONTH FROM c.fecha_creacion)::int = ah.mes
                       AND EXTRACT(DAY   FROM c.fecha_creacion)::int > 14
+                      AND NOT COALESCE(c.cobro_alta_inmediato, FALSE)
                       AND NOT (
                           c.fecha_reactivacion IS NOT NULL
                           AND (
@@ -590,6 +594,7 @@ def calcular_saldos_anteriores_batch(mes, anio):
                       AND EXTRACT(YEAR  FROM c.fecha_reactivacion)::int = ah.anio
                       AND EXTRACT(MONTH FROM c.fecha_reactivacion)::int = ah.mes
                       AND EXTRACT(DAY   FROM c.fecha_reactivacion)::int > 14
+                      AND NOT COALESCE(c.cobro_alta_inmediato, FALSE)
                      THEN -COALESCE(ah.monto_pagado, 0)
                      ELSE ah.monto
                           + COALESCE(prod_ext.extras, 0)
@@ -753,7 +758,7 @@ def index():
             _fc = casa.fecha_creacion
             if proporcional_aplica(_fc, _prop_cfg) or (_has_pendiente and _fc.month == mes and _fc.year == anio):
                 _fref_disp = _fc
-        _es_mes_alta_disp = bool(_fref_disp and _fref_disp.month == mes and _fref_disp.year == anio)
+        _es_mes_alta_disp = bool(_fref_disp and _fref_disp.month == mes and _fref_disp.year == anio and not casa.cobro_alta_inmediato)
         extras_diferidos, detalle_extras_diferidos = 0.0, []
         if pausado_mes:
             abono_mes = 0.0
@@ -783,7 +788,7 @@ def index():
         _prop_preview = 0.0
         _fref_prop = None
         _fref_check = casa.fecha_reactivacion or casa.fecha_creacion
-        if _fref_check and _fref_check.day > 14:
+        if _fref_check and _fref_check.day > 14 and not casa.cobro_alta_inmediato:
             if proporcional_aplica(_fref_check, _prop_cfg) or _has_pendiente:
                 _fref_prop = _fref_check
         if _fref_prop:
@@ -805,7 +810,7 @@ def index():
 
         # Extras diferidos: productos de mes de alta día 15+ se muestran en el mes siguiente
         _fref_alta = casa.fecha_reactivacion or casa.fecha_creacion
-        if _fref_alta and _fref_alta.day > 14 and (proporcional_aplica(_fref_alta, _prop_cfg) or _has_pendiente):
+        if _fref_alta and _fref_alta.day > 14 and not casa.cobro_alta_inmediato and (proporcional_aplica(_fref_alta, _prop_cfg) or _has_pendiente):
             if _fref_alta.month == mes and _fref_alta.year == anio:
                 extras = 0.0
         if not historial:
@@ -858,24 +863,8 @@ def index():
         else:
             estado_item = "pendiente"
 
-        prop_pendiente_val = 0.0
         es_prop_diferido_disp = bool(_es_mes_alta_disp and _fref_disp is not None and _fref_disp.day > 14)
-        if es_prop_diferido_disp:
-            if casa.proporcional_pendiente and float(casa.proporcional_pendiente) > 0:
-                prop_pendiente_val = float(casa.proporcional_pendiente)
-            else:
-                _next_m = 1 if mes == 12 else mes + 1
-                _next_a = anio + 1 if mes == 12 else anio
-                _h_next = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=_next_m, anio=_next_a).first()
-                if _h_next and getattr(_h_next, 'proporcional_anterior', None):
-                    prop_pendiente_val = float(_h_next.proporcional_anterior)
-                else:
-                    _dia_calc = _fref_disp.day
-                    _sem_calc = 3 if _dia_calc <= 21 else 4
-                    _dias_calc = [int(d) for d in (casa.dia_visita or '').split(',') if d.strip().isdigit()]
-                    if _dias_calc and max(_dias_calc) < _fref_disp.weekday():
-                        _sem_calc += 1
-                    prop_pendiente_val = round(float(casa.precio_base or 0) / 4 * max(0, 5 - _sem_calc), 2)
+        prop_pendiente_val = _prop_diferido_monto(casa, mes, anio, _fref_disp) if es_prop_diferido_disp else 0.0
 
         _txn = historial.transaccion_id if historial else None
         item_casa = {
@@ -902,6 +891,7 @@ def index():
             "pagado_atrasado": bool(_txn and (casa.id, _txn) in _cascade_txns),
             "prop_pendiente": prop_pendiente_val,
             "es_proporcional_diferido": es_prop_diferido_disp,
+            "extras_alta": _extras_reales_mes(casa, mes, anio, historial) if es_prop_diferido_disp else 0.0,
         }
 
         _skip_pausada = pausado_mes and total_mes <= 0.01 and saldo_anterior_visual <= 0.01
@@ -1227,6 +1217,82 @@ def toggle_pago(id):
     db.session.commit()
     return jsonify({"success": True, "url_wa": url_wa, "wa_chat_url": wa_chat_url})
 
+def _prop_diferido_monto(casa, mes, anio, fref):
+    if casa.proporcional_pendiente and float(casa.proporcional_pendiente) > 0:
+        return float(casa.proporcional_pendiente)
+    nm = 1 if mes == 12 else mes + 1
+    na = anio + 1 if mes == 12 else anio
+    h_next = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=nm, anio=na).first()
+    if h_next and getattr(h_next, 'proporcional_anterior', None):
+        return float(h_next.proporcional_anterior)
+    sem = 3 if fref.day <= 21 else 4
+    dias = [int(d) for d in (casa.dia_visita or '').split(',') if d.strip().isdigit()]
+    if dias and max(dias) < fref.weekday():
+        sem += 1
+    return round(float(casa.precio_base or 0) / 4 * max(0, 5 - sem), 2)
+
+
+def _extras_reales_mes(casa, mes, anio, hist=None):
+    total = 0.0
+    for v in casa.visitas:
+        if v.fecha.month != mes or v.fecha.year != anio:
+            continue
+        for vp in v.productos:
+            precio = float(vp.precio_unitario) if (hist and vp.precio_unitario) else float(vp.product.precio)
+            total += float(vp.cantidad) * precio
+        if v.promo:
+            total += float(v.promo.precio)
+    return round(total, 2)
+
+
+@dashboard_bp.route("/cobrar-alta/<int:id_historial>", methods=["POST"])
+@login_required
+@admin_required
+def cobrar_alta(id_historial):
+    registro = AbonoHistorico.query.get_or_404(id_historial)
+    casa = registro.casa
+    modo = (request.get_json(silent=True) or {}).get("modo")
+    if modo not in ("proporcional", "completo"):
+        return jsonify({"success": False, "error": "Modo inválido"}), 400
+    fref = None
+    for f in (casa.fecha_reactivacion, casa.fecha_creacion):
+        if f and f.month == registro.mes and f.year == registro.anio:
+            fref = f
+            break
+    if casa.cobro_alta_inmediato or not fref or fref.day <= 14 or float(registro.monto_pagado or 0) > 0.01:
+        return jsonify({"success": False, "error": "No aplica"}), 400
+
+    nm = 1 if registro.mes == 12 else registro.mes + 1
+    na = registro.anio + 1 if registro.mes == 12 else registro.anio
+    h_next = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=nm, anio=na).first()
+
+    monto = _prop_diferido_monto(casa, registro.mes, registro.anio, fref) if modo == "proporcional" else float(casa.precio_base or 0)
+
+    if h_next is not None:
+        ed, _ = _calcular_extras_diferidos(casa, nm, na)
+        pa = float(h_next.proporcional_anterior or 0)
+        h_next.monto = round(float(h_next.monto or 0) - pa - ed, 2)
+        h_next.proporcional_anterior = None
+
+    registro.monto = monto
+    registro.pagado = False
+    registro.mensaje_enviado = False
+    registro.cobrado_por = None
+    registro.fecha_pago = None
+    registro.transaccion_id = None
+    registro.detalle_pagos = None
+    casa.proporcional_pendiente = None
+    casa.cobro_alta_inmediato = True
+
+    registrar_auditoria(
+        current_user.username,
+        'COBRO_ALTA',
+        f"{casa.nombre_formateado()} — {nombre_mes(registro.mes)} {registro.anio} — {'con' if modo == 'proporcional' else 'sin'} proporcional — ${format_money(monto)}"
+    )
+    db.session.commit()
+    return jsonify({"success": True})
+
+
 @dashboard_bp.route("/marcar-pagado-directo/<int:id>", methods=["POST"])
 @login_required
 @admin_required
@@ -1305,7 +1371,7 @@ def sync_abonos():
             _fc = casa.fecha_creacion
             if proporcional_aplica(_fc, _prop_cfg_sync) or (_has_pend_sync and _fc.month == mes and _fc.year == anio):
                 _fref_sync = _fc
-        _es_mes_alta = bool(_fref_sync and _fref_sync.month == mes and _fref_sync.year == anio)
+        _es_mes_alta = bool(_fref_sync and _fref_sync.month == mes and _fref_sync.year == anio and not casa.cobro_alta_inmediato)
 
         if _casa_pausada_en_mes(casa, mes, anio, extras_v):
             abono_a_guardar = 0.0
@@ -1323,7 +1389,7 @@ def sync_abonos():
         prop = 0.0
         _fref_prop_sync = None
         _fref_check_sync = casa.fecha_reactivacion or casa.fecha_creacion
-        if _fref_check_sync and _fref_check_sync.day > 14:
+        if _fref_check_sync and _fref_check_sync.day > 14 and not casa.cobro_alta_inmediato:
             if proporcional_aplica(_fref_check_sync, _prop_cfg_sync) or _has_pend_sync:
                 _fref_prop_sync = _fref_check_sync
         if _fref_prop_sync:

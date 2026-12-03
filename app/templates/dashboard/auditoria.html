@@ -89,6 +89,8 @@
                                 <span class="badge bg-dark"><i class="bi bi-lock-fill me-1"></i>CERRÓ MES</span>
                             {% elif log.accion == 'ABRIR_MES' %}
                                 <span class="badge bg-warning text-dark"><i class="bi bi-unlock-fill me-1"></i>ABRIÓ MES</span>
+                            {% elif log.accion == 'COBRO_ALTA' %}
+                                <span class="badge bg-warning text-dark"><i class="bi bi-cash-coin me-1"></i>COBRO ALTA</span>
                             {% elif log.accion == 'CREAR_VISITA' %}
                                 <span class="badge bg-primary"><i class="bi bi-calendar-plus me-1"></i>NUEVA VISITA</span>
                             {% elif log.accion == 'EDITAR_VISITA' %}

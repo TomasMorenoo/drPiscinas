@@ -2,7 +2,9 @@
 {% block title %}Reporte Mensual - Dr. Piscinas{% endblock %}
 
 {% block content %}
+{% macro btn_cobrar_alta(item, mes, anio, estilo='') %}<button type="button" class="btn btn-sm btn-outline-primary shadow-sm" style="{{ estilo }}" onclick="abrirCobrarAlta(this)" data-id="{{ item.id_historial }}" data-nombre="{{ item.casa.nombre_formateado() }}" data-prop="{{ item.prop_pendiente }}" data-base="{{ item.casa.precio_base|float }}" data-extras="{{ item.extras_alta }}" data-mes="{{ mes }}" data-anio="{{ anio }}" title="Cobrar este mes"><i class="bi bi-cash-coin"></i></button>{% endmacro %}
 <style>
+button[data-sin-accion] { cursor: default; }
 /* ============================================================
    PRINT STYLES
    ============================================================ */
@@ -803,10 +805,11 @@
                                         </button>
                                     {% elif mes_congelado and item.id_historial %}
                                         {% if item.pagado %}
-                                            <button onclick="togglePago({{ item.id_historial }}, 'undo')" class="btn btn-sm {% if pagado_atrasado %}btn-secondary{% elif item.es_proporcional_diferido %}btn-warning text-dark{% else %}btn-success{% endif %}" title="{% if item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% else %}Pagado{% endif %}">
+                                            <button {% if item.es_proporcional_diferido %}data-sin-accion="1"{% else %}onclick="togglePago({{ item.id_historial }}, 'undo')"{% endif %} class="btn btn-sm {% if pagado_atrasado %}btn-secondary{% elif item.es_proporcional_diferido %}btn-warning text-dark{% else %}btn-success{% endif %}" title="{% if item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% else %}Pagado{% endif %}">
                                                 <i class="bi {% if pagado_atrasado %}bi-clock-history{% elif item.es_proporcional_diferido %}bi-arrow-right-circle-fill{% else %}bi-check-circle-fill{% endif %}"></i>
                                                 {% if item.prop_pendiente > 0 %}<span class="badge bg-warning text-dark ms-1" style="font-size:0.6rem;">Prop →</span>{% endif %}
                                             </button>
+                                            {% if item.es_proporcional_diferido %}{{ btn_cobrar_alta(item, mes, anio) }}{% endif %}
                                         {% else %}
                                             {% if item.tiene_telefono %}
                                             <a href="#" onclick="abrirWA(event, {{ item.id_historial }})" class="btn btn-sm btn-outline-success" title="WhatsApp">
@@ -863,25 +866,23 @@
                                         <i class="bi bi-pause-circle-fill fs-4"></i>
                                     </button>
                                 {% elif mes_congelado and item.id_historial %}
-                                    <div id="bloqueo-{{ item.id_historial }}" class="{% if not item.pagado %}d-none{% endif %}">
+                                    <div id="bloqueo-{{ item.id_historial }}" class="{% if not item.pagado %}d-none{% endif %}{% if item.es_proporcional_diferido %} d-flex gap-1{% endif %}">
                                         <button id="btn-deshacer-{{ item.id_historial }}"
-                                                onclick="togglePago({{ item.id_historial }}, 'undo')"
+                                                {% if item.es_proporcional_diferido %}data-sin-accion="1"{% else %}onclick="togglePago({{ item.id_historial }}, 'undo')"{% endif %}
                                                 class="btn btn-sm {% if pagado_atrasado %}btn-outline-secondary{% elif item.es_proporcional_diferido %}btn-outline-warning{% else %}btn-outline-success{% endif %} w-100 d-flex flex-column justify-content-center align-items-center shadow-sm"
-                                                style="border-style: dashed; height: 74px;" title="Clic para deshacer el pago">
+                                                style="border-style: dashed; height: 74px;" title="{% if item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% if item.prop_pendiente > 0 %}: ${{ item.prop_pendiente | pesos }}{% endif %}{% else %}Clic para deshacer el pago{% endif %}">
                                             {% if pagado_atrasado %}
                                                 <i class="bi bi-clock-history fs-4 mb-1 text-secondary" id="icon-bloqueo-{{ item.id_historial }}"></i>
                                                 <small class="fw-bold text-secondary" style="font-size: 0.65rem; line-height: 1;">SALDADO<br>EN {{ MESES_LARGO[item.historial_obj.fecha_pago.month - 1] | upper }}</small>
                                             {% elif item.es_proporcional_diferido %}
                                                 <i class="bi bi-arrow-right-circle-fill fs-4 mb-1" id="icon-bloqueo-{{ item.id_historial }}"></i>
                                                 <small class="fw-bold" style="font-size: 0.65rem; line-height: 1.2;">PROPORCIONAL<br>→ MES SIG.</small>
-                                                {% if item.prop_pendiente > 0 %}
-                                                    <span class="badge bg-warning text-dark mt-1" style="font-size:0.6rem;" title="Proporcional diferido al próximo mes: ${{ item.prop_pendiente | pesos }}">${{ item.prop_pendiente | pesos }}</span>
-                                                {% endif %}
                                             {% else %}
                                                 <i class="bi bi-check-circle-fill fs-4 mb-1" id="icon-bloqueo-{{ item.id_historial }}"></i>
                                                 <small class="fw-bold" style="font-size: 0.7rem;">PAGADO</small>
                                             {% endif %}
                                         </button>
+                                        {% if item.es_proporcional_diferido %}{{ btn_cobrar_alta(item, mes, anio, 'height: 74px;') }}{% endif %}
                                     </div>
 
                                     <div id="acciones-{{ item.id_historial }}"
@@ -1280,10 +1281,11 @@
                                             </button>
                                         {% elif mes_congelado and item.id_historial %}
                                             {% if item.pagado %}
-                                                <button onclick="togglePagoSimple({{ item.id_historial }}, this)" class="btn btn-sm {% if pagado_atrasado %}btn-secondary{% elif item.es_proporcional_diferido %}btn-warning text-dark{% else %}btn-success{% endif %}" title="{% if item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% else %}Deshacer estado{% endif %}">
+                                                <button {% if item.es_proporcional_diferido %}data-sin-accion="1"{% else %}onclick="togglePagoSimple({{ item.id_historial }}, this)"{% endif %} class="btn btn-sm {% if pagado_atrasado %}btn-secondary{% elif item.es_proporcional_diferido %}btn-warning text-dark{% else %}btn-success{% endif %}" title="{% if item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% else %}Deshacer estado{% endif %}">
                                                     <i class="bi {% if pagado_atrasado %}bi-clock-history{% elif item.es_proporcional_diferido %}bi-arrow-right-circle-fill{% else %}bi-check-circle-fill{% endif %}"></i>
                                                     {% if item.prop_pendiente > 0 %}<span class="badge bg-dark text-warning ms-1" style="font-size:0.6rem;" title="Proporcional diferido: ${{ item.prop_pendiente | pesos }}">${{ item.prop_pendiente | pesos }}</span>{% endif %}
                                                 </button>
+                                                {% if item.es_proporcional_diferido %}{{ btn_cobrar_alta(item, mes, anio) }}{% endif %}
                                             {% else %}
                                                 {% if item.monto_pagado > 0 or item.pagos_en_este_dashboard > 0 %}
                                                     <button onclick="marcarPagadoDirectoSimple({{ item.id_historial }}, this)" class="btn btn-sm btn-warning fw-bold text-dark" title="Saldar deuda">
@@ -1333,9 +1335,9 @@
                                     {% elif mes_congelado and item.id_historial %}
                                         <div class="d-flex justify-content-center gap-1">
                                             {% if item.pagado %}
-                                                <button onclick="togglePagoSimple({{ item.id_historial }}, this)"
+                                                <button {% if item.es_proporcional_diferido %}data-sin-accion="1"{% else %}onclick="togglePagoSimple({{ item.id_historial }}, this)"{% endif %}
                                                         class="btn btn-sm shadow-sm py-1 px-2 {% if pagado_atrasado %}btn-secondary{% elif item.es_proporcional_diferido %}btn-warning text-dark{% else %}btn-success{% endif %}"
-                                                        title="{% if pagado_atrasado %}Saldado en {{ MESES_LARGO[item.historial_obj.fecha_pago.month - 1] }}{% elif item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% else %}Pagado a tiempo{% endif %} - Clic para deshacer">
+                                                        title="{% if pagado_atrasado %}Saldado en {{ MESES_LARGO[item.historial_obj.fecha_pago.month - 1] }}{% elif item.es_proporcional_diferido %}Proporcional diferido al mes siguiente{% else %}Pagado a tiempo{% endif %}{% if not item.es_proporcional_diferido %} - Clic para deshacer{% endif %}">
                                                     {% if pagado_atrasado %}
                                                         <i class="bi bi-clock-history"></i>
                                                     {% elif item.es_proporcional_diferido %}
@@ -1347,6 +1349,7 @@
                                                         <i class="bi bi-check-circle-fill"></i>
                                                     {% endif %}
                                                 </button>
+                                                {% if item.es_proporcional_diferido %}{{ btn_cobrar_alta(item, mes, anio) }}{% endif %}
                                             {% else %}
                                                 {% if item.monto_pagado > 0 or item.pagos_en_este_dashboard > 0 %}
                                                     <button onclick="marcarPagadoDirectoSimple({{ item.id_historial }}, this)" class="btn btn-sm btn-warning shadow-sm py-1 px-3 flex-grow-1 fw-bold text-dark" title="Saldar el resto de la deuda">
@@ -2556,4 +2559,73 @@ if (document.readyState === 'loading') {
 window.addEventListener('hashchange', enfocarCasaTarget);
 </script>
 
+<div class="modal fade" id="modalCobrarAlta" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold"><i class="bi bi-cash-coin me-1"></i> Cobrar este mes — <span id="caNombre"></span></h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">¿Cómo querés cobrarle <span id="caMes"></span>?</p>
+        <div class="d-grid gap-3">
+          <button type="button" class="btn btn-outline-warning text-dark text-start p-2" onclick="confirmarCobrarAlta('proporcional')">
+            <div class="fw-bold mb-1"><i class="bi bi-percent me-1"></i> Con proporcional</div>
+            <div id="caTablaProp"></div>
+          </button>
+          <button type="button" class="btn btn-outline-primary text-dark text-start p-2" onclick="confirmarCobrarAlta('completo')">
+            <div class="fw-bold mb-1"><i class="bi bi-calendar-check me-1"></i> Sin proporcional (abono completo)</div>
+            <div id="caTablaComp"></div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+let _caId = null;
+function _caFmt(v) { return '$' + Math.round(v).toLocaleString('es-AR'); }
+function _caTabla(mesNom, mesSigNom, labelAbono, abono, extras, base) {
+    const fila = (l, v, cls = '') => `<tr class="${cls}"><td class="py-0">${l}</td><td class="py-0 text-end">${_caFmt(v)}</td></tr>`;
+    return `<table class="table table-sm table-bordered mb-0 bg-white small">
+        <tr class="table-light"><th colspan="2" class="py-0">${mesNom}</th></tr>
+        ${fila(labelAbono, abono)}${extras > 0 ? fila('Productos', extras) : ''}
+        ${fila('<b>Total</b>', abono + extras, 'fw-bold')}
+        <tr class="table-light"><th colspan="2" class="py-0">${mesSigNom}</th></tr>
+        ${fila('Abono base', base)}
+    </table>`;
+}
+function abrirCobrarAlta(btn) {
+    const d = btn.dataset;
+    const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    const mes = parseInt(d.mes), anio = parseInt(d.anio);
+    const mesNom = `${MESES[mes - 1]} ${anio}`;
+    const mesSigNom = `${MESES[mes % 12]} ${mes === 12 ? anio + 1 : anio}`;
+    const prop = parseFloat(d.prop) || 0, base = parseFloat(d.base) || 0, extras = parseFloat(d.extras) || 0;
+    _caId = d.id;
+    document.getElementById('caNombre').textContent = d.nombre;
+    document.getElementById('caMes').textContent = `en ${mesNom}`;
+    document.getElementById('caTablaProp').innerHTML = _caTabla(mesNom, mesSigNom, 'Proporcional', prop, extras, base);
+    document.getElementById('caTablaComp').innerHTML = _caTabla(mesNom, mesSigNom, 'Abono', base, extras, base);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCobrarAlta')).show();
+}
+function confirmarCobrarAlta(modo) {
+    if (!_caId) return;
+    document.querySelectorAll('#modalCobrarAlta .modal-body button').forEach(b => b.disabled = true);
+    fetch(`/dashboard/cobrar-alta/${_caId}`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': '{{ csrf_token() }}', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modo })
+    }).then(r => r.json()).then(res => {
+        if (res.success) { location.reload(); }
+        else {
+            alert(res.error || 'Error');
+            document.querySelectorAll('#modalCobrarAlta .modal-body button').forEach(b => b.disabled = false);
+        }
+    }).catch(() => {
+        alert('Error de conexión');
+        document.querySelectorAll('#modalCobrarAlta .modal-body button').forEach(b => b.disabled = false);
+    });
+}
+</script>
 {% endblock %}
