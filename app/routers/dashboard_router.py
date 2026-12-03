@@ -664,6 +664,7 @@ def calcular_saldos_anteriores_batch(mes, anio):
 @login_required
 @admin_required
 def index():
+    _auto_cerrar_mes_anterior()
     _now = datetime.now()
     mes_actual = _now.month
     anio_actual = _now.year
@@ -1337,7 +1338,28 @@ def sync_abonos():
     mes = request.form.get("mes", type=int)
     anio = request.form.get("anio", type=int)
     if not mes or not anio: return redirect(url_for('dashboard.index'))
-    
+    _cerrar_mes(mes, anio, current_user.username)
+    return redirect(url_for('dashboard.index', mes=mes, anio=anio))
+
+
+def _auto_cerrar_mes_anterior():
+    from app.models.configuracion import Configuracion
+    _now = datetime.now()
+    mes = 12 if _now.month == 1 else _now.month - 1
+    anio = _now.year - 1 if _now.month == 1 else _now.year
+    clave = f"{anio}-{mes:02d}"
+    if Configuracion.get('auto_cierre_ultimo') == clave:
+        return
+    try:
+        if not CierreMes.query.filter_by(mes=mes, anio=anio).first():
+            _cerrar_mes(mes, anio, 'SISTEMA (Cierre automático)')
+        Configuracion.set('auto_cierre_ultimo', clave)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
+def _cerrar_mes(mes, anio, usuario):
     cierre = CierreMes.query.filter_by(mes=mes, anio=anio).first()
     if not cierre:
         db.session.add(CierreMes(mes=mes, anio=anio))
@@ -1427,9 +1449,8 @@ def sync_abonos():
         db.session.add(nuevo)
 
     mes_nombre_s = nombre_mes(mes)
-    registrar_auditoria(current_user.username, 'CERRAR_MES', f"{mes_nombre_s} {anio}")
+    registrar_auditoria(usuario, 'CERRAR_MES', f"{mes_nombre_s} {anio}")
     db.session.commit()
-    return redirect(url_for('dashboard.index', mes=mes, anio=anio))
 
 @dashboard_bp.route("/unsync-abonos", methods=["POST"])
 @login_required
