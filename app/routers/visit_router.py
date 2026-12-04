@@ -14,6 +14,7 @@ from app.models.visit_media import VisitMedia
 from app.models.auditoria import AuditoriaLog
 from app.models.servicio import VisitServicio
 from app.services import servicios as serv_svc
+from app.services import promos as promo_svc
 from sqlalchemy import extract, func, case
 from sqlalchemy.orm import selectinload, joinedload
 from datetime import datetime, timedelta
@@ -28,6 +29,38 @@ visit_bp = Blueprint(
     __name__,
     url_prefix="/visits"
 )
+
+def _pares_productos(ids, cants):
+    return [(int(p), float(c)) for p, c in zip(ids, cants) if p and c and float(c) > 0]
+
+
+def _resolver_promo(pares, promo_id):
+    promo, faltantes = promo_svc.resolver(promo_svc.cantidades(pares), promo_id)
+    return promo, pares + list(faltantes.items())
+
+
+def _cargar_productos(visit_id, pares, usuario):
+    for p_id, cant in pares:
+        prod = Product.query.get(p_id)
+        if prod:
+            db.session.add(VisitProduct(visit_id=visit_id, product_id=p_id, cantidad=cant, precio_unitario=prod.precio))
+            mover_stock(prod.id, -cant, 'visita', usuario, visit_id=visit_id)
+
+
+def _visita_duplicada(casa_id, fecha, product_ids, excluir_id=None):
+    """Visita del mismo día que choca: comparten algún producto, o ninguna de las dos tiene productos."""
+    nuevos = {int(p) for p in product_ids if str(p).isdigit()}
+    q = Visit.query.filter_by(casa_id=casa_id, fecha=fecha).filter(
+        db.or_(Visit.observaciones == None, ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
+    )
+    if excluir_id:
+        q = q.filter(Visit.id != excluir_id)
+    for v in q.options(joinedload(Visit.usuario), selectinload(Visit.productos).joinedload(VisitProduct.product)).all():
+        previos = {vp.product_id for vp in v.productos}
+        if (not previos and not nuevos) or (previos & nuevos):
+            return v
+    return None
+
 
 def is_mes_cerrado(mes, anio):
     # AHORA MIRA EL CANDADO NUEVO
@@ -143,13 +176,17 @@ def crear_visit():
                     flash(f"❌ No podés cargar visitas anteriores al inicio del cliente ({desde}).", "error")
                     return redirect(url_for("visits.crear_visit"))
 
-        # Punto 2 Opción A: Detectar si ya existía una visita previa para esta casa y fecha
-        existente_previa = Visit.query.filter_by(
-            casa_id=casa_id,
-            fecha=fecha_obj
-        ).filter(
-            db.or_(Visit.observaciones == None, ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
-        ).first()
+        items_serv = serv_svc.items_desde_form(request.form)
+        errores_serv = serv_svc.validar(items_serv)
+        if errores_serv:
+            for e in errores_serv:
+                flash(e, "error")
+            return redirect(url_for("visits.crear_visit"))
+
+        pares = _pares_productos(product_ids, cantidades)
+        promo, pares = _resolver_promo(pares, promo_id)
+
+        existente_previa = _visita_duplicada(casa_id, fecha_obj.date(), [p for p, _ in pares])
         es_doble_visita = existente_previa is not None
 
         # Crear la visita principal
@@ -157,27 +194,14 @@ def crear_visit():
             casa_id=casa_id,
             fecha=fecha_obj,
             observaciones=request.form.get("observaciones", "").strip(),
-            promo_id=promo_id if promo_id else None,
+            promo_id=promo.id if promo else None,
             usuario_id=current_user.id 
         )
         db.session.add(visit)
         db.session.commit()
 
-        # Cargar los productos asociados (VisitProduct)
-        for p_id, cant in zip(product_ids, cantidades):
-            if p_id and cant:
-                prod = Product.query.get(p_id)
-                if prod:
-                    vp = VisitProduct(
-                        visit_id=visit.id,
-                        product_id=p_id,
-                        cantidad=float(cant),
-                        precio_unitario=prod.precio  # Congelamos el precio actual aquí
-                    )
-                    db.session.add(vp)
-                    mover_stock(prod.id, -float(cant), 'visita', current_user.username, visit_id=visit.id)
-
-        serv_svc.guardar_en_visita(visit, serv_svc.items_desde_form(request.form))
+        _cargar_productos(visit.id, pares, current_user.username)
+        serv_svc.guardar_en_visita(visit, items_serv)
 
         if es_doble_visita:
             if existente_previa.usuario_id == current_user.id:
@@ -274,6 +298,7 @@ def crear_visit():
             "fecha": v.fecha.strftime("%Y-%m-%d"),
             "usuario": usuario_nom,
             "productos": detalles_prod or "Sin productos",
+            "product_ids": [str(vp.product_id) for vp in v.productos],
             "observaciones": v.observaciones or ""
         })
 
@@ -284,7 +309,8 @@ def crear_visit():
         promos=promos,
         ultima_visita=ultima_visita,
         visitas_recientes_json=json.dumps(visitas_cache_data),
-        servicios=serv_svc.catalogo_activo()
+        servicios=serv_svc.catalogo_activo(),
+        promos_auto=promo_svc.promos_auto()
     )
 
 @visit_bp.route("/delete/<int:id>", methods=["POST"])
@@ -337,32 +363,33 @@ def editar_visit(id):
                 flash(f"❌ No podés mover la visita a antes del inicio del cliente ({desde_e}).", "error")
                 return redirect(url_for("visits.listar_visits"))
 
+        previos = {vs.id: float(vs.precio or 0) for vs in visit.servicios}
+        items_serv = serv_svc.items_desde_form(request.form)
+        errores_serv = serv_svc.validar(items_serv, previos)
+        if errores_serv:
+            for e in errores_serv:
+                flash(e, "error")
+            return redirect(url_for("visits.editar_visit", id=id))
+
+        pares = _pares_productos(request.form.getlist("product_id[]"), request.form.getlist("cantidad[]"))
+        promo, pares = _resolver_promo(pares, request.form.get("promo_id"))
+
         visit.casa_id = nueva_casa_id
         visit.fecha = nueva_fecha
         visit.observaciones = request.form.get("observaciones", "").strip()
-        visit.promo_id = request.form.get("promo_id") or None
+        visit.promo_id = promo.id if promo else None
         
         vps_old = VisitProduct.query.filter_by(visit_id=id).all()
         for vp in vps_old:
             mover_stock(vp.product_id, float(vp.cantidad), 'ajuste', current_user.username, motivo='edición visita')
             db.session.delete(vp)
 
-        product_ids = request.form.getlist("product_id[]")
-        cantidades = request.form.getlist("cantidad[]")
+        _cargar_productos(id, pares, current_user.username)
 
-        for p_id, cant in zip(product_ids, cantidades):
-            if p_id and cant:
-                prod = Product.query.get(p_id)
-                if prod:
-                    vp = VisitProduct(visit_id=id, product_id=p_id, cantidad=float(cant), precio_unitario=prod.precio)
-                    db.session.add(vp)
-                    mover_stock(prod.id, -float(cant), 'visita', current_user.username, visit_id=id)
-
-        previos = {vs.id: float(vs.precio or 0) for vs in visit.servicios}
         for vs in list(visit.servicios):
             visit.servicios.remove(vs)
         db.session.flush()
-        serv_svc.guardar_en_visita(visit, serv_svc.items_desde_form(request.form), previos)
+        serv_svc.guardar_en_visita(visit, items_serv, previos)
 
         registrar_auditoria(
             current_user.username, 'EDITAR_VISITA',
@@ -481,41 +508,30 @@ def sync_offline():
     # Reservamos el timestamp inmediatamente para evitar condiciones de carrera concurrentes
     _PROCESSED_OFFLINE_RECENT[key_reciente] = ahora_ts
 
-    # Punto 2 Opción A: Detectar si ya existe visita previa para esta casa y fecha (sea del mismo usuario o de otro)
-    existente_previa = Visit.query.filter_by(
-        casa_id=casa_id,
-        fecha=fecha_obj
-    ).filter(
-        db.or_(Visit.observaciones == None, ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
-    ).first()
+    items_serv = data.get("servicios") or []
+    if serv_svc.validar(items_serv):
+        _PROCESSED_OFFLINE_RECENT.pop(key_reciente, None)
+        return jsonify({"ok": False, "error": "servicio_sin_precio"}), 400
+
+    prods_data = data.get("productos") or []
+    pares = _pares_productos([p.get("product_id") for p in prods_data], [p.get("cantidad") for p in prods_data])
+    promo, pares = _resolver_promo(pares, data.get("promo_id"))
+
+    existente_previa = _visita_duplicada(casa_id, fecha_obj.date(), [p for p, _ in pares])
     es_doble_visita = existente_previa is not None
 
     visit = Visit(
         casa_id=casa_id,
         fecha=fecha_obj,
         observaciones=data.get("observaciones", "").strip(),
-        promo_id=data.get("promo_id") or None,
+        promo_id=promo.id if promo else None,
         usuario_id=current_user.id
     )
     db.session.add(visit)
     db.session.commit()
 
-    for prod in data.get("productos", []):
-        p_id = prod.get("product_id")
-        cant = prod.get("cantidad")
-        if p_id and cant:
-            product = Product.query.get(p_id)
-            if product:
-                vp = VisitProduct(
-                    visit_id=visit.id,
-                    product_id=p_id,
-                    cantidad=float(cant),
-                    precio_unitario=product.precio
-                )
-                db.session.add(vp)
-                mover_stock(product.id, -float(cant), 'visita', current_user.username, visit_id=visit.id)
-
-    serv_svc.guardar_en_visita(visit, data.get("servicios") or [])
+    _cargar_productos(visit.id, pares, current_user.username)
+    serv_svc.guardar_en_visita(visit, items_serv)
     db.session.commit()
 
     _PROCESSED_OFFLINE_RECENT[key_reciente] = ahora_ts
@@ -568,12 +584,8 @@ def check_duplicate():
     # Buscamos si existe una visita para esa casa en esa fecha exacta
     # Nota: Filtramos para que NO tome como duplicado un [EXTRA_MANUAL] o [DEUDA_ANTERIOR] 
     # ya que eso sí podría convivir con una visita real.
-    existente = Visit.query.filter_by(casa_id=casa_id, fecha=fecha).filter(
-        db.or_(Visit.observaciones == None, ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
-    ).options(
-        joinedload(Visit.usuario),
-        selectinload(Visit.productos).joinedload(VisitProduct.product)
-    ).first()
+    ids = [p for p in (request.args.get('product_ids') or '').split(',') if p]
+    existente = _visita_duplicada(casa_id, fecha, ids)
 
     if existente:
         detalles_prod = ", ".join([f"{vp.cantidad:g} {vp.product.nombre}" for vp in existente.productos if vp.product])
@@ -584,6 +596,7 @@ def check_duplicate():
             "detalles": detalles_txt,
             "usuario": usuario_nom,
             "productos": detalles_prod or "Sin productos",
+            "product_ids": [str(vp.product_id) for vp in existente.productos],
             "observaciones": existente.observaciones or ""
         })
     
@@ -615,6 +628,7 @@ def api_recent_today():
             "fecha": v.fecha.strftime("%Y-%m-%d"),
             "usuario": usuario_nom,
             "productos": detalles_prod or "Sin productos",
+            "product_ids": [str(vp.product_id) for vp in v.productos],
             "observaciones": v.observaciones or ""
         })
 

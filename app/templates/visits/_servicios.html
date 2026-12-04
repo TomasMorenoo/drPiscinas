@@ -8,7 +8,7 @@
         <select name="servicio_id[]" class="form-select form-select-sm srv-select" onchange="srvCambio(this)" style="border-radius:10px;">
             <option value="">Elegí un servicio...</option>
             {% for s in servicios %}
-            <option value="{{ s.id }}"{% if ve and s.precio is not none %} data-precio="{{ s.precio | pesos }}"{% endif %}{% if vs and vs.servicio_id == s.id %} selected{% endif %}>{{ s.nombre }}</option>
+            <option value="{{ s.id }}"{% if ve and s.precio is not none %} data-precio="{{ s.precio | pesos }}"{% endif %}{% if s.precio is none %} data-sin-precio="1"{% endif %}{% if vs and vs.servicio_id == s.id %} selected{% endif %}>{{ s.nombre }}</option>
             {% endfor %}
             <option value="otro"{% if es_otro %} selected{% endif %}>✏️ Otro (escribir)</option>
         </select>
@@ -20,7 +20,7 @@
     <div class="input-group input-group-sm mt-2">
         <span class="input-group-text">$</span>
         <input type="text" inputmode="numeric" name="servicio_precio[]" class="form-control srv-precio" oninput="srvFormato(this)"
-               placeholder="{{ 'Precio' if ve else 'Precio (opcional)' }}" value="{{ vs.precio | pesos if (ve and vs) else '' }}">
+               placeholder="Precio" value="{{ vs.precio | pesos if (ve and vs) else '' }}">
     </div>
     <div class="form-check mt-2 srv-cat-wrap" style="display:none;">
         <input type="checkbox" class="form-check-input srv-cat" onchange="this.closest('.servicio-row').querySelector('.srv-cat-val').value = this.checked ? '1' : '0'">
@@ -79,6 +79,13 @@
             const v = row.querySelector('.srv-select').value;
             if (!v) errs.push('Hay un servicio sin elegir');
             else if (v === 'otro' && !row.querySelector('.srv-desc').value.trim()) errs.push('Falta la descripción de un servicio');
+            else {
+                const opt = row.querySelector('.srv-select').selectedOptions[0];
+                const sinPrecio = v === 'otro' || (opt && opt.dataset.sinPrecio);
+                const nombre = v === 'otro' ? row.querySelector('.srv-desc').value.trim() : opt.text;
+                if (sinPrecio && !row.querySelector('.srv-prev').value && !row.querySelector('.srv-precio').value.replace(/[^0-9]/g, '').replace(/^0+/, ''))
+                    errs.push(`Falta el precio de "${nombre}"`);
+            }
         });
         return errs;
     }

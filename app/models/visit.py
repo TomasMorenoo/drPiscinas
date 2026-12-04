@@ -58,11 +58,18 @@ class Visit(db.Model):
         if self.promo and self.promo.precio:
             total += float(self.promo.precio)
 
+        from app.services.promos import cobertura
+        cub = cobertura(self)
         for vp in self.productos:
+            cant = float(vp.cantidad)
+            usado = min(cant, cub.get(vp.product_id, 0.0))
+            if usado:
+                cub[vp.product_id] -= usado
+                cant -= usado
             if mes_cerrado and vp.precio_unitario:
-                total += float(vp.cantidad) * float(vp.precio_unitario)
+                total += cant * float(vp.precio_unitario)
             else:
-                total += float(vp.cantidad) * float(vp.product.precio)
+                total += cant * float(vp.product.precio)
 
         for vs in self.servicios:
             total += float(vs.precio or 0)

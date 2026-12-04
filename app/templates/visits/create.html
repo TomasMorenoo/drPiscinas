@@ -409,7 +409,7 @@
     </div>
 </div>
 
-<script src="{{ url_for('static', filename='offline-visits.js') }}?v=7"></script>
+<script src="{{ url_for('static', filename='offline-visits.js') }}?v=8"></script>
 {% if visitas_recientes_json %}
 <script>
     try {
@@ -444,21 +444,84 @@
         updateFechaDisplay();
         bypassDuplicateCheck = false;
         actualizarCasasFiltradas();
-        verificarDuplicado();
     });
 
     // ── Promo display ──
     const promoSelect = document.getElementById('promo_select');
     const promoDisplay = document.getElementById('promo-display');
-    promoSelect.addEventListener('change', function() {
-        if (this.value) {
-            promoDisplay.textContent = this.options[this.selectedIndex].text.split('(')[0].trim();
+    const PROMOS_AUTO = {{ promos_auto | tojson }};
+    let promoManual = false;
+    function mostrarPromo(auto) {
+        if (promoSelect.value) {
+            promoDisplay.textContent = promoSelect.options[promoSelect.selectedIndex].text.split('(')[0].trim() + (auto ? ' · auto' : '');
             promoDisplay.classList.remove('ph');
         } else {
             promoDisplay.textContent = 'Sin promo';
             promoDisplay.classList.add('ph');
         }
+    }
+    function cantidadesActuales() {
+        const m = {};
+        document.querySelectorAll('.producto-row').forEach(row => {
+            const pid = row.querySelector('.product-select').value;
+            const q = parseFloat(row.querySelector('.qty-input').value);
+            if (pid && q > 0) m[pid] = (m[pid] || 0) + q;
+        });
+        return m;
+    }
+    function recalcularPromo() {
+        if (promoManual) return;
+        const m = cantidadesActuales();
+        const p = PROMOS_AUTO.find(p => p.auto && p.productos.every(pp => (m[pp.product_id] || 0) >= pp.cantidad));
+        promoSelect.value = p ? p.id : '';
+        mostrarPromo(!!p);
+    }
+    function agregarProductoCon(pid, cant) {
+        agregarProducto();
+        const row = document.getElementById('productos-container').lastElementChild;
+        const sel = row.querySelector('.product-select');
+        sel.value = pid;
+        if (!sel.value) { row.remove(); return; }
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        const lbl = row.querySelector('.product-pick-label');
+        lbl.textContent = sel.options[sel.selectedIndex].text.replace(/\s*\([^)]+\)$/, '');
+        lbl.classList.remove('text-muted');
+        row.querySelector('.qty-input').value = cant;
+        colapsar(row);
+    }
+    promoSelect.addEventListener('change', function() {
+        promoManual = !!this.value;
+        if (this.value) {
+            const p = PROMOS_AUTO.find(p => p.id === this.value);
+            if (p) {
+                const m = cantidadesActuales();
+                p.productos.forEach(pp => {
+                    const falta = Math.round((pp.cantidad - (m[pp.product_id] || 0)) * 100) / 100;
+                    if (falta > 0) agregarProductoCon(pp.product_id, falta);
+                });
+            }
+            mostrarPromo(false);
+        } else {
+            recalcularPromo();
+        }
     });
+    document.getElementById('productos-container').addEventListener('click', () => setTimeout(recalcularPromo));
+    document.getElementById('productos-container').addEventListener('change', () => setTimeout(recalcularPromo));
+
+    function idsProductosActuales() {
+        return Array.from(document.querySelectorAll('.producto-row .product-select')).map(s => s.value).filter(Boolean);
+    }
+    function chocan(prevIds) {
+        if (!Array.isArray(prevIds)) return true;
+        const a = new Set(prevIds.map(String));
+        const b = idsProductosActuales();
+        if (!a.size && !b.length) return true;
+        return b.some(x => a.has(String(x)));
+    }
+    function cacheDuplicado(casaId, fecha) {
+        if (typeof getCachedTodayVisits !== 'function') return null;
+        return getCachedTodayVisits().find(v => String(v.casa_id) === String(casaId) && v.fecha === fecha && chocan(v.product_ids)) || null;
+    }
 
     // ── Autocomplete casa ──
     const searchInput = document.getElementById('casa_search');
@@ -524,7 +587,6 @@
                     hiddenInput.value = match.id;
                     casaOkIcon.classList.remove('d-none');
                     autocompleteList.style.display = 'none';
-                    verificarDuplicado();
                 });
                 autocompleteList.appendChild(item);
             });
@@ -598,7 +660,7 @@
     async function verificarDuplicadoOffline(casaId, fecha) {
         if (!casaId || !fecha) return null;
         const pending = await getPendingVisits().catch(() => []);
-        return pending.find(p => String(p.casa_id) === String(casaId) && p.fecha === fecha);
+        return pending.find(p => String(p.casa_id) === String(casaId) && p.fecha === fecha && chocan((p.productos || []).map(x => x.product_id)));
     }
 
     function mostrarModalDuplicado(mensajeDetalles, onAceptar, onCancelar) {
@@ -763,6 +825,7 @@
         cerrarModalQty();
         const sel = row.querySelector('.product-select');
         if (sel.value) colapsar(row);
+        recalcularPromo();
     }
 
     document.getElementById('modal-qty').addEventListener('click', function(e) {
@@ -908,7 +971,7 @@
                     return;
                 }
                 if (typeof getCachedTodayVisit === 'function') {
-                    const cached = getCachedTodayVisit(hiddenInput.value, fechaInput.value);
+                    const cached = cacheDuplicado(hiddenInput.value, fechaInput.value);
                     if (cached) {
                         const msg = `⚠️ Ya existe una visita registrada en el sistema para esta fecha.\nCargada por: ${cached.usuario || 'otro empleado'}\nProductos: ${cached.productos || 'Sin productos'}\nObservaciones: ${cached.observaciones || 'Ninguna'}`;
                         mostrarModalDuplicado(msg, async function() {
@@ -953,7 +1016,7 @@
             try {
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 2500);
-                const r = await fetch(`/visits/check_duplicate?casa_id=${casaId}&fecha=${fecha}`, { signal: controller.signal });
+                const r = await fetch(`/visits/check_duplicate?casa_id=${casaId}&fecha=${fecha}&product_ids=${idsProductosActuales().join(',')}`, { signal: controller.signal });
                 clearTimeout(timeoutId);
 
                 if (!r.ok) throw new Error('Servidor inalcanzable');
@@ -985,7 +1048,7 @@
                         return;
                     }
                     if (typeof getCachedTodayVisit === 'function') {
-                        const cached = getCachedTodayVisit(casaId, fecha);
+                        const cached = cacheDuplicado(casaId, fecha);
                         if (cached) {
                             const msg = `⚠️ Ya existe una visita registrada en el sistema para esta fecha.\nCargada por: ${cached.usuario || 'otro empleado'}\nProductos: ${cached.productos || 'Sin productos'}\nObservaciones: ${cached.observaciones || 'Ninguna'}`;
                             mostrarModalDuplicado(msg, async function() {

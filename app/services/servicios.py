@@ -31,27 +31,40 @@ def items_desde_form(form):
                  catalogo=g(cats, i) in ('1', 'true', 'on', True), previo_id=g(prevs, i)) for i in range(n)]
 
 
+def _resolver(it, previos):
+    sid = str(it.get('servicio_id') or '').strip()
+    desc = (it.get('descripcion') or '').strip()[:150]
+    precio = _parse(it.get('precio'))
+    serv = Servicio.query.get(int(sid)) if sid.isdigit() else None
+    if serv and not desc:
+        desc = serv.nombre
+    if precio is None:
+        prev = str(it.get('previo_id') or '')
+        if prev.isdigit() and int(prev) in previos:
+            precio = previos[int(prev)]
+        elif serv and serv.precio is not None:
+            precio = float(serv.precio)
+    return serv, desc, precio
+
+
+def validar(items, previos=None):
+    """Errores de servicios sin precio (ni cargado ni en catálogo)."""
+    errores = []
+    for it in items or []:
+        _, desc, precio = _resolver(it, previos or {})
+        if desc and (precio is None or precio <= 0):
+            errores.append(f'El servicio "{desc}" no tiene precio. Cargá uno.')
+    return errores
+
+
 def guardar_en_visita(visit, items, previos=None):
     """Crea VisitServicio para la visita. previos: {id: precio} de servicios anteriores de la misma visita."""
     previos = previos or {}
     creados = []
     for it in items or []:
-        sid = str(it.get('servicio_id') or '').strip()
-        desc = (it.get('descripcion') or '').strip()[:150]
-        precio = _parse(it.get('precio'))
-        serv = Servicio.query.get(int(sid)) if sid.isdigit() else None
-        if serv and not desc:
-            desc = serv.nombre
-        if not desc:
+        serv, desc, precio = _resolver(it, previos)
+        if not desc or precio is None:
             continue
-        if precio is None:
-            prev = str(it.get('previo_id') or '')
-            if prev.isdigit() and int(prev) in previos:
-                precio = previos[int(prev)]
-            elif serv and serv.precio is not None:
-                precio = float(serv.precio)
-            else:
-                precio = 0.0
         if not serv and it.get('catalogo'):
             serv = buscar_similar(desc)
             if not serv:

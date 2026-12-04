@@ -123,6 +123,7 @@ async function savePendingVisit(data) {
       fecha: data.fecha,
       usuario: 'vos (guardada sin conexión)',
       productos: prodsTxt,
+      product_ids: (data.productos || []).map(p => String(p.product_id)),
       observaciones: data.observaciones || ''
     }]);
   } catch (err) {

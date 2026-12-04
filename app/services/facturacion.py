@@ -112,16 +112,25 @@ def productos_mes(casa, mes, anio, congelado):
     total = 0.0
     agrupado = {}
     promos = []
+    from app.services.promos import cobertura
     for v in casa.visitas:
         if v.fecha.month != mes or v.fecha.year != anio:
             continue
+        cub = cobertura(v)
         for vp in v.productos:
+            cant = float(vp.cantidad)
+            usado = min(cant, cub.get(vp.product_id, 0.0))
+            if usado:
+                cub[vp.product_id] -= usado
+                cant -= usado
+            if cant <= 0:
+                continue
             precio = float(vp.precio_unitario) if (congelado and vp.precio_unitario) else float(vp.product.precio)
-            total += float(vp.cantidad) * precio
+            total += cant * precio
             nombre = vp.product.nombre.strip()
             unidad = (vp.product.unidad or '').strip()
             item = agrupado.setdefault((nombre, unidad), [nombre, unidad, 0.0])
-            item[2] += float(vp.cantidad)
+            item[2] += cant
         if v.promo:
             total += float(v.promo.precio)
             promos.append(v.promo.nombre)
