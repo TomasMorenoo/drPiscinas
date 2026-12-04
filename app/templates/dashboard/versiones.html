@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Versiones{% endblock %}
+
+{% block content %}
+{% from 'partials/tabs.html' import auditoria_tabs with context %}{{ auditoria_tabs() }}
+<div class="d-flex align-items-center mb-4 gap-3">
+    <h1 class="h3 mb-0 text-gray-800"><i class="bi bi-stars me-2"></i>Versiones</h1>
+    <span class="badge bg-secondary fs-6 fw-normal">Actual: {{ versiones[0].version if versiones else '' }}</span>
+</div>
+
+{% for e in versiones %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body p-3">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge {% if loop.first %}bg-primary{% else %}bg-secondary{% endif %} fs-6">{{ e.version }}</span>
+            <span class="text-muted small">{{ e.fecha }}</span>
+        </div>
+        <ul class="mb-0 ps-3 small">
+            {% for it in e['items'] %}
+            <li class="mb-1">{{ it.texto }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% else %}
+<div class="text-muted text-center py-5">Sin versiones registradas.</div>
+{% endfor %}
+{% endblock %}

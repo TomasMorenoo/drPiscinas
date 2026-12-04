@@ -1780,6 +1780,16 @@ def api_cotizacion_dolar():
         return jsonify({"ok": False, "error": str(e)}), 502
 
 
+@dashboard_bp.route("/versiones")
+@login_required
+def versiones():
+    if not (current_user.is_admin() or current_user.username == 'root'):
+        flash("No tenés permisos para ver esta sección.", "error")
+        return redirect(url_for('main.home'))
+    from app.changelog import CHANGELOG
+    return render_template("dashboard/versiones.html", versiones=CHANGELOG)
+
+
 @dashboard_bp.route("/auditoria")
 @login_required
 def auditoria():

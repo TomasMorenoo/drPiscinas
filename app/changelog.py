@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.7.0",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Auditoría → pestaña Versiones: historial de novedades de cada versión.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.6.1",
         "fecha": "04/12/2026",
         "items": [
@@ -34,6 +41,56 @@ CHANGELOG = [
         "fecha": "04/12/2026",
         "items": [
             {"texto": "Cartel de novedades: al entrar a una versión nueva vas a ver un resumen de lo que cambió."},
+        ],
+    },
+    {
+        "version": "V2.4.1",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Los servicios sin precio en el catálogo piden cargar un precio en la visita."},
+            {"texto": "Promos automáticas: al cargar 5 kg de pastillas se aplica sola la promo, y al elegir la promo se agregan los productos."},
+            {"texto": "Doble visita: solo avisa si las dos visitas comparten productos."},
+        ],
+    },
+    {
+        "version": "V2.4.0",
+        "fecha": "03/12/2026",
+        "items": [
+            {"texto": "Servicios: carga de trabajos extra en la visita, desde el catálogo o escribiéndolos (también sin conexión)."},
+            {"texto": "Catálogo de servicios con precio sugerido opcional.", "admin": True},
+            {"texto": "WhatsApp: sección \"Extras\" con cada servicio y su monto.", "admin": True},
+            {"texto": "Dashboard: ícono ⓘ en Productos con el detalle de productos y servicios.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.3.0",
+        "fecha": "03/12/2026",
+        "items": [
+            {"texto": "Cálculo unificado de proporcionales, productos y saldos: dashboard, perfil, WhatsApp y planilla muestran los mismos números.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.2.1",
+        "fecha": "02/12/2026",
+        "items": [
+            {"texto": "Cierre automático del mes anterior al entrar al Panel de Control.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.2.0",
+        "fecha": "02/12/2026",
+        "items": [
+            {"texto": "Botón \"Cobrar este mes\" en altas con proporcional diferido: con proporcional o abono completo.", "admin": True},
+            {"texto": "Arreglos en saldos a favor y en meses con pausa.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.1.1",
+        "fecha": "12/11/2026",
+        "items": [
+            {"texto": "Carga de visitas sin conexión, con detección de visitas duplicadas."},
+            {"texto": "Orden natural de lotes en casas, dashboard y grupos."},
+            {"texto": "Versión del sistema visible en el login."},
         ],
     },
 ]
