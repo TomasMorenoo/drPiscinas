@@ -28,19 +28,20 @@
                         <span class="text-uppercase small fw-bold text-muted d-block mb-1">Promo Aplicada</span>
                         <div class="d-flex align-items-center">
                             <i class="bi bi-star-fill text-warning me-2 fs-5"></i>
-                            <span class="fw-bold fs-5">{{ visit.promo.nombre }}</span>
+                            <span class="fw-bold fs-5">{{ visit.promo.nombre }}{% if visit.promo_cantidad and visit.promo_cantidad > 1 %} ×{{ visit.promo_cantidad }}{% endif %}</span>
                         </div>
                     </div>
                     {% endif %}
 
-                    {% if visit.productos %}
+                    {% set sueltos = visit.productos_sueltos() %}
+                    {% if sueltos %}
                     <div class="mb-4">
                         <span class="text-uppercase small fw-bold text-muted d-block mb-2">Productos Extras Utilizados</span>
                         <ul class="list-group list-group-flush border rounded">
-                            {% for vp in visit.productos %}
+                            {% for vp, cant in sueltos %}
                             <div class="list-group-item d-flex justify-content-between align-items-center py-2 bg-light">
                                 <span><i class="bi bi-box-seam me-2 text-secondary"></i>{{ vp.product.nombre }}</span>
-                                <span class="badge bg-secondary rounded-pill fs-6">{{ vp.cantidad | num }} {{ vp.product.unidad }}</span>
+                                <span class="badge bg-secondary rounded-pill fs-6">{{ cant | num }} {{ vp.product.unidad }}</span>
                             </div>
                             {% endfor %}
                         </ul>

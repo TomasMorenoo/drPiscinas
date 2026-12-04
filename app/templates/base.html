@@ -284,19 +284,10 @@
                         Configuración
                     </a>
                     <ul class="dropdown-menu">
+                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill me-2 text-secondary"></i>Catálogo</a></li>
+                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill me-2 text-secondary"></i>Ubicaciones</a></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('users.listar_usuarios') }}"><i class="bi bi-person-badge-fill me-2 text-secondary"></i>Empleados</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill me-2 text-secondary"></i>Productos</a></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('promo.listar_promos') }}"><i class="bi bi-tag-fill me-2 text-secondary"></i>Promociones</a></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('servicios.listar_servicios') }}"><i class="bi bi-tools me-2 text-secondary"></i>Servicios</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('grupos.listar_grupos') }}"><i class="bi bi-collection-fill me-2 text-secondary"></i>Grupos de Clientes</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill me-2 text-secondary"></i>Countries</a></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('barrio.listar_barrios') }}"><i class="bi bi-map-fill me-2 text-secondary"></i>Barrios</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp me-2 text-secondary"></i>Mensajes WhatsApp</a></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('config.extras_masivos') }}"><i class="bi bi-boxes me-2 text-secondary"></i>Productos Extra</a></li>
+                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp me-2 text-secondary"></i>Cobros y mensajes</a></li>
                     </ul>
                 </li>
                 {% endif %}
@@ -391,15 +382,10 @@
         {% if current_user.is_admin() %}
         <a class="drawer-cell" href="{{ url_for('estadisticas.index') }}"><i class="bi bi-bar-chart"></i>Estadísticas</a>
         <a class="drawer-cell" href="{{ url_for('stock.index') }}"><i class="bi bi-boxes"></i>Stock</a>
+        <a class="drawer-cell" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill"></i>Catálogo</a>
+        <a class="drawer-cell" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill"></i>Ubicaciones</a>
         <a class="drawer-cell" href="{{ url_for('users.listar_usuarios') }}"><i class="bi bi-person-badge-fill"></i>Empleados</a>
-        <a class="drawer-cell" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill"></i>Productos</a>
-        <a class="drawer-cell" href="{{ url_for('promo.listar_promos') }}"><i class="bi bi-tag-fill"></i>Promociones</a>
-        <a class="drawer-cell" href="{{ url_for('servicios.listar_servicios') }}"><i class="bi bi-tools"></i>Servicios</a>
-        <a class="drawer-cell" href="{{ url_for('grupos.listar_grupos') }}"><i class="bi bi-collection-fill"></i>Grupos</a>
-        <a class="drawer-cell" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill"></i>Countries</a>
-        <a class="drawer-cell" href="{{ url_for('barrio.listar_barrios') }}"><i class="bi bi-map-fill"></i>Barrios</a>
-        <a class="drawer-cell" href="{{ url_for('config.extras_masivos') }}"><i class="bi bi-boxes"></i>Extras</a>
-        <a class="drawer-cell" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-gear"></i>Config</a>
+        <a class="drawer-cell" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp"></i>Cobros y mensajes</a>
         <a class="drawer-cell" href="{{ url_for('dashboard.auditoria') }}"><i class="bi bi-shield-check"></i>Auditoría</a>
         {% endif %}
         {% if current_user.username == 'root' %}

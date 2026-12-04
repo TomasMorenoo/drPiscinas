@@ -1,0 +1,19 @@
+{% macro _tabs(items) %}
+<ul class="nav nav-pills flex-nowrap overflow-auto gap-1 mb-3 mt-2 d-print-none" style="white-space:nowrap;">
+    {% for label, icon, endpoint in items %}
+    <li class="nav-item">
+        <a class="nav-link py-1 px-3 fw-semibold {% if request.endpoint == endpoint %}active{% else %}text-secondary bg-light border{% endif %}" href="{{ url_for(endpoint) }}">
+            <i class="bi {{ icon }} me-1"></i>{{ label }}
+        </a>
+    </li>
+    {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro catalogo_tabs() %}{{ _tabs([('Productos', 'bi-box-seam-fill', 'products.listar_products'), ('Promociones', 'bi-tag-fill', 'promo.listar_promos'), ('Servicios', 'bi-tools', 'servicios.listar_servicios')]) }}{% endmacro %}
+
+{% macro ubicaciones_tabs() %}{{ _tabs([('Countries', 'bi-buildings', 'country.listar_countries'), ('Barrios', 'bi-map-fill', 'barrio.listar_barrios')]) }}{% endmacro %}
+
+{% macro clientes_tabs() %}{{ _tabs([('Casas', 'bi-house-door', 'casas.listar_casas'), ('Grupos', 'bi-collection-fill', 'grupos.listar_grupos')]) }}{% endmacro %}
+
+{% macro cobros_tabs() %}{% set items = [('Mensajes WhatsApp', 'bi-whatsapp', 'config.listar_plantillas')] %}{% if current_user.username == 'root' %}{% set items = items + [('Proporcional', 'bi-percent', 'config.config_proporcional')] %}{% endif %}{{ _tabs(items) }}{% endmacro %}

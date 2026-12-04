@@ -214,6 +214,9 @@ def migrar_base_de_datos():
         """)
         _run("CREATE INDEX IF NOT EXISTS idx_visit_servicio_visit ON visit_servicios(visit_id);")
 
+        print("Cantidad de promos por visita...")
+        _run("ALTER TABLE visits ADD COLUMN IF NOT EXISTS promo_cantidad INTEGER NOT NULL DEFAULT 1;")
+
         print("Listo.")
 
 if __name__ == "__main__":

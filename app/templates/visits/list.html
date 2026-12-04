@@ -282,15 +282,15 @@
 
                         <td>
                             <div class="text-truncate small" style="max-width: 200px; cursor: help;"
-                                 title="{% if visit.promo %}{{ visit.promo.nombre }}{% endif %}{% for vp in visit.productos %} • {{ vp.product.nombre }} ({{ vp.cantidad | num }} {{ vp.product.unidad }}){% endfor %}{% for vs in visit.servicios %} • {{ vs.descripcion }}{% endfor %}"
+                                 title="{% if visit.promo %}{{ visit.promo.nombre }}{% if visit.promo_cantidad and visit.promo_cantidad > 1 %} ×{{ visit.promo_cantidad }}{% endif %}{% endif %}{% for vp, cant in visit.productos_sueltos() %} • {{ vp.product.nombre }} ({{ cant | num }} {{ vp.product.unidad }}){% endfor %}{% for vs in visit.servicios %} • {{ vs.descripcion }}{% endfor %}"
                                  data-bs-toggle="tooltip">
 
                                 {% if visit.promo %}
-                                <span class="badge bg-info-subtle text-info border border-info me-1">{{ visit.promo.nombre }}</span>
+                                <span class="badge bg-info-subtle text-info border border-info me-1">{{ visit.promo.nombre }}{% if visit.promo_cantidad and visit.promo_cantidad > 1 %} ×{{ visit.promo_cantidad }}{% endif %}</span>
                                 {% endif %}
-                                {% for vp in visit.productos %}
+                                {% for vp, cant in visit.productos_sueltos() %}
                                 <span class="badge bg-light text-muted border fw-normal">
-                                    {{ vp.product.nombre }} ({{ vp.cantidad | num }} {{ vp.product.unidad }})
+                                    {{ vp.product.nombre }} ({{ cant | num }} {{ vp.product.unidad }})
                                 </span>
                                 {% endfor %}
                                 {% for vs in visit.servicios %}

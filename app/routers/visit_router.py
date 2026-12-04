@@ -35,8 +35,8 @@ def _pares_productos(ids, cants):
 
 
 def _resolver_promo(pares, promo_id):
-    promo, faltantes = promo_svc.resolver(promo_svc.cantidades(pares), promo_id)
-    return promo, pares + list(faltantes.items())
+    promo, n, faltantes = promo_svc.resolver(promo_svc.cantidades(pares), promo_id)
+    return promo, n, pares + list(faltantes.items())
 
 
 def _cargar_productos(visit_id, pares, usuario):
@@ -184,7 +184,7 @@ def crear_visit():
             return redirect(url_for("visits.crear_visit"))
 
         pares = _pares_productos(product_ids, cantidades)
-        promo, pares = _resolver_promo(pares, promo_id)
+        promo, n_promo, pares = _resolver_promo(pares, promo_id)
 
         existente_previa = _visita_duplicada(casa_id, fecha_obj.date(), [p for p, _ in pares])
         es_doble_visita = existente_previa is not None
@@ -195,6 +195,7 @@ def crear_visit():
             fecha=fecha_obj,
             observaciones=request.form.get("observaciones", "").strip(),
             promo_id=promo.id if promo else None,
+            promo_cantidad=n_promo if promo else 1,
             usuario_id=current_user.id 
         )
         db.session.add(visit)
@@ -372,12 +373,13 @@ def editar_visit(id):
             return redirect(url_for("visits.editar_visit", id=id))
 
         pares = _pares_productos(request.form.getlist("product_id[]"), request.form.getlist("cantidad[]"))
-        promo, pares = _resolver_promo(pares, request.form.get("promo_id"))
+        promo, n_promo, pares = _resolver_promo(pares, request.form.get("promo_id"))
 
         visit.casa_id = nueva_casa_id
         visit.fecha = nueva_fecha
         visit.observaciones = request.form.get("observaciones", "").strip()
         visit.promo_id = promo.id if promo else None
+        visit.promo_cantidad = n_promo if promo else 1
         
         vps_old = VisitProduct.query.filter_by(visit_id=id).all()
         for vp in vps_old:
@@ -515,7 +517,7 @@ def sync_offline():
 
     prods_data = data.get("productos") or []
     pares = _pares_productos([p.get("product_id") for p in prods_data], [p.get("cantidad") for p in prods_data])
-    promo, pares = _resolver_promo(pares, data.get("promo_id"))
+    promo, n_promo, pares = _resolver_promo(pares, data.get("promo_id"))
 
     existente_previa = _visita_duplicada(casa_id, fecha_obj.date(), [p for p, _ in pares])
     es_doble_visita = existente_previa is not None
@@ -525,6 +527,7 @@ def sync_offline():
         fecha=fecha_obj,
         observaciones=data.get("observaciones", "").strip(),
         promo_id=promo.id if promo else None,
+        promo_cantidad=n_promo if promo else 1,
         usuario_id=current_user.id
     )
     db.session.add(visit)

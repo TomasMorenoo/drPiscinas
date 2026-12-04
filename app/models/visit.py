@@ -38,6 +38,7 @@ class Visit(db.Model):
 
     observaciones = db.Column(db.String(255))
     novedad_vista = db.Column(db.Boolean, nullable=False, default=False)
+    promo_cantidad = db.Column(db.Integer, nullable=False, default=1)
 
     # relaciones
     productos = db.relationship("VisitProduct", backref="visit", lazy=True)
@@ -49,6 +50,20 @@ class Visit(db.Model):
     def __repr__(self):
         return f"<Visit casa={self.casa_id} fecha={self.fecha}>"
     
+    def productos_sueltos(self):
+        """[(VisitProduct, cantidad)] sin lo que ya incluye la promo."""
+        from app.services.promos import cobertura
+        cub = cobertura(self)
+        out = []
+        for vp in self.productos:
+            cant = float(vp.cantidad)
+            usado = min(cant, cub.get(vp.product_id, 0.0))
+            if usado:
+                cub[vp.product_id] -= usado
+            if cant - usado > 0:
+                out.append((vp, round(cant - usado, 2)))
+        return out
+
     def calcular_total(self):
         from app.models.abono_historico import AbonoHistorico
         
@@ -56,7 +71,7 @@ class Visit(db.Model):
         mes_cerrado = AbonoHistorico.query.filter_by(mes=self.fecha.month, anio=self.fecha.year).first() is not None
 
         if self.promo and self.promo.precio:
-            total += float(self.promo.precio)
+            total += float(self.promo.precio) * (self.promo_cantidad or 1)
 
         from app.services.promos import cobertura
         cub = cobertura(self)

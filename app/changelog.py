@@ -5,6 +5,24 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.6.0",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Promos repetidas: si cargás 10 kg de pastillas se aplican 2 promos (15 kg, 3 promos, etc.)."},
+            {"texto": "En el detalle de la visita, los kg que entran en la promo ya no se repiten como productos sueltos."},
+            {"texto": "Menú de Configuración más corto: Catálogo (productos, promociones y servicios), Ubicaciones (countries y barrios), Empleados y Cobros y mensajes.", "admin": True},
+            {"texto": "Grupos ahora es una pestaña dentro de Clientes.", "admin": True},
+            {"texto": "Productos Extra ahora es el botón \"Extras\" del Panel de Control.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.5.1",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Promos repetidas: si cargás 10 kg de pastillas se aplican 2 promos (15 kg, 3 promos, etc.)."},
+        ],
+    },
+    {
         "version": "V2.5.0",
         "fecha": "04/12/2026",
         "items": [

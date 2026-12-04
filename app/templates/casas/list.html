@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% from 'partials/tabs.html' import clientes_tabs with context %}{{ clientes_tabs() }}
 
 {# --- TARJETA DE FILTROS --- #}
 <style>

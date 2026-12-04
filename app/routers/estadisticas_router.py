@@ -7,6 +7,7 @@ from app.models.visit import Visit
 from app.models.country import Country
 from app.models.visit_product import VisitProduct
 from app.models.configuracion import Configuracion
+from app.services.promos import cobertura
 from app import db
 from sqlalchemy import extract, func, distinct
 from sqlalchemy.orm import selectinload, joinedload
@@ -125,20 +126,25 @@ def index():
         total_v_dinero = 0.0
 
         if v_anio == anio_actual and v.promo and v.promo.precio:
-            total_v_dinero += float(v.promo.precio)
+            total_v_dinero += float(v.promo.precio) * (v.promo_cantidad or 1)
         elif v_anio == anio_anterior and v_mes in (11, 12) and v.promo and v.promo.precio:
-            total_v_dinero += float(v.promo.precio)
+            total_v_dinero += float(v.promo.precio) * (v.promo_cantidad or 1)
 
+        _cub = cobertura(v)
         for vp in v.productos:
             nombre_prod = vp.product.nombre
             unidad_prod = vp.product.unidad if vp.product.unidad else "unidades"
             cantidad = float(vp.cantidad)
             precio = vp.precio_unitario if vp.precio_unitario else vp.product.precio
+            _usado = min(cantidad, _cub.get(vp.product_id, 0.0))
+            if _usado:
+                _cub[vp.product_id] -= _usado
+            cobrable = cantidad - _usado
 
             if v_anio == anio_actual:
-                total_v_dinero += cantidad * float(precio)
+                total_v_dinero += cobrable * float(precio)
             elif v_anio == anio_anterior and v_mes in (11, 12):
-                total_v_dinero += cantidad * float(precio)
+                total_v_dinero += cobrable * float(precio)
 
             if nombre_prod not in uso_productos_mes[llave_mes]:
                 uso_productos_mes[llave_mes][nombre_prod] = {"cantidad": 0.0, "unidad": unidad_prod}

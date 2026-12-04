@@ -2,6 +2,7 @@
 {% block title %}Plantillas de Mensajes - Dr. Piscinas{% endblock %}
 
 {% block content %}
+{% from 'partials/tabs.html' import cobros_tabs with context %}{{ cobros_tabs() }}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h1 class="h3 mb-0 fw-bold">
         <i class="bi bi-whatsapp text-success me-2"></i>Mensajes de WhatsApp

@@ -466,6 +466,10 @@ button[data-sin-accion] { cursor: default; }
                    style="background:{{ 'rgba(245,158,11,0.3)' if ver_inactivas else 'rgba(255,255,255,0.08)' }};border:1px solid {{ 'rgba(245,158,11,0.5)' if ver_inactivas else 'rgba(255,255,255,0.1)' }};border-radius:22px;padding:7px 12px;font-size:0.8rem;font-weight:600;color:{{ '#fde68a' if ver_inactivas else 'rgba(255,255,255,0.6)' }};text-decoration:none;white-space:nowrap;">
                     <i class="bi bi-{{ 'eye-slash' if ver_inactivas else 'eye' }} me-1"></i>Bajas
                 </a>
+                <a href="{{ url_for('config.extras_masivos') }}"
+                   style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.1);border-radius:22px;padding:7px 12px;font-size:0.8rem;font-weight:600;color:rgba(255,255,255,0.6);text-decoration:none;white-space:nowrap;">
+                    <i class="bi bi-boxes me-1"></i>Extras
+                </a>
             </div>
         </div>
     </div>
@@ -507,6 +511,10 @@ button[data-sin-accion] { cursor: default; }
                     <a href="{{ url_for('grupos.listar_grupos') }}" class="btn btn-sm btn-outline-dark fw-bold">
                         <i class="bi bi-collection-fill"></i>
                         <span class="ms-1">GRUPOS</span>
+                    </a>
+                    <a href="{{ url_for('config.extras_masivos') }}" class="btn btn-sm btn-outline-dark fw-bold">
+                        <i class="bi bi-boxes"></i>
+                        <span class="ms-1">EXTRAS</span>
                     </a>
                     {% if mes_congelado %}
                     <form method="POST" action="{{ url_for('dashboard.unsync_abonos') }}" class="m-0"

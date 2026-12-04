@@ -2,6 +2,7 @@
 {% block title %}Config Proporcional - Dr. Piscinas{% endblock %}
 
 {% block content %}
+{% from 'partials/tabs.html' import cobros_tabs with context %}{{ cobros_tabs() }}
 <div class="row justify-content-center mt-4">
     <div class="col-md-6">
         <div class="card border-0 shadow-sm border-top border-4 {% if cfg %}border-success{% else %}border-secondary{% endif %}">

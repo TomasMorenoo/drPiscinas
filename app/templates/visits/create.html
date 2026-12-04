@@ -451,9 +451,14 @@
     const promoDisplay = document.getElementById('promo-display');
     const PROMOS_AUTO = {{ promos_auto | tojson }};
     let promoManual = false;
+    function vecesPromo(p, m) {
+        return Math.min(...p.productos.map(pp => Math.floor((m[pp.product_id] || 0) / pp.cantidad + 1e-9)));
+    }
     function mostrarPromo(auto) {
         if (promoSelect.value) {
-            promoDisplay.textContent = promoSelect.options[promoSelect.selectedIndex].text.split('(')[0].trim() + (auto ? ' · auto' : '');
+            const p = PROMOS_AUTO.find(p => p.id === promoSelect.value);
+            const n = p ? Math.max(1, vecesPromo(p, cantidadesActuales())) : 1;
+            promoDisplay.textContent = promoSelect.options[promoSelect.selectedIndex].text.split('(')[0].trim() + (n > 1 ? ` ×${n}` : '') + (auto ? ' · auto' : '');
             promoDisplay.classList.remove('ph');
         } else {
             promoDisplay.textContent = 'Sin promo';
@@ -470,9 +475,9 @@
         return m;
     }
     function recalcularPromo() {
-        if (promoManual) return;
+        if (promoManual) { mostrarPromo(false); return; }
         const m = cantidadesActuales();
-        const p = PROMOS_AUTO.find(p => p.auto && p.productos.every(pp => (m[pp.product_id] || 0) >= pp.cantidad));
+        const p = PROMOS_AUTO.find(p => p.auto && vecesPromo(p, m) >= 1);
         promoSelect.value = p ? p.id : '';
         mostrarPromo(!!p);
     }
