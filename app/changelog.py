@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.6.1",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Las actualizaciones de la base de datos se aplican solas en cada actualización del sistema.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.6.0",
         "fecha": "04/12/2026",
         "items": [

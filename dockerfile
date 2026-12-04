@@ -15,4 +15,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copiamos todo el código fuente
 COPY . .
 
-CMD ["python", "main.py"]
+# Al arrancar el contenedor aplica las migraciones (idempotentes) y luego levanta la app.
+# Si la migración falla, la app arranca igual para no dejar el sitio caído.
+CMD ["sh", "-c", "python actualizar_base.py || echo 'WARN: actualizar_base.py falló'; exec python main.py"]
