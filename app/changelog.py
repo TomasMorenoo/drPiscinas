@@ -1,0 +1,44 @@
+"""Novedades por versión. La primera entrada es la versión actual.
+Al subir de versión, agregar una entrada arriba con un resumen breve.
+admin=True: el ítem solo lo ven quienes ven montos (no empleados)."""
+import re
+
+CHANGELOG = [
+    {
+        "version": "V2.5.0",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Cartel de novedades: al entrar a una versión nueva vas a ver un resumen de lo que cambió."},
+        ],
+    },
+]
+
+
+def _v(s):
+    return tuple(int(x) for x in re.findall(r'\d+', s or ''))
+
+
+def version_actual():
+    return CHANGELOG[0]["version"]
+
+
+def _clave(user):
+    return f"novedades_vista_{user.id}"
+
+
+def pendientes(user):
+    from app.models.configuracion import Configuracion
+    visto = Configuracion.get(_clave(user))
+    if visto and _v(visto) >= _v(version_actual()):
+        return []
+    e = CHANGELOG[0]
+    ve = user.ve_montos()
+    items = [i["texto"] for i in e["items"] if ve or not i.get("admin")]
+    return [{"version": e["version"], "fecha": e.get("fecha", ""), "items": items}] if items else []
+
+
+def marcar_visto(user):
+    from app import db
+    from app.models.configuracion import Configuracion
+    Configuracion.set(_clave(user), version_actual())
+    db.session.commit()

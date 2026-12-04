@@ -140,7 +140,7 @@ def create_app():
 
                 app_name        = Configuracion.get('app_name', 'Dr. Piscinas')
                 app_description = Configuracion.get('app_description', 'Sistema de gestión de piletas')
-                app_version     = Configuracion.get('app_version', 'V2.4.1')
+                app_version     = Configuracion.get('app_version', 'V2.5.0')
                 footer_texto    = Configuracion.get('footer_texto', '')
                 footer_contacto = Configuracion.get('footer_contacto', '')
                 wa_numero_error = Configuracion.get('wa_numero_error', '')
@@ -150,7 +150,7 @@ def create_app():
                 login_image     = False
                 app_name        = 'Dr. Piscinas'
                 app_description = 'Sistema de gestión de piletas'
-                app_version     = 'V2.4.1'
+                app_version     = 'V2.5.0'
                 footer_texto    = ''
                 footer_contacto = ''
                 wa_numero_error = ''
@@ -172,6 +172,17 @@ def create_app():
         from app.utils import es_entorno_local
         cfg = SimpleNamespace(**cfg_data)
         return dict(cfg=cfg, now=datetime.now(), is_local=es_entorno_local())
+
+    @app.context_processor
+    def inject_novedades():
+        from flask_login import current_user
+        try:
+            if not current_user.is_authenticated:
+                return {}
+            from app.changelog import pendientes
+            return dict(novedades_version=pendientes(current_user))
+        except Exception:
+            return {}
 
     # --- MODO MANTENIMIENTO ---
     _maint_cache = {"v": False, "t": 0.0}

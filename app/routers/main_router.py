@@ -7,6 +7,14 @@ from app.decorators import admin_required
 
 main_bp = Blueprint("main", __name__)
 
+
+@main_bp.route("/novedades/visto", methods=["POST"])
+@login_required
+def novedades_visto():
+    from app.changelog import marcar_visto
+    marcar_visto(current_user)
+    return jsonify({"ok": True})
+
 @main_bp.route("/")
 @login_required
 def home():
