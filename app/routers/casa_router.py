@@ -13,7 +13,8 @@ from app.models.abono_historico import AbonoHistorico
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_, and_, case
 from sqlalchemy.orm import joinedload, selectinload
-from app.utils import nombre_mes, registrar_auditoria, mover_stock, proporcional_aplica, natural_sort_key
+from app.utils import nombre_mes, registrar_auditoria, mover_stock, natural_sort_key
+from app.services import facturacion as fact
 from app.greenville import (
     codigo_barrio_greenville,
     es_greenville,
@@ -32,16 +33,8 @@ def _parse_dias(dia_visita_str):
     return [int(d) for d in dia_visita_str.split(',') if d.strip().isdigit()]
 
 def _calcular_proporcional(fecha_alta, dia_visita_str, precio_base):
-    dia = fecha_alta.day
-    if dia <= 7: semana = 1
-    elif dia <= 14: semana = 2
-    elif dia <= 21: semana = 3
-    else: semana = 4
-    dias = _parse_dias(dia_visita_str)
-    if dias and max(dias) < fecha_alta.weekday():
-        semana += 1
-    semanas_cobrar = max(0, 5 - semana)
-    return round(float(precio_base) / 4 * semanas_cobrar, 2)
+    return fact.calcular_proporcional(fecha_alta, dia_visita_str, precio_base)
+
 from datetime import datetime
 from app.models.casa import HistorialAumento
 import os
@@ -155,9 +148,9 @@ def actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, preci
         AbonoHistorico.pagado == False,
         AbonoHistorico.monto_pagado == 0  # No tocar meses con pagos ya registrados
     ).all()
-    _fref = casa.fecha_reactivacion or casa.fecha_creacion
+    _fref = fact.fecha_alta(casa)
     for f in futuros:
-        es_mes_alta = bool(_fref and _fref.month == f.mes and _fref.year == f.anio and not casa.cobro_alta_inmediato)
+        es_mes_alta = bool(_fref and _fref.month == f.mes and _fref.year == f.anio)
         if es_mes_alta and _fref.day > 14:
             f.monto = 0.0
             continue
@@ -849,23 +842,14 @@ def perfil(id):
         _fc = casa.fecha_creacion
         historial_asc = [h for h in historial_asc if (h.anio, h.mes) >= (_fc.year, _fc.month)]
 
+    _cfg_prop = fact.cfg_proporcional()
     for h in historial_asc:
-        gastos = casa.obtener_gastos_mensuales(h.mes, h.anio, hist=h)
-        total_mes = gastos['total']
+        _d = fact.desglose(casa, h.mes, h.anio, hist=h, cfg=_cfg_prop)
+        total_mes = _d['total']
+        gastos = {'abono': round(_d['total'] - _d['productos'], 2), 'extras': _d['productos']}
         pagado_real = float(getattr(h, 'monto_pagado', 0) or 0)
+        pausada = _d['pausado']
 
-        mes_actual = (h.anio, h.mes)
-        pausada = False
-        for _p in casa.historial_pausas:
-            _inicio = (_p.desde.year, _p.desde.month)
-            if _p.hasta:
-                _fin = (_p.hasta.year, _p.hasta.month)
-                _cond = _fin >= mes_actual if _p.hasta.day == 1 else _fin > mes_actual
-            else:
-                _cond = True
-            if _inicio <= mes_actual and _cond:
-                pausada = True
-                break
 
         saldo_anterior_iter = saldo_acumulado
         saldo_acumulado += total_mes
@@ -880,28 +864,9 @@ def perfil(id):
 
         baja = getattr(h, 'cobrado_por', None) == 'BAJA'
 
-        _has_pend = casa.proporcional_pendiente is not None and float(casa.proporcional_pendiente or 0) > 0
-        _fref_h = None
-        if casa.fecha_reactivacion and (proporcional_aplica(casa.fecha_reactivacion) or _has_pend):
-            _fref_h = casa.fecha_reactivacion
-        elif casa.fecha_creacion and (proporcional_aplica(casa.fecha_creacion) or _has_pend):
-            _fref_h = casa.fecha_creacion
+        es_prop_diferido = _d['alta_diferida']
+        prop_pend = fact.proporcional_diferido(casa, _d['fecha_alta']) if es_prop_diferido else 0.0
 
-        prop_pend = 0.0
-        es_prop_diferido = False
-        if _fref_h and _fref_h.month == h.mes and _fref_h.year == h.anio and _fref_h.day > 14 and not casa.cobro_alta_inmediato:
-            es_prop_diferido = True
-            if casa.proporcional_pendiente and float(casa.proporcional_pendiente) > 0:
-                prop_pend = float(casa.proporcional_pendiente)
-            else:
-                next_m = 1 if h.mes == 12 else h.mes + 1
-                next_y = h.anio + 1 if h.mes == 12 else h.anio
-                h_next = next((x for x in historial_asc if x.mes == next_m and x.anio == next_y), None)
-                if h_next and getattr(h_next, 'proporcional_anterior', None):
-                    prop_pend = float(h_next.proporcional_anterior)
-                else:
-                    _pb_val = float(str(casa.precio_base or 0).replace('.', '').replace(',', '.'))
-                    prop_pend = _calcular_proporcional(_fref_h, casa.dia_visita, _pb_val)
 
         detalles_pagos.append({
             "periodo": f"{nombre_mes(h.mes)} {h.anio}",
@@ -1321,7 +1286,6 @@ def reanudar_casa(id):
     _prop = _calcular_proporcional(fecha_reac, casa.dia_visita, pb)
     casa.proporcional_pendiente = _prop if _prop > 0 else None
 
-    pausas_actualizadas = Pausa.query.filter_by(casa_id=casa.id).all()
     hists_cero = AbonoHistorico.query.filter_by(
         casa_id=casa.id, pagado=False
     ).filter(
@@ -1329,18 +1293,7 @@ def reanudar_casa(id):
         AbonoHistorico.monto_pagado == 0
     ).all()
     for h in hists_cero:
-        mes_h = (h.anio, h.mes)
-        sigue_pausado = False
-        for p in pausas_actualizadas:
-            inicio = (p.desde.year, p.desde.month)
-            if p.hasta:
-                fin = (p.hasta.year, p.hasta.month)
-                cond_fin = fin >= mes_h if p.hasta.day == 1 else fin > mes_h
-            else:
-                cond_fin = True
-            if inicio <= mes_h and cond_fin:
-                sigue_pausado = True
-                break
+        sigue_pausado = fact.pausado_en_mes(casa, h.mes, h.anio)
         if not sigue_pausado and casa.activo:
             h.monto = float(casa.precio_base or 0)
 
