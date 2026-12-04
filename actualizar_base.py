@@ -193,6 +193,27 @@ def migrar_base_de_datos():
               );
         """)
 
+        print("Servicios (catálogo y por visita)...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS servicios (
+                id SERIAL PRIMARY KEY,
+                nombre VARCHAR(120) NOT NULL,
+                precio NUMERIC(10,2),
+                activo BOOLEAN NOT NULL DEFAULT TRUE,
+                eliminado BOOLEAN NOT NULL DEFAULT FALSE
+            );
+        """)
+        _run("""
+            CREATE TABLE IF NOT EXISTS visit_servicios (
+                id SERIAL PRIMARY KEY,
+                visit_id INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+                servicio_id INTEGER REFERENCES servicios(id),
+                descripcion VARCHAR(150) NOT NULL,
+                precio NUMERIC(10,2) NOT NULL DEFAULT 0
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS idx_visit_servicio_visit ON visit_servicios(visit_id);")
+
         print("Listo.")
 
 if __name__ == "__main__":

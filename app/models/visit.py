@@ -41,6 +41,7 @@ class Visit(db.Model):
 
     # relaciones
     productos = db.relationship("VisitProduct", backref="visit", lazy=True)
+    servicios = db.relationship("VisitServicio", backref="visit", lazy=True, cascade="all, delete-orphan")
     casa = db.relationship("Casa", backref="visitas")
     promo = db.relationship("Promo", backref="visitas")
     usuario = db.relationship("User", backref="visitas_creadas") # NUEVA RELACIÓN
@@ -62,5 +63,8 @@ class Visit(db.Model):
                 total += float(vp.cantidad) * float(vp.precio_unitario)
             else:
                 total += float(vp.cantidad) * float(vp.product.precio)
+
+        for vs in self.servicios:
+            total += float(vs.precio or 0)
 
         return round(total, 2)

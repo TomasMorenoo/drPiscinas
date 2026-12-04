@@ -85,7 +85,8 @@ def perfil(id):
         selectinload(Casa.country), selectinload(Casa.barrio),
         selectinload(Casa.historial_abonos), selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
     casas.sort(key=natural_sort_key)
     filas = estado_cuenta_grupo(grupo, casas)

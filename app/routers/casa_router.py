@@ -815,7 +815,8 @@ def perfil(id):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).get_or_404(id)
 
     visitas = sorted(casa.visitas, key=lambda v: v.fecha, reverse=True)

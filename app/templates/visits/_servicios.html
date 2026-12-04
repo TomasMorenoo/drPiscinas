@@ -1,0 +1,99 @@
+{% macro _fila(servicios, vs, ve) %}
+{% set ids = servicios | map(attribute='id') | list %}
+{% set es_otro = vs and (not vs.servicio_id or vs.servicio_id not in ids) %}
+<div class="servicio-row mb-2" style="background:#f8fafc;border:1px solid #e9ecef;border-radius:12px;padding:10px 12px;">
+    <input type="hidden" name="servicio_prev[]" class="srv-prev" value="{{ vs.id if vs else '' }}">
+    <input type="hidden" name="servicio_cat[]" class="srv-cat-val" value="0">
+    <div class="d-flex gap-2 align-items-center">
+        <select name="servicio_id[]" class="form-select form-select-sm srv-select" onchange="srvCambio(this)" style="border-radius:10px;">
+            <option value="">Elegí un servicio...</option>
+            {% for s in servicios %}
+            <option value="{{ s.id }}"{% if ve and s.precio is not none %} data-precio="{{ s.precio | pesos }}"{% endif %}{% if vs and vs.servicio_id == s.id %} selected{% endif %}>{{ s.nombre }}</option>
+            {% endfor %}
+            <option value="otro"{% if es_otro %} selected{% endif %}>✏️ Otro (escribir)</option>
+        </select>
+        <button type="button" class="btn btn-link text-danger p-0" onclick="quitarServicio(this)" style="font-size:1.1rem;line-height:1;"><i class="bi bi-trash3"></i></button>
+    </div>
+    <input type="text" name="servicio_desc[]" class="form-control form-control-sm mt-2 srv-desc" maxlength="150"
+           placeholder="Descripción del servicio" value="{{ vs.descripcion if es_otro else '' }}"
+           style="border-radius:10px;{% if not es_otro %}display:none;{% endif %}">
+    <div class="input-group input-group-sm mt-2">
+        <span class="input-group-text">$</span>
+        <input type="text" inputmode="numeric" name="servicio_precio[]" class="form-control srv-precio" oninput="srvFormato(this)"
+               placeholder="{{ 'Precio' if ve else 'Precio (opcional)' }}" value="{{ vs.precio | pesos if (ve and vs) else '' }}">
+    </div>
+    <div class="form-check mt-2 srv-cat-wrap" style="display:none;">
+        <input type="checkbox" class="form-check-input srv-cat" onchange="this.closest('.servicio-row').querySelector('.srv-cat-val').value = this.checked ? '1' : '0'">
+        <label class="form-check-label small text-muted">Agregar al catálogo de servicios</label>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro servicios_bloque(servicios, existentes=[]) %}
+{% set ve = current_user.ve_montos() %}
+<div id="servicios-container">
+    {% for vs in existentes %}{{ _fila(servicios, vs, ve) }}{% endfor %}
+</div>
+<div id="empty-servicios" class="text-muted small text-center py-2 {% if existentes %}d-none{% endif %}" style="font-size:0.78rem;">
+    Sin servicios.
+</div>
+<template id="servicio-template">{{ _fila(servicios, None, ve) }}</template>
+<script>
+    function agregarServicio() {
+        document.getElementById('empty-servicios').classList.add('d-none');
+        const c = document.getElementById('servicios-container');
+        c.appendChild(document.getElementById('servicio-template').content.cloneNode(true));
+        srvCambio(c.lastElementChild.querySelector('.srv-select'));
+    }
+    function quitarServicio(btn) {
+        btn.closest('.servicio-row').remove();
+        if (!document.getElementById('servicios-container').children.length)
+            document.getElementById('empty-servicios').classList.remove('d-none');
+    }
+    function srvCambio(sel) {
+        const row = sel.closest('.servicio-row');
+        const otro = sel.value === 'otro';
+        row.querySelector('.srv-desc').style.display = otro ? '' : 'none';
+        row.querySelector('.srv-cat-wrap').style.display = otro ? '' : 'none';
+        if (!otro) {
+            row.querySelector('.srv-desc').value = '';
+            row.querySelector('.srv-cat').checked = false;
+            row.querySelector('.srv-cat-val').value = '0';
+        }
+        if (sel.dataset.prevVal !== undefined) row.querySelector('.srv-prev').value = '';
+        sel.dataset.prevVal = sel.value;
+        const opt = sel.options[sel.selectedIndex];
+        if (opt && opt.dataset.precio !== undefined && sel.dataset.init) row.querySelector('.srv-precio').value = opt.dataset.precio;
+        sel.dataset.init = '1';
+        if (otro && sel.dataset.init) row.querySelector('.srv-desc').focus();
+    }
+    function srvFormato(inp) {
+        const raw = inp.value.replace(/[^0-9,]/g, '');
+        const [ent, dec] = raw.split(',');
+        const e = ent ? parseInt(ent, 10).toLocaleString('es-AR') : '';
+        inp.value = dec !== undefined ? e + ',' + dec.slice(0, 2) : e;
+    }
+    function serviciosValidar() {
+        const errs = [];
+        document.querySelectorAll('.servicio-row').forEach(row => {
+            const v = row.querySelector('.srv-select').value;
+            if (!v) errs.push('Hay un servicio sin elegir');
+            else if (v === 'otro' && !row.querySelector('.srv-desc').value.trim()) errs.push('Falta la descripción de un servicio');
+        });
+        return errs;
+    }
+    function serviciosData() {
+        return Array.from(document.querySelectorAll('.servicio-row')).map(row => {
+            const sel = row.querySelector('.srv-select');
+            return {
+                servicio_id: sel.value === 'otro' ? '' : sel.value,
+                descripcion: row.querySelector('.srv-desc').value.trim(),
+                nombre: sel.value === 'otro' ? row.querySelector('.srv-desc').value.trim() : sel.options[sel.selectedIndex].text,
+                precio: row.querySelector('.srv-precio').value,
+                catalogo: row.querySelector('.srv-cat-val').value === '1'
+            };
+        }).filter(s => s.servicio_id || s.descripcion);
+    }
+    document.querySelectorAll('#servicios-container .srv-select').forEach(s => { s.dataset.prevVal = s.value; s.dataset.init = '1'; });
+</script>
+{% endmacro %}

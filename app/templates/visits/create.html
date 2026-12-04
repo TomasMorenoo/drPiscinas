@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Nueva Visita{% endblock %}
+{% from 'visits/_servicios.html' import servicios_bloque with context %}
 
 {% block content %}
 <style>
@@ -221,6 +222,17 @@
             <div id="empty-products" class="text-muted small text-center py-2" style="font-size:0.78rem;">
                 Sin productos adicionales.
             </div>
+        </div>
+
+        <!-- Servicios -->
+        <div class="cv-section">
+            <div class="cv-section-hdr">
+                <span class="cv-section-title"><i class="bi bi-tools me-1 opacity-75"></i>Servicios</span>
+                <button type="button" class="cv-add-btn" onclick="agregarServicio()">
+                    <i class="bi bi-plus-lg"></i> Agregar
+                </button>
+            </div>
+            {{ servicios_bloque(servicios) }}
         </div>
 
         <!-- Observaciones -->
@@ -829,6 +841,7 @@
             const nombre = row.querySelector('.product-pick-label')?.textContent?.trim() || '';
             if (pid && cant) productos.push({ product_id: pid, cantidad: cant, nombre });
         });
+        const servicios = serviciosData();
 
         const clientUuid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 11));
 
@@ -841,6 +854,7 @@
             promo_nombre: promoSelect.value ? promoDisplay.textContent : '',
             observaciones: document.querySelector('[name=observaciones]').value,
             productos,
+            servicios,
             csrf_token: document.querySelector('[name=csrf_token]').value
         });
         let toast = document.getElementById('cv-toast-error');
@@ -875,6 +889,7 @@
                 row.querySelector('.producto-confirmado').style.display = 'none';
             }
         }
+        errores.push(...serviciosValidar());
         if (errores.length) { mostrarToastError(errores); return; }
 
         // ── OFFLINE: guardar en cola ──────────────────────────────────────────

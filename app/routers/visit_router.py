@@ -12,6 +12,8 @@ from app.models.cierre_mes import CierreMes  # <-- IMPORTAMOS EL CANDADO
 from app.models.movimiento_stock import MovimientoStock
 from app.models.visit_media import VisitMedia
 from app.models.auditoria import AuditoriaLog
+from app.models.servicio import VisitServicio
+from app.services import servicios as serv_svc
 from sqlalchemy import extract, func, case
 from sqlalchemy.orm import selectinload, joinedload
 from datetime import datetime, timedelta
@@ -175,6 +177,8 @@ def crear_visit():
                     db.session.add(vp)
                     mover_stock(prod.id, -float(cant), 'visita', current_user.username, visit_id=visit.id)
 
+        serv_svc.guardar_en_visita(visit, serv_svc.items_desde_form(request.form))
+
         if es_doble_visita:
             if existente_previa.usuario_id == current_user.id:
                 msg_usuario = f"cargada 2 veces por {current_user.username}"
@@ -279,7 +283,8 @@ def crear_visit():
         products=products,
         promos=promos,
         ultima_visita=ultima_visita,
-        visitas_recientes_json=json.dumps(visitas_cache_data)
+        visitas_recientes_json=json.dumps(visitas_cache_data),
+        servicios=serv_svc.catalogo_activo()
     )
 
 @visit_bp.route("/delete/<int:id>", methods=["POST"])
@@ -352,7 +357,13 @@ def editar_visit(id):
                     vp = VisitProduct(visit_id=id, product_id=p_id, cantidad=float(cant), precio_unitario=prod.precio)
                     db.session.add(vp)
                     mover_stock(prod.id, -float(cant), 'visita', current_user.username, visit_id=id)
-        
+
+        previos = {vs.id: float(vs.precio or 0) for vs in visit.servicios}
+        for vs in list(visit.servicios):
+            visit.servicios.remove(vs)
+        db.session.flush()
+        serv_svc.guardar_en_visita(visit, serv_svc.items_desde_form(request.form), previos)
+
         registrar_auditoria(
             current_user.username, 'EDITAR_VISITA',
             f"{visit.casa.nombre_formateado()} — {nueva_fecha.strftime('%d/%m/%Y')}"
@@ -369,7 +380,8 @@ def editar_visit(id):
         q_edit = q_edit.filter(db.func.lower(Product.nombre) != 'deuda')
     products = q_edit.all()
     promos = Promo.query.filter_by(activo=True).all()
-    return render_template("visits/edit.html", visit=visit, casas=casas, products=products, promos=promos)
+    return render_template("visits/edit.html", visit=visit, casas=casas, products=products, promos=promos,
+                           servicios=serv_svc.catalogo_activo())
 
 @visit_bp.route("/detalle/<int:id>")
 @login_required
@@ -503,6 +515,7 @@ def sync_offline():
                 db.session.add(vp)
                 mover_stock(product.id, -float(cant), 'visita', current_user.username, visit_id=visit.id)
 
+    serv_svc.guardar_en_visita(visit, data.get("servicios") or [])
     db.session.commit()
 
     _PROCESSED_OFFLINE_RECENT[key_reciente] = ahora_ts

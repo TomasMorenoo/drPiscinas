@@ -74,13 +74,14 @@ _BD_EMPTY = {
     'proporcional': 0.0, 'extras_prop': 0.0, 'detalle_extras_prop': [],
     'proporcional_ant': 0.0, 'extras_prop_ant': 0.0, 'detalle_extras_prop_ant': [],
     'extras': 0.0, 'detalle_extras': [],
+    'servicios': 0.0, 'detalle_servicios': [],
 }
 
 def _bd_totals(bd):
     """Retorna (abono_total, extras_total) sumando los 3 componentes de cada."""
     return (
         bd['abono'] + bd['proporcional'] + bd['proporcional_ant'],
-        bd['extras'] + bd['extras_prop'] + bd['extras_prop_ant'],
+        bd['extras'] + bd['extras_prop'] + bd['extras_prop_ant'] + bd['servicios'],
     )
 
 def _bd_label(bd):
@@ -102,19 +103,23 @@ def _wa_breakdown(casa, mes, anio, hist, pausado=False, prop_cfg=None):
         if d['alta_diferida']:
             return dict(_BD_EMPTY)
         return {**_BD_EMPTY, 'proporcional': d['proporcional'],
-                'extras_prop': d['productos'], 'detalle_extras_prop': d['detalle_productos']}
+                'extras_prop': round(d['productos'] - d['servicios'], 2), 'detalle_extras_prop': d['detalle_productos'],
+                'servicios': d['servicios'], 'detalle_servicios': d['detalle_servicios']}
     return {**_BD_EMPTY,
             'abono': d['abono'],
-            'extras': d['productos'], 'detalle_extras': d['detalle_productos'],
+            'extras': round(d['productos'] - d['servicios'], 2), 'detalle_extras': d['detalle_productos'],
             'proporcional_ant': d['proporcional_ant'],
-            'extras_prop_ant': d['productos_ant'], 'detalle_extras_prop_ant': d['detalle_productos_ant']}
+            'extras_prop_ant': round(d['productos_ant'] - d['servicios_ant'], 2), 'detalle_extras_prop_ant': d['detalle_productos_ant'],
+            'servicios': round(d['servicios'] + d['servicios_ant'], 2),
+            'detalle_servicios': d['detalle_servicios'] + d['detalle_servicios_ant']}
 
 def obtener_detalle_productos(casa, mes, anio):
     return fact.productos_mes(casa, mes, anio, False)[1]
 
 def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_visual, pagos_en_este_dashboard,
                           pt=None, proporcional=0.0, extras_proporcional=0.0, detalle_proporcional=None,
-                          proporcional_anterior=0.0, extras_proporcional_anterior=0.0, detalle_proporcional_anterior=None):
+                          proporcional_anterior=0.0, extras_proporcional_anterior=0.0, detalle_proporcional_anterior=None,
+                          servicios=None):
     from app.models.plantilla_mensaje import PlantillaMensaje, renderizar_template
     if pt is None:
         pt = PlantillaMensaje.get_activa()
@@ -123,8 +128,10 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
     saludo = obtener_saludo_tiempo(nombre_wa)
     saldo_favor = abs(saldo_anterior_visual) if saldo_anterior_visual < -0.01 else 0.0
     saldo_deuda = saldo_anterior_visual if saldo_anterior_visual > 0.01 else 0.0
+    servicios = servicios or []
+    total_servicios = round(sum(m for _, m in servicios), 2)
     total_final = (abono_mes + extras + proporcional + extras_proporcional
-                   + proporcional_anterior + extras_proporcional_anterior
+                   + proporcional_anterior + extras_proporcional_anterior + total_servicios
                    + saldo_anterior_visual - pagos_en_este_dashboard)
 
     if total_final <= 0.01:
@@ -146,6 +153,17 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
     if '{detalle_proporcional}' not in template:
         prods = prods + det_prop
         detalle_productos = '\n'.join(f'- {p}' for p in prods)
+    if '{servicios}' not in template:
+        lineas = template.split('\n')
+        idx = next((i for i, l in enumerate(lineas) if '{saldo_anterior}' in l), None)
+        if idx is not None:
+            lineas.insert(idx, '{servicios}' + ('\r' if lineas[idx].endswith('\r') else ''))
+            template = '\n'.join(lineas)
+        else:
+            extras_display += total_servicios
+            prods = prods + [f'{n} ${format_money(m)}' for n, m in servicios]
+            detalle_productos = '\n'.join(f'- {p}' for p in prods)
+    texto_servicios = 'Extras:\n' + '\n'.join(f'{n}: *${format_money(m)}*' for n, m in servicios)
 
     variables = {
         'saludo':                           (saludo,                                        None),
@@ -159,6 +177,7 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
         'proporcional_anterior':            (format_money(proporcional_anterior),           proporcional_anterior),
         'extras_proporcional_anterior':     (format_money(extras_proporcional_anterior),    extras_proporcional_anterior),
         'detalle_proporcional_anterior':    ('\n'.join(f'- {p}' for p in det_prop_ant),     len(det_prop_ant)),
+        'servicios':                        (texto_servicios,                               len(servicios)),
         'saldo_anterior':                   (format_money(saldo_deuda),                     saldo_deuda),
         'saldo_favor':                      (format_money(saldo_favor),                     saldo_favor),
         'pagado':                           (format_money(pagos_en_este_dashboard),         pagos_en_este_dashboard),
@@ -191,14 +210,22 @@ def generar_wa_grupo(grupo_nombre, casas_data, mes, anio, total_grupo_mes, total
         extras = c['extras']
         saldo_ant = c.get('saldo_anterior', 0.0)
         label = c.get('label_abono', 'Abono').replace('Abono', 'Mantenimiento')
+        servs = c.get('servicios') or []
+        total_serv = round(sum(m for _, m in servs), 2)
+        prod = round(extras - total_serv, 2)
         total_c = abono + extras
-        linea = f"• {nombre_casa}: {label} ${format_money(abono)} + Prod. ${format_money(extras)} = *${format_money(total_c)}*"
+        linea = f"• {nombre_casa}: {label} ${format_money(abono)} + Prod. ${format_money(prod)}"
+        if total_serv > 0:
+            linea += f" + Extras ${format_money(total_serv)}"
+        linea += f" = *${format_money(total_c)}*"
         if saldo_ant < -0.1:
             linea += f" _(saldo a favor: ${format_money(abs(saldo_ant))})_"
-        if extras > 0:
+        if prod > 0:
             prods = obtener_detalle_productos(casa_obj, mes, anio)
             if prods:
                 linea += "\n  _(" + ", ".join(prods) + ")_"
+        if servs:
+            linea += "\n  _(Extras: " + ", ".join(f"{n} ${format_money(m)}" for n, m in servs) + ")_"
         lista_lines.append(linea)
 
     variables = {
@@ -407,7 +434,8 @@ def calcular_saldos_anteriores_batch(mes, anio, casas=None):
             selectinload(Casa.historial_abonos),
             selectinload(Casa.historial_pausas),
             selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-            selectinload(Casa.visitas).joinedload(Visit.promo)
+            selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
         ).all()
     cfg = fact.cfg_proporcional()
     return {c.id: fact.saldo_anterior(c, mes, anio, cfg) for c in casas}
@@ -446,7 +474,8 @@ def index():
         selectinload(Casa.historial_pausas),
         selectinload(Casa.historial_abonos),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     )
 
     casas_raw = query_casas.all()
@@ -564,6 +593,11 @@ def index():
             "detalle_productos": _d['detalle_productos'] if extras > 0 else [],
             "extras_diferidos": extras_diferidos,
             "detalle_extras_diferidos": detalle_extras_diferidos,
+            "extras_info": {
+                "productos": round(extras - _d['servicios'], 2), "det": _d['detalle_productos'],
+                "prod_ant": round(extras_diferidos - _d['servicios_ant'], 2), "det_ant": detalle_extras_diferidos,
+                "servicios": [[n, m] for n, m in _d['detalle_servicios'] + _d['detalle_servicios_ant']],
+            },
             "total_mes": total_mes,
             "saldo_anterior": saldo_anterior_visual,
             "saldo_restante": saldo_restante,
@@ -725,7 +759,8 @@ def api_wa_url_recordatorio_grupo(grupo_id):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
     telefono_repr = next((c.telefono for c in casas_grupo if c.telefono), None)
     if not telefono_repr:
@@ -769,7 +804,8 @@ def api_wa_url_recordatorio(id_historial):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).get(hist.casa_id)
     if not casa or not casa.telefono:
         return jsonify({"url": None})
@@ -867,7 +903,8 @@ def toggle_pago(id):
                     detalle_proporcional=bd['detalle_extras_prop'],
                     proporcional_anterior=bd['proporcional_ant'],
                     extras_proporcional_anterior=bd['extras_prop_ant'],
-                    detalle_proporcional_anterior=bd['detalle_extras_prop_ant']
+                    detalle_proporcional_anterior=bd['detalle_extras_prop_ant'],
+                    servicios=bd['detalle_servicios']
                 )
                 url_wa = f"whatsapp://send?phone={limpiar_telefono(casa.telefono)}&text={urllib.parse.quote(texto_wa)}"
         else:
@@ -1022,7 +1059,8 @@ def _cerrar_mes(mes, anio, usuario):
         selectinload(Casa.historial_pausas),
         selectinload(Casa.historial_abonos),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
     hist_sync_dict = {h.casa_id: h for h in AbonoHistorico.query.filter_by(mes=mes, anio=anio).all()}
     _prop_cfg_sync = fact.cfg_proporcional()
@@ -1105,7 +1143,8 @@ def toggle_pago_grupo(grupo_id):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
     historiales = AbonoHistorico.query.filter(
         AbonoHistorico.casa_id.in_([c.id for c in casas_grupo]),
@@ -1256,7 +1295,7 @@ def toggle_pago_grupo(grupo_id):
                     total_grupo_saldo_ant_visual += saldo_ant
                     total_pagos_dashboard += float(h.monto_pagado or 0)
 
-                    casas_data.append({'casa': c, 'abono': abono, 'extras': extras, 'saldo_anterior': saldo_ant, 'pausado': pausado, 'label_abono': _bd_label(bd)})
+                    casas_data.append({'casa': c, 'abono': abono, 'extras': extras, 'saldo_anterior': saldo_ant, 'pausado': pausado, 'label_abono': _bd_label(bd), 'servicios': bd['detalle_servicios']})
 
                 saldo_a_favor_grupo = _saldo_grupo_para_mes(grupo, mes, anio)
                 texto_wa = generar_wa_grupo(grupo.nombre, casas_data, mes, anio, total_grupo_mes, total_grupo_saldo_ant_visual, total_pagos_dashboard, saldo_a_favor_grupo)
@@ -1281,7 +1320,8 @@ def registrar_pago_grupo(grupo_id):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
     grupo_obj = GrupoCliente.query.get(grupo_id)
     historiales = AbonoHistorico.query.filter(
@@ -1413,6 +1453,7 @@ def planilla_impresion():
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
         selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios),
         selectinload(Casa.historial_abonos)
     ).all()
     historial_dict = {h.casa_id: h for h in AbonoHistorico.query.filter_by(mes=mes, anio=anio).all()}
@@ -1568,7 +1609,8 @@ def api_totales():
         selectinload(Casa.historial_pausas),
         selectinload(Casa.historial_abonos),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     )
     casas_raw = query_casas.all()
     historial_dict = {h.casa_id: h for h in AbonoHistorico.query.filter_by(mes=mes, anio=anio).all()}
@@ -1629,7 +1671,8 @@ def api_wa_url(id_historial):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).get(hist.casa_id)
     if not casa or not casa.telefono:
         return jsonify({"url": None})
@@ -1650,7 +1693,8 @@ def api_wa_url(id_historial):
         detalle_proporcional=bd_wa['detalle_extras_prop'],
         proporcional_anterior=bd_wa['proporcional_ant'],
         extras_proporcional_anterior=bd_wa['extras_prop_ant'],
-        detalle_proporcional_anterior=bd_wa['detalle_extras_prop_ant']
+        detalle_proporcional_anterior=bd_wa['detalle_extras_prop_ant'],
+        servicios=bd_wa['detalle_servicios']
     )
     return jsonify({"url": f"whatsapp://send?phone={num_tel}&text={urllib.parse.quote(texto)}"})
 
@@ -1669,7 +1713,8 @@ def api_wa_url_grupo(grupo_id):
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
         selectinload(Casa.visitas).selectinload(Visit.productos).joinedload(VisitProduct.product),
-        selectinload(Casa.visitas).joinedload(Visit.promo)
+        selectinload(Casa.visitas).joinedload(Visit.promo),
+        selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
     telefono_repr = next((c.telefono for c in casas_grupo if c.telefono), None)
     if not telefono_repr:
@@ -1693,7 +1738,7 @@ def api_wa_url_grupo(grupo_id):
         total_grupo_mes += abono + extras
         total_grupo_saldo += saldo
         total_pagos += pagos
-        casas_data.append({"casa": c, "abono": abono, "extras": extras, "saldo_anterior": saldo, "pausado": pausado, "label_abono": _bd_label(bd)})
+        casas_data.append({"casa": c, "abono": abono, "extras": extras, "saldo_anterior": saldo, "pausado": pausado, "label_abono": _bd_label(bd), "servicios": bd['detalle_servicios']})
     pt = PlantillaMensaje.get_activa()
     saldo_a_favor = _saldo_grupo_para_mes(grupo, mes, anio)
     texto = generar_wa_grupo(grupo.nombre, casas_data, mes, anio, total_grupo_mes, total_grupo_saldo, total_pagos, saldo_a_favor, pt=pt)

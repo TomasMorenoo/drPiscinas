@@ -24,5 +24,8 @@ class User(UserMixin, db.Model):
     def is_admin(self):
         return self.rol in ('admin', 'demo')
 
+    def ve_montos(self):
+        return self.is_admin()
+
     def __repr__(self):
         return f'<User {self.username} - Rol: {self.rol}>'

@@ -12,6 +12,8 @@ Reglas:
   proporcional anterior y productos diferidos. Los productos del mes usan el
   precio congelado (precio_unitario).
 - Mes abierto: abono = precio_base si la casa está activa o tuvo productos.
+- Servicios de visitas: se suman a 'productos' (mismo diferimiento); el
+  detalle va aparte en 'servicios'/'detalle_servicios' con precio congelado.
 """
 _SIN_HIST = object()
 
@@ -88,8 +90,22 @@ def proporcional_diferido(casa, fref):
     return calcular_proporcional(fref, casa.dia_visita, casa.precio_base)
 
 
+def servicios_mes(casa, mes, anio):
+    """(total, [(descripcion, monto)]) de servicios cargados en visitas del mes."""
+    fa = casa.fecha_creacion
+    if fa and (anio, mes) < (fa.year, fa.month):
+        return 0.0, []
+    items = []
+    for v in casa.visitas:
+        if v.fecha.month != mes or v.fecha.year != anio:
+            continue
+        for vs in v.servicios:
+            items.append((vs.descripcion, float(vs.precio or 0)))
+    return round(sum(m for _, m in items), 2), items
+
+
 def productos_mes(casa, mes, anio, congelado):
-    """(total, detalle) de productos y promos usados en el mes."""
+    """(total, detalle) de productos, promos y servicios del mes. El detalle no incluye servicios."""
     fa = casa.fecha_creacion
     if fa and (anio, mes) < (fa.year, fa.month):
         return 0.0, []
@@ -109,6 +125,8 @@ def productos_mes(casa, mes, anio, congelado):
         if v.promo:
             total += float(v.promo.precio)
             promos.append(v.promo.nombre)
+        for vs in v.servicios:
+            total += float(vs.precio or 0)
     detalle = []
     for nombre, unidad, cant in agrupado.values():
         cs = str(int(cant)) if float(cant).is_integer() else str(cant)
@@ -130,16 +148,20 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
     pausado = pausado_en_mes(casa, mes, anio)
 
     productos, detalle = productos_mes(casa, mes, anio, hist is not None)
+    servicios, det_serv = servicios_mes(casa, mes, anio)
     d = dict(
         fecha_alta=fref, es_mes_alta=es_mes_alta, alta_diferida=alta_diferida,
         post_alta_diferida=post_alta_diferida, pausado=pausado,
         abono=0.0, proporcional=0.0, proporcional_ant=0.0,
         productos=productos, detalle_productos=detalle,
         productos_ant=0.0, detalle_productos_ant=[],
+        servicios=servicios, detalle_servicios=det_serv,
+        servicios_ant=0.0, detalle_servicios_ant=[],
     )
 
     if alta_diferida:
         d['productos'], d['detalle_productos'] = 0.0, []
+        d['servicios'], d['detalle_servicios'] = 0.0, []
     elif pausado:
         pass
     elif es_mes_alta:
@@ -153,6 +175,7 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
         if post_alta_diferida:
             h_prev = historial(casa, pm, pa_)
             d['productos_ant'], d['detalle_productos_ant'] = productos_mes(casa, pm, pa_, h_prev is not None)
+            d['servicios_ant'], d['detalle_servicios_ant'] = servicios_mes(casa, pm, pa_)
         if hist is not None:
             d['proporcional_ant'] = float(hist.proporcional_anterior or 0)
             d['abono'] = float(hist.monto or 0) - d['proporcional_ant'] - d['productos_ant']

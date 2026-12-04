@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Editando Visita #{{ visit.id }}{% endblock %}
+{% from 'visits/_servicios.html' import servicios_bloque with context %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -117,6 +118,18 @@
                     <div id="empty-products" class="text-center py-3 text-muted small {% if visit.productos %}d-none{% endif %}">
                         No se agregaron productos manuales.
                     </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+                    <h5 class="mb-0 h6 fw-bold text-dark"><i class="bi bi-tools me-2"></i>Servicios</h5>
+                    <button type="button" class="btn btn-sm btn-dark rounded-pill px-3" onclick="agregarServicio()">
+                        <i class="bi bi-plus-lg"></i> Agregar
+                    </button>
+                </div>
+                <div class="card-body p-3">
+                    {{ servicios_bloque(servicios, visit.servicios) }}
                 </div>
             </div>
 
@@ -425,6 +438,9 @@ function eliminarMedia(mediaId, visitId) {
     });
 
     document.getElementById('visitForm').addEventListener('submit', function(e) {
+        const errsSrv = serviciosValidar();
+        if (errsSrv.length) { e.preventDefault(); alert(errsSrv.join('
+')); return; }
         for (const row of document.querySelectorAll('.producto-row')) {
             if (!row.querySelector('.product-select').value) {
                 e.preventDefault();

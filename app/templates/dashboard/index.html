@@ -2,6 +2,7 @@
 {% block title %}Reporte Mensual - Dr. Piscinas{% endblock %}
 
 {% block content %}
+{% macro extras_icon(item) %}{% if item.extras > 0 or item.extras_diferidos > 0 %}<i class="bi bi-info-circle ms-1 js-extras-icon" style="font-size:0.8rem;cursor:pointer;color:#0dcaf0;" title="Ver detalle" data-info='{{ item.extras_info | tojson }}'></i>{% endif %}{% endmacro %}
 {% macro btn_cobrar_alta(item, mes, anio, estilo='') %}<button type="button" class="btn btn-sm btn-outline-primary shadow-sm" style="{{ estilo }}" onclick="abrirCobrarAlta(this)" data-id="{{ item.id_historial }}" data-nombre="{{ item.casa.nombre_formateado() }}" data-prop="{{ item.prop_pendiente }}" data-base="{{ item.casa.precio_base|float }}" data-extras="{{ item.extras_alta }}" data-mes="{{ mes }}" data-anio="{{ anio }}" title="Cobrar este mes"><i class="bi bi-cash-coin"></i></button>{% endmacro %}
 <style>
 button[data-sin-accion] { cursor: default; }
@@ -702,8 +703,8 @@ button[data-sin-accion] { cursor: default; }
                             </td>
 
                             {# 3. PRODUCTOS #}
-                            <td class="text-end font-monospace text-muted">
-                                ${{ item.extras | pesos }}
+                            <td class="text-end font-monospace text-muted text-nowrap">
+                                ${{ item.extras | pesos }}{{ extras_icon(item) }}
                             </td>
 
                             {# 4. DEBE #}
@@ -727,7 +728,7 @@ button[data-sin-accion] { cursor: default; }
                                     </div>
                                     <div class="monto-item">
                                         <span class="monto-label">Productos</span>
-                                        <span class="monto-valor">${{ item.extras | pesos }}</span>
+                                        <span class="monto-valor">${{ item.extras | pesos }}{{ extras_icon(item) }}</span>
                                     </div>
                                     {% if item.extras_diferidos > 0 %}
                                     <div class="monto-item">
@@ -1174,8 +1175,8 @@ button[data-sin-accion] { cursor: default; }
                                 <td class="text-end font-monospace text-muted">
                                     ${{ item.abono | pesos }}
                                 </td>
-                                <td class="text-end font-monospace text-muted">
-                                    ${{ item.extras | pesos }}
+                                <td class="text-end font-monospace text-muted text-nowrap">
+                                    ${{ item.extras | pesos }}{{ extras_icon(item) }}
                                 </td>
                                 <td class="text-end font-monospace">
                                     {% if item.saldo_anterior < -0.1 %}
@@ -1196,7 +1197,7 @@ button[data-sin-accion] { cursor: default; }
                                         </div>
                                         <div class="monto-item">
                                             <span class="monto-label">Productos</span>
-                                            <span class="monto-valor">${{ item.extras | pesos }}</span>
+                                            <span class="monto-valor">${{ item.extras | pesos }}{{ extras_icon(item) }}</span>
                                             {% if item.extras_diferidos > 0 %}
                                                 <span class="badge bg-warning text-dark font-monospace ms-1">+${{ item.extras_diferidos | pesos }}</span>
                                             {% endif %}
@@ -2485,6 +2486,34 @@ document.addEventListener('click', function(e) {
     if (ext   > 0) rows += `<tr><td class="text-muted py-1 pe-4">Productos</td><td class="text-end font-monospace py-1">${fmt(ext)}</td></tr>`;
     if (extd  > 0) rows += `<tr><td class="text-muted py-1 pe-4">Prod. diferidos</td><td class="text-end font-monospace py-1 text-warning fw-bold">+${fmt(extd)}</td></tr>`;
     if (deuda > 0.1) rows += `<tr><td class="text-muted py-1 pe-4">Deuda anterior</td><td class="text-end font-monospace py-1 text-danger">+${fmt(deuda)}</td></tr>`;
+    rows += `<tr class="border-top"><td class="py-2 pe-4 fw-bold">Total</td><td class="text-end font-monospace py-2 fw-bold">${fmt(total)}</td></tr>`;
+    document.getElementById('modalDesgloseCuerpo').innerHTML = `<table class="table table-sm mb-0 align-middle">${rows}</table>`;
+    const modalEl = document.getElementById('modalDesglose');
+    (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
+});
+
+document.addEventListener('click', function(e) {
+    const icon = e.target.closest('.js-extras-icon');
+    if (!icon) return;
+    const info = JSON.parse(icon.dataset.info || '{}');
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let rows = '';
+    let total = 0;
+    const bloque = (titulo, monto, det, cls) => {
+        if (monto <= 0) return;
+        total += monto;
+        rows += `<tr><td class="py-1 pe-4 fw-semibold">${titulo}</td><td class="text-end font-monospace py-1 ${cls}">${fmt(monto)}</td></tr>`;
+        (det || []).forEach(p => rows += `<tr><td colspan="2" class="text-muted small py-0 ps-3">· ${esc(p)}</td></tr>`);
+    };
+    bloque('Productos', info.productos || 0, info.det, '');
+    bloque('Prod. mes anterior', info.prod_ant || 0, info.det_ant, 'text-warning fw-bold');
+    if ((info.servicios || []).length) {
+        rows += `<tr><td colspan="2" class="py-1 fw-semibold">Servicios</td></tr>`;
+        info.servicios.forEach(([n, m]) => {
+            total += m;
+            rows += `<tr><td class="text-muted py-0 ps-3">· ${esc(n)}</td><td class="text-end font-monospace py-0">${fmt(m)}</td></tr>`;
+        });
+    }
     rows += `<tr class="border-top"><td class="py-2 pe-4 fw-bold">Total</td><td class="text-end font-monospace py-2 fw-bold">${fmt(total)}</td></tr>`;
     document.getElementById('modalDesgloseCuerpo').innerHTML = `<table class="table table-sm mb-0 align-middle">${rows}</table>`;
     const modalEl = document.getElementById('modalDesglose');

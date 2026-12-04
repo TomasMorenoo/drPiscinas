@@ -16,6 +16,7 @@ Productos Utilizados: *${extras_proporcional}*
 Proporcional mes pasado de mantenimiento: *${proporcional_anterior}*
 Productos Utilizados el mes pasado: *${extras_proporcional_anterior}*
 {detalle_proporcional_anterior}
+{servicios}
 Saldo adeudado de meses anteriores: *${saldo_anterior}*
 Saldo a favor aplicado: *-${saldo_favor}*
 Entregado este mes: *-${pagado}*
@@ -51,7 +52,7 @@ Dr. Piscinas"""
 VARS_CONDICIONALES = {'mantenimiento', 'extras', 'detalle_productos',
                       'proporcional', 'extras_proporcional', 'detalle_proporcional',
                       'proporcional_anterior', 'extras_proporcional_anterior', 'detalle_proporcional_anterior',
-                      'saldo_anterior', 'pagado', 'saldo_favor'}
+                      'saldo_anterior', 'pagado', 'saldo_favor', 'servicios'}
 
 
 def renderizar_template(template_str, variables):
