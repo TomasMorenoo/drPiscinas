@@ -7,11 +7,11 @@ class Casa(db.Model):
     __tablename__ = "casas"
 
     __table_args__ = (
-        UniqueConstraint(
-            "country_id",
-            "barrio_id",
-            "numero",
-            name="uq_casa_country_barrio_numero"
+        db.Index(
+            "uq_casa_country_barrio_numero_viva",
+            "country_id", "barrio_id", "numero",
+            unique=True,
+            postgresql_where=db.text("NOT eliminada"),
         ),
         db.Index('idx_casa_activo', 'activo'),
         db.Index('idx_casa_grupo_id', 'grupo_id'),
@@ -42,6 +42,7 @@ class Casa(db.Model):
     inactivado_por = db.Column(db.String(100), nullable=True)
     fecha_inactivacion = db.Column(db.DateTime, nullable=True)
     pausado = db.Column(db.Boolean, default=False, nullable=False)
+    eliminada = db.Column(db.Boolean, default=False, nullable=False)
 
     def __repr__(self):
         return f"<Casa {self.numero}>"

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Casa eliminada - Dr. Piscinas{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <h1 class="h5 fw-bold mb-3"><i class="bi bi-archive text-warning me-2"></i>{% if eliminadas|length == 1 %}Esta casa estaba eliminada{% else %}Estas casas estaban eliminadas{% endif %}</h1>
+                    <ul class="list-group mb-3">
+                        {% for c in eliminadas %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span class="fw-bold">{{ c.nombre_formateado() }}</span>
+                            <small class="text-muted">{% if c.nombre_cliente %}{{ c.nombre_cliente }} · {% endif %}{% if c.fecha_inactivacion %}baja {{ c.fecha_inactivacion.strftime('%m/%Y') }}{% endif %}</small>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    <p class="text-muted small mb-4">¿Querés recuperarla con su historial (pagos, visitas, deuda) o cargarla como cliente nuevo desde cero? Si elegís desde cero, la anterior queda archivada.</p>
+                    <form method="POST" action="{{ url_for('casas.crear_casa') }}">
+                        {% for k, v in campos %}{% if k not in ('csrf_token', 'decision_eliminadas') %}
+                        <input type="hidden" name="{{ k }}" value="{{ v }}">
+                        {% endif %}{% endfor %}
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="d-grid gap-2">
+                            <button type="submit" name="decision_eliminadas" value="restaurar" class="btn btn-success fw-semibold">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar con su historial
+                            </button>
+                            <button type="submit" name="decision_eliminadas" value="nueva" class="btn btn-outline-dark fw-semibold">
+                                <i class="bi bi-plus-lg me-1"></i>Empezar de cero
+                            </button>
+                            <a href="{{ url_for('casas.listar_casas') }}" class="btn btn-link text-muted">Cancelar</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

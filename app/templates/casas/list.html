@@ -40,7 +40,7 @@
                     <select name="estado" class="form-select border-0 shadow-sm">
                         <option value="todo" {% if estado_actual == 'todo' %}selected{% endif %}>Todos</option>
                         <option value="activos" {% if estado_actual == 'activos' %}selected{% endif %}>Activos</option>
-                        <option value="inactivos" {% if estado_actual == 'inactivos' %}selected{% endif %}>Inactivos</option>
+                        <option value="inactivos" {% if estado_actual == 'inactivos' %}selected{% endif %}>Eliminados</option>
                         <option value="pausados" {% if estado_actual == 'pausados' %}selected{% endif %}>Pausados</option>
                     </select>
                 </div>
@@ -103,16 +103,17 @@ function toggleFiltros() {
                     <i class="bi bi-person-check-fill me-1 text-success"></i> Activos:
                     <span class="badge bg-success ms-1" style="font-size: 0.85rem;">{{ activos_count }}</span>
                 </span>
-                <span class="text-uppercase small fw-bold text-muted">
-                    <i class="bi bi-person-dash-fill me-1 text-danger"></i> Inactivos:
+                <a href="{{ url_for('casas.listar_casas', estado='inactivos') }}" class="text-uppercase small fw-bold text-muted text-decoration-none">
+                    <i class="bi bi-archive-fill me-1 text-danger"></i> Eliminados:
                     <span class="badge bg-danger ms-1" style="font-size: 0.85rem;">{{ inactivos_count }}</span>
-                </span>
+                </a>
                 {% if pausados_count > 0 %}
                 <span class="text-uppercase small fw-bold text-muted">
                     <i class="bi bi-pause-circle-fill me-1"></i> Pausados:
                     <span class="badge bg-secondary ms-1" style="font-size: 0.85rem;">{{ pausados_count }}</span>
                 </span>
                 {% endif %}
+
             </div>
             <div class="d-flex gap-2">
                 <a href="{{ url_for('casas.herramienta_aumento') }}" class="btn btn-outline-dark btn-sm px-3 fw-bold" title="Actualizar precios masivamente">
@@ -134,10 +135,10 @@ function toggleFiltros() {
                     <div class="fw-bold" style="font-size:1.15rem;color:#15803d;">{{ activos_count }}</div>
                     <div style="font-size:0.65rem;color:#16a34a;text-transform:uppercase;letter-spacing:0.5px;">Activos</div>
                 </div>
-                <div class="flex-fill text-center rounded-3 py-2" style="background:#fef2f2;border:1px solid #fecaca;">
+                <a href="{{ url_for('casas.listar_casas', estado='inactivos') }}" class="flex-fill text-center rounded-3 py-2 text-decoration-none" style="background:#fef2f2;border:1px solid #fecaca;">
                     <div class="fw-bold" style="font-size:1.15rem;color:#dc2626;">{{ inactivos_count }}</div>
-                    <div style="font-size:0.65rem;color:#ef4444;text-transform:uppercase;letter-spacing:0.5px;">Inactivos</div>
-                </div>
+                    <div style="font-size:0.65rem;color:#ef4444;text-transform:uppercase;letter-spacing:0.5px;">Eliminados</div>
+                </a>
                 {% if pausados_count > 0 %}
                 <div class="flex-fill text-center rounded-3 py-2" style="background:#fefce8;border:1px solid #fde68a;">
                     <div class="fw-bold" style="font-size:1.15rem;color:#ca8a04;">{{ pausados_count }}</div>
@@ -211,63 +212,40 @@ function toggleFiltros() {
                                   data-bs-toggle="tooltip"
                                   data-bs-placement="top"
                                   {% if casa.inactivado_por %}
-                                  title="Inactivado por {{ casa.inactivado_por }} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y a las %H:%M') }}"
+                                  title="Eliminado por {{ casa.inactivado_por }} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y a las %H:%M') }}"
                                   {% else %}
-                                  title="Inactivado antes de la implementación de esta función"
+                                  title="Eliminado antes de la implementación de esta función"
                                   {% endif %}>
-                                Inactivo
+                                {{ 'Archivado' if casa.eliminada else 'Eliminado' }}
                             </span>
                         {% endif %}
                     </td>
 
                     <td class="text-end pe-4">
-                        <div class="btn-group" role="group">
-                            
-                            <a href="{{ url_for('casas.editar_casa', id=casa.id) }}" 
-                               class="btn btn-sm btn-outline-secondary border-0"
-                               title="Editar cliente">
-                                <i class="bi bi-pencil-square fs-5"></i>
-                            </a>
-
-                            {% if casa.activo %}
-                            <a href="{{ url_for('casas.toggle_casa', id=casa.id) }}"
-                               class="btn btn-sm border-0 text-secondary"
-                               title="Dar de baja">
-                                <i class="bi bi-eye-fill fs-5"></i>
-                            </a>
-                            {% else %}
-                            <button type="button" class="btn btn-sm border-0 text-secondary"
-                                    title="Reactivar servicio"
-                                    onclick="abrirModalActivar({{ casa.id }}, '{{ casa.nombre_formateado() }}', '{{ casa.dia_visita or '' }}')">
-                                <i class="bi bi-eye-slash-fill fs-5"></i>
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-light border-0" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Acciones">
+                                <i class="bi bi-three-dots-vertical fs-5"></i>
                             </button>
-                            {% endif %}
-
-                            {% if casa.activo %}
-                                {% if casa.pausado %}
-                                <button type="button" class="btn btn-sm border-0 text-warning"
-                                        title="Reanudar servicio"
-                                        onclick="abrirModalReanudarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}', '{{ casa.dia_visita or '' }}')">
-                                    <i class="bi bi-pause-fill fs-5"></i>
-                                </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0">
+                                <li><a class="dropdown-item fw-semibold" href="{{ url_for('casas.editar_casa', id=casa.id) }}"><i class="bi bi-pencil-square me-2 text-primary"></i>Editar</a></li>
+                                {% if casa.activo %}
+                                    {% if casa.pausado %}
+                                    <li><button type="button" class="dropdown-item fw-semibold" onclick="abrirModalReanudarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}', '{{ casa.dia_visita or '' }}')"><i class="bi bi-play-circle me-2 text-success"></i>Reanudar</button></li>
+                                    {% else %}
+                                    <li><button type="button" class="dropdown-item fw-semibold" onclick="abrirModalPausarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}')"><i class="bi bi-pause-circle me-2 text-warning"></i>Pausar</button></li>
+                                    {% endif %}
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li>
+                                        <form action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" method="POST" onsubmit="return confirm('¿Borrar {{ casa.nombre_formateado() }}? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Eliminados.');">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                            <input type="hidden" name="next" value="{{ request.full_path }}"/>
+                                            <button type="submit" class="dropdown-item fw-semibold text-danger"><i class="bi bi-trash3 me-2"></i>Borrar</button>
+                                        </form>
+                                    </li>
                                 {% else %}
-                                <button type="button" class="btn btn-sm border-0 text-secondary"
-                                        title="Pausar servicio"
-                                        onclick="abrirModalPausarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}')">
-                                    <i class="bi bi-pause-circle fs-5"></i>
-                                </button>
+                                    <li><button type="button" class="dropdown-item fw-semibold" onclick="abrirModalActivar({{ casa.id }}, '{{ casa.nombre_formateado() }}', '{{ casa.dia_visita or '' }}')"><i class="bi bi-arrow-counterclockwise me-2 text-success"></i>Restaurar</button></li>
                                 {% endif %}
-                            {% endif %}
-
-                            {% if borrado_activado %}
-                            <form action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" method="POST" class="d-inline" onsubmit="return confirm('⚠️ ATENCIÓN: ¿Estás seguro de querer borrar este cliente de la base de datos para siempre?');">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                <button type="submit" class="btn btn-sm text-danger border-0" title="Borrar definitivamente">
-                                    <i class="bi bi-trash3-fill fs-5"></i>
-                                </button>
-                            </form>
-                            {% endif %}
-                            
+                            </ul>
                         </div>
                     </td>
                 </tr>
@@ -350,7 +328,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <div class="modal-header border-0 text-white py-3" style="background: linear-gradient(135deg, #198754, #20c997);">
                 <div class="w-100 text-center">
                     <i class="bi bi-play-circle-fill fs-2 mb-1 d-block"></i>
-                    <h5 class="modal-title fw-bold mb-0">Reactivar Cliente</h5>
+                    <h5 class="modal-title fw-bold mb-0">Restaurar Cliente</h5>
                     <small class="opacity-75" id="modalActivarNombre"></small>
                 </div>
                 <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-2" data-bs-dismiss="modal"></button>

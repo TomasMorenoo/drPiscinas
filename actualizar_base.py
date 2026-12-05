@@ -217,6 +217,11 @@ def migrar_base_de_datos():
         print("Cantidad de promos por visita...")
         _run("ALTER TABLE visits ADD COLUMN IF NOT EXISTS promo_cantidad INTEGER NOT NULL DEFAULT 1;")
 
+        print("Casas eliminadas (borrado que conserva historial)...")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS eliminada BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("ALTER TABLE casas DROP CONSTRAINT IF EXISTS uq_casa_country_barrio_numero;")
+        _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_casa_country_barrio_numero_viva ON casas (country_id, barrio_id, numero) WHERE NOT eliminada;")
+
         print("Listo.")
 
 if __name__ == "__main__":

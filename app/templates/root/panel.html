@@ -34,7 +34,7 @@
    KPIs
 ══════════════════════════════════════════════════════ #}
 <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-4">
         <div class="rp-kpi-card">
             <div class="rp-kpi-icon" style="background:#dcfce7;color:#16a34a;">
                 <i class="bi bi-house-fill"></i>
@@ -46,7 +46,7 @@
             </div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-4">
         <div class="rp-kpi-card">
             <div class="rp-kpi-icon" style="background:#dbeafe;color:#2563eb;">
                 <i class="bi bi-people-fill"></i>
@@ -58,7 +58,7 @@
             </div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-12 col-md-4">
         <div class="rp-kpi-card">
             <div class="rp-kpi-icon" style="{% if modo_mantenimiento %}background:#fef3c7;color:#d97706;{% else %}background:#dcfce7;color:#16a34a;{% endif %}">
                 <i class="bi bi-{% if modo_mantenimiento %}cone-striped{% else %}wifi{% endif %}"></i>
@@ -74,20 +74,6 @@
             </div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="rp-kpi-card">
-            <div class="rp-kpi-icon" style="{% if editar_countries %}background:#ede9fe;color:#7c3aed;{% else %}background:#f1f5f9;color:#64748b;{% endif %}">
-                <i class="bi bi-{% if editar_countries %}pencil-square{% else %}lock-fill{% endif %}"></i>
-            </div>
-            <div>
-                <p class="rp-kpi-label">Countries</p>
-                <p class="rp-kpi-value {% if editar_countries %}text-purple{% else %}text-muted{% endif %}" style="font-size:1.1rem;margin-top:.2rem;color:{% if editar_countries %}#7c3aed{% else %}#94a3b8{% endif %};">
-                    {% if editar_countries %}Editable{% else %}Bloqueado{% endif %}
-                </p>
-                <p class="rp-kpi-sub text-muted">Edición de nombres</p>
-            </div>
-        </div>
-    </div>
 </div>
 
 {# ══════════════════════════════════════════════════════
@@ -96,9 +82,6 @@
 <div class="d-flex gap-2 flex-wrap mb-4">
     <a href="{{ url_for('dashboard.auditoria') }}" class="rp-pill-btn rp-pill-dark">
         <i class="bi bi-shield-check me-1"></i>Auditoría
-    </a>
-    <a href="{{ url_for('config.config_proporcional') }}" class="rp-pill-btn rp-pill-outline">
-        <i class="bi bi-percent me-1"></i>Cobro Proporcional
     </a>
 </div>
 
@@ -161,58 +144,6 @@
                            style="width:2.8rem;height:1.4rem;cursor:pointer;"
                            {% if modo_mantenimiento %}checked{% endif %}>
                 </div>
-            </form>
-        </div>
-    </div>
-
-    {# ── Countries ── #}
-    <div class="col-12 col-sm-6 col-xl-4">
-        <div class="rp-control-card {% if editar_countries %}rp-control-primary{% endif %}">
-            <div class="d-flex align-items-center gap-3 flex-grow-1">
-                <div class="rp-ctrl-icon {% if editar_countries %}rp-ctrl-icon-primary{% else %}rp-ctrl-icon-neutral{% endif %}">
-                    <i class="bi bi-{% if editar_countries %}pencil-square{% else %}lock-fill{% endif %}"></i>
-                </div>
-                <div>
-                    <p class="rp-ctrl-title">Editar Countries</p>
-                    <p class="rp-ctrl-status {% if editar_countries %}text-primary{% else %}text-muted{% endif %}">
-                        {% if editar_countries %}Edición habilitada{% else %}Bloqueado{% endif %}
-                    </p>
-                </div>
-            </div>
-            <form id="form-countries" method="POST" action="{{ url_for('root.toggle_edicion_countries') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="form-check form-switch mb-0">
-                    <input class="form-check-input rp-switch" type="checkbox" role="switch"
-                           data-form="form-countries"
-                           data-confirm-on="¿Activar edición de countries?"
-                           data-confirm-off="¿Desactivar edición de countries?"
-                           style="width:2.8rem;height:1.4rem;cursor:pointer;"
-                           {% if editar_countries %}checked{% endif %}>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    {# ── Stock ── #}
-    <div class="col-12 col-sm-6 col-xl-4">
-        <div class="rp-control-card {% if config_stock_activo_desde %}rp-control-success{% endif %}">
-            <div class="d-flex align-items-center gap-3 flex-grow-1">
-                <div class="rp-ctrl-icon {% if config_stock_activo_desde %}rp-ctrl-icon-success{% else %}rp-ctrl-icon-warning{% endif %}">
-                    <i class="bi bi-boxes"></i>
-                </div>
-                <div>
-                    <p class="rp-ctrl-title">Control de Stock</p>
-                    <p class="rp-ctrl-status {% if config_stock_activo_desde %}text-success{% else %}text-muted{% endif %}">
-                        {% if config_stock_activo_desde %}Activo desde {{ config_stock_activo_desde }}{% else %}Sin activar{% endif %}
-                    </p>
-                </div>
-            </div>
-            <form method="POST" action="{{ url_for('root.activar_stock') }}"
-                  onsubmit="return confirm('¿Marcar HOY como inicio oficial del stock?')">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-sm {% if config_stock_activo_desde %}btn-outline-success{% else %}btn-warning{% endif %} fw-semibold px-3 flex-shrink-0">
-                    {% if config_stock_activo_desde %}Reiniciar{% else %}Activar{% endif %}
-                </button>
             </form>
         </div>
     </div>

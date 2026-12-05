@@ -43,20 +43,18 @@ def mover_stock(product_id, cantidad, tipo, usuario, visit_id=None, motivo=None)
         ))
 
 def proporcional_aplica(fecha_creacion, cfg=None):
-    """Retorna True si el sistema proporcional aplica a este cliente según la config global.
-    Acepta cfg pre-cargado para evitar N+1 queries en loops."""
+    """Proporcional siempre aplica. 'proporcional_desde' es un corte legado (sistemas migrados):
+    altas anteriores a ese mes no lo usan."""
     from datetime import datetime
+    if not fecha_creacion:
+        return False
     if cfg is None:
         from app.models.configuracion import Configuracion
         cfg = Configuracion.get('proporcional_desde')
-    if not cfg:
-        return False
-    cfg_mes = cfg.get('mes')
-    cfg_anio = cfg.get('anio')
+    cfg_mes = (cfg or {}).get('mes')
+    cfg_anio = (cfg or {}).get('anio')
     if not cfg_mes or not cfg_anio:
-        return False
-    if not fecha_creacion:
-        return False
+        return True
     fc = fecha_creacion.date() if isinstance(fecha_creacion, datetime) else fecha_creacion
     return (fc.year, fc.month) >= (cfg_anio, cfg_mes)
 

@@ -13,8 +13,8 @@
                 <i class="bi bi-house-door me-1"></i>{{ casa.nombre_formateado() }}
             </h1>
             <div class="d-flex gap-2">
-                {% if not request.referrer or '/dashboard' not in request.referrer %}
-                <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('ATENCIÓN: ¿Estás seguro de eliminar este cliente por completo? Se borrará todo su historial y pagos. Esta acción NO se puede deshacer.');" class="d-contents">
+                {% if puede_borrar and (not request.referrer or '/dashboard' not in request.referrer) %}
+                <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('{% if tiene_historial %}¿Borrar este cliente? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Eliminados.{% else %}¿Borrar este cliente? No tiene historial, se borra definitivamente.{% endif %}');" class="d-contents">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-danger fw-semibold" style="width:110px;"><i class="bi bi-trash me-1"></i>Borrar</button>
                 </form>
@@ -38,10 +38,10 @@
                 <ul class="dropdown-menu shadow border-0">
                     <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAumentoIndividual"><i class="bi bi-graph-up-arrow me-2 text-info"></i>Aumento individual</button></li>
                     <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalExtra"><i class="bi bi-box-seam me-2 text-warning"></i>Cargar producto extra</button></li>
-                    {% if not request.referrer or '/dashboard' not in request.referrer %}
+                    {% if puede_borrar and (not request.referrer or '/dashboard' not in request.referrer) %}
                     <li><hr class="dropdown-divider"></li>
                     <li>
-                        <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('ATENCIÓN: ¿Estás seguro de eliminar este cliente por completo? Se borrará todo su historial y pagos. Esta acción NO se puede deshacer.');">
+                        <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('{% if tiene_historial %}¿Borrar este cliente? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Eliminados.{% else %}¿Borrar este cliente? No tiene historial, se borra definitivamente.{% endif %}');">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="dropdown-item fw-semibold text-danger"><i class="bi bi-trash me-2"></i>Eliminar cliente</button>
                         </form>
@@ -51,6 +51,17 @@
             </div>
         </div>
     </div>
+
+    {% if not casa.activo %}
+    <div class="alert alert-secondary d-flex flex-wrap justify-content-between align-items-center gap-2 border-0 shadow-sm">
+        <span><i class="bi bi-archive me-2"></i><strong>Cliente {{ 'archivado' if casa.eliminada else 'eliminado' }}{% if casa.fecha_inactivacion %} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y') }}{% endif %}.</strong> No se le cobra; su historial se conserva.</span>
+        <form method="POST" action="{{ url_for('casas.toggle_casa', id=casa.id) }}" class="m-0" onsubmit="return confirm('¿Restaurar {{ casa.nombre_formateado() }}? Vuelve a cobrarse desde hoy (proporcional).');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button type="submit" class="btn btn-sm btn-success fw-semibold"><i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar</button>
+        </form>
+    </div>
+    {% endif %}
 
     <div class="row g-4">
         <div class="col-md-4">

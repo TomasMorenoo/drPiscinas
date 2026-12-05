@@ -45,7 +45,7 @@ def index():
     kpi_clientes = Casa.query.filter_by(activo=True).count()
     
     # 2. KPI Countries y Barrios
-    kpi_countries = Country.query.count()
+    kpi_countries = Country.query.filter_by(activo=True).count()
     
     # Buscamos los countries y contamos cuántos barrios distintos y casas totales tienen
     countries_con_barrios = db.session.query(

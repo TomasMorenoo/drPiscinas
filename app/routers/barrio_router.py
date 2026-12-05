@@ -24,9 +24,10 @@ def _nombre_barrio(nombre, country):
 @login_required
 @admin_required
 def listar_barrios():
-    barrios = Barrio.query.join(Country).order_by(Country.nombre, Barrio.nombre).all()
-    editar_activo = Configuracion.get("editar_countries", False)
-    return render_template("barrios/list.html", barrios=barrios, editar_activo=editar_activo)
+    ver_eliminados = request.args.get("eliminados") == "1"
+    barrios = Barrio.query.join(Country).filter(Barrio.activo.is_(not ver_eliminados)).order_by(Country.nombre, Barrio.nombre).all()
+    n_eliminados = Barrio.query.filter_by(activo=False).count()
+    return render_template("barrios/list.html", barrios=barrios, ver_eliminados=ver_eliminados, n_eliminados=n_eliminados)
 
 @barrio_bp.route("/create", methods=["GET", "POST"])
 @login_required
@@ -50,7 +51,14 @@ def crear_barrio():
             flash(error, "error")
             return redirect(url_for("barrio.crear_barrio"))
 
-        if Barrio.query.filter_by(nombre=nombre, country_id=country.id).first():
+        existente = Barrio.query.filter_by(nombre=nombre, country_id=country.id).first()
+        if existente:
+            if not existente.activo:
+                existente.activo = True
+                registrar_auditoria(current_user.username, "RESTAURAR_BARRIO", f"Barrio ID {existente.id}: {country.nombre} {nombre}.")
+                db.session.commit()
+                flash(f"El barrio {nombre} estaba eliminado y se restauró.", "success")
+                return redirect(url_for("barrio.listar_barrios"))
             flash("Ese barrio ya existe en el country seleccionado.", "error")
             return redirect(url_for("barrio.crear_barrio"))
 
@@ -109,13 +117,18 @@ def editar_barrio(id):
     countries = Country.query.filter_by(activo=True).order_by(Country.nombre).all()
     return render_template("barrios/create.html", barrio=barrio, countries=countries)
 
-@barrio_bp.route("/toggle/<int:id>")
+@barrio_bp.route("/restaurar/<int:id>", methods=["POST"])
 @login_required
 @admin_required
-def toggle_barrio(id):
+def restaurar_barrio(id):
     barrio = Barrio.query.get_or_404(id)
-    barrio.activo = not barrio.activo
+    if not barrio.country.activo:
+        flash(f"Primero restaurá el country {barrio.country.nombre}.", "error")
+        return redirect(url_for("barrio.listar_barrios", eliminados=1))
+    barrio.activo = True
+    registrar_auditoria(current_user.username, "RESTAURAR_BARRIO", f"Barrio ID {barrio.id}: {barrio.country.nombre} {barrio.nombre}.")
     db.session.commit()
+    flash(f"Barrio {barrio.nombre} restaurado.", "success")
     return redirect(url_for("barrio.listar_barrios"))
 
 @barrio_bp.route("/delete/<int:id>", methods=["POST"])
@@ -124,12 +137,19 @@ def toggle_barrio(id):
 def eliminar_barrio(id):
     barrio = Barrio.query.get_or_404(id)
     next_url = request.form.get("next") or url_for("barrio.listar_barrios")
-    try:
-        registrar_auditoria(current_user.username, "ELIMINAR_BARRIO", f"Barrio ID {barrio.id}: {barrio.country.nombre} {barrio.nombre}.")
-        db.session.delete(barrio)
+    desc = f"Barrio ID {barrio.id}: {barrio.country.nombre} {barrio.nombre}"
+    activas = sum(1 for c in barrio.casas if c.activo)
+    if activas:
+        flash(f"No se puede eliminar el barrio {barrio.nombre}: tiene {activas} cliente(s) activo(s). Dalos de baja primero.", "error")
+        return redirect(next_url)
+    if barrio.casas:
+        barrio.activo = False
+        registrar_auditoria(current_user.username, "ELIMINAR_BARRIO", f"{desc} (oculto, conserva historial).")
         db.session.commit()
-        flash("Barrio eliminado definitivamente.", "success")
-    except Exception as e:
-        db.session.rollback()
-        flash("No se puede eliminar porque hay propiedades asociadas a este barrio.", "error")
+        flash(f"Barrio {barrio.nombre} eliminado. Su historial se conserva.", "success")
+        return redirect(next_url)
+    registrar_auditoria(current_user.username, "ELIMINAR_BARRIO", f"{desc}.")
+    db.session.delete(barrio)
+    db.session.commit()
+    flash(f"Barrio {barrio.nombre} eliminado.", "success")
     return redirect(next_url)

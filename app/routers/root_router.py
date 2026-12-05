@@ -129,7 +129,6 @@ def panel():
     # ── Estado del sistema ───────────────────────────────────────────────────
     from app.models.configuracion import Configuracion
     modo_mantenimiento = bool(Configuracion.get('mantenimiento', False))
-    editar_countries = bool(Configuracion.get('editar_countries', False))
 
     total_clientes = Casa.query.filter_by(activo=True).count()
     total_inactivos = Casa.query.filter_by(activo=False).count()
@@ -161,12 +160,10 @@ def panel():
         lineas_log.reverse()
 
     tipo_dolar = Configuracion.get('tipo_dolar', 'blue')
-    stock_activo_desde = Configuracion.get('stock_activo_desde', None)
 
     return render_template(
         "root/panel.html",
         modo_mantenimiento=modo_mantenimiento,
-        editar_countries=editar_countries,
         login_image_exists=login_image_exists,
         total_clientes=total_clientes,
         total_inactivos=total_inactivos,
@@ -176,7 +173,6 @@ def panel():
         ultimos_aumentos=ultimos_aumentos,
         lineas_log=lineas_log,
         tipo_dolar=tipo_dolar,
-        config_stock_activo_desde=stock_activo_desde,
     )
 
 
@@ -189,20 +185,6 @@ def panel():
 def test_error_500():
     from flask import render_template as _rt
     return _rt('errors/500.html'), 500
-
-
-# ================================================
-# TOGGLE EDICIÓN DE COUNTRIES
-# ================================================
-@root_bp.route("/toggle-edicion-countries", methods=["POST"])
-@login_required
-@root_required
-def toggle_edicion_countries():
-    actual = bool(Configuracion.get('editar_countries', False))
-    Configuracion.set('editar_countries', not actual)
-    db.session.commit()
-    flash(f"{'✅ Edición de countries activada.' if not actual else '🔒 Edición de countries desactivada.'}", "success" if not actual else "warning")
-    return redirect(url_for('root.panel'))
 
 
 # ================================================
@@ -220,27 +202,6 @@ def set_tipo_dolar():
         db.session.commit()
         labels = {"blue": "Dólar Blue", "mep": "Dólar MEP"}
         flash(f"Cotización cambiada a {labels[tipo]}.", "success")
-    return redirect(url_for("root.panel"))
-
-
-# ================================================
-# ACTIVAR STOCK OFICIAL
-# ================================================
-@root_bp.route("/activar-stock", methods=["POST"])
-@login_required
-@root_required
-def activar_stock():
-    from app.models.products import Product
-    ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    negativos = Product.query.filter(Product.stock_actual < 0).all()
-    for p in negativos:
-        p.stock_actual = 0
-    Configuracion.set("stock_activo_desde", ahora)
-    db.session.commit()
-    msg = f"Stock activado desde {ahora}."
-    if negativos:
-        msg += f" Se resetearon {len(negativos)} producto(s) con stock negativo a 0."
-    flash(msg, "success")
     return redirect(url_for("root.panel"))
 
 

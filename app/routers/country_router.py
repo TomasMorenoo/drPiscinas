@@ -12,9 +12,10 @@ country_bp = Blueprint("country", __name__, url_prefix="/countries")
 @login_required
 @admin_required
 def listar_countries():
-    countries = Country.query.order_by(Country.nombre).all()
-    editar_activo = Configuracion.get("editar_countries", False)
-    return render_template("countries/list.html", countries=countries, editar_activo=editar_activo)
+    ver_eliminados = request.args.get("eliminados") == "1"
+    countries = Country.query.filter_by(activo=not ver_eliminados).order_by(Country.nombre).all()
+    n_eliminados = Country.query.filter_by(activo=False).count()
+    return render_template("countries/list.html", countries=countries, ver_eliminados=ver_eliminados, n_eliminados=n_eliminados)
 
 
 @country_bp.route("/create", methods=["GET", "POST"])
@@ -27,6 +28,16 @@ def crear_country():
             flash("El nombre es obligatorio", "error")
             return redirect(url_for("country.crear_country"))
         
+        existente = Country.query.filter(db.func.lower(Country.nombre) == nombre.strip().lower()).first()
+        if existente:
+            if not existente.activo:
+                existente.activo = True
+                registrar_auditoria(current_user.username, 'RESTAURAR_COUNTRY', f"{existente.nombre}")
+                db.session.commit()
+                flash(f"{existente.nombre} estaba eliminado y se restauró.", "success")
+            else:
+                flash("Ese country ya existe.", "error")
+            return redirect(url_for("country.listar_countries"))
         nuevo = Country(nombre=nombre)
         db.session.add(nuevo)
         db.session.commit()
@@ -53,16 +64,15 @@ def editar_country(id):
             return redirect(url_for("country.listar_countries"))
     return render_template("countries/create.html", country=country)
 
-@country_bp.route("/toggle/<int:id>")
+@country_bp.route("/restaurar/<int:id>", methods=["POST"])
 @login_required
 @admin_required
-def toggle_country(id):
+def restaurar_country(id):
     country = Country.query.get_or_404(id)
-    accion = 'INACTIVAR_COUNTRY' if country.activo else 'ACTIVAR_COUNTRY'
-    country.activo = not country.activo
+    country.activo = True
+    registrar_auditoria(current_user.username, 'RESTAURAR_COUNTRY', f"{country.nombre}")
     db.session.commit()
-    registrar_auditoria(current_user.username, accion, f"{country.nombre}")
-    db.session.commit()
+    flash(f"{country.nombre} restaurado.", "success")
     return redirect(url_for("country.listar_countries"))
 
 @country_bp.route("/delete/<int:id>", methods=["POST"])
@@ -70,14 +80,21 @@ def toggle_country(id):
 @admin_required
 def eliminar_country(id):
     country = Country.query.get_or_404(id)
-    try:
-        nombre = country.nombre
-        db.session.delete(country)
+    nombre = country.nombre
+    activas = sum(1 for c in country.casas if c.activo)
+    if activas:
+        flash(f"No se puede eliminar {nombre}: tiene {activas} cliente(s) activo(s). Dalos de baja primero.", "error")
+        return redirect(url_for("country.listar_countries"))
+    if country.casas or country.barrios:
+        country.activo = False
+        for b in country.barrios:
+            b.activo = False
+        registrar_auditoria(current_user.username, 'ELIMINAR_COUNTRY', f"{nombre} (oculto, conserva historial)")
         db.session.commit()
-        registrar_auditoria(current_user.username, 'ELIMINAR_COUNTRY', f"{nombre}")
-        db.session.commit()
-        flash("Country eliminado definitivamente.", "success")
-    except Exception as e:
-        db.session.rollback()
-        flash("No se puede eliminar porque hay propiedades o barrios asociados.", "error")
+        flash(f"{nombre} eliminado. Su historial se conserva.", "success")
+        return redirect(url_for("country.listar_countries"))
+    db.session.delete(country)
+    registrar_auditoria(current_user.username, 'ELIMINAR_COUNTRY', f"{nombre}")
+    db.session.commit()
+    flash(f"{nombre} eliminado.", "success")
     return redirect(url_for("country.listar_countries"))

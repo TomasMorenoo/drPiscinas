@@ -16,6 +16,6 @@
 
 {% macro clientes_tabs() %}{{ _tabs([('Casas', 'bi-house-door', 'casas.listar_casas'), ('Grupos', 'bi-collection-fill', 'grupos.listar_grupos')]) }}{% endmacro %}
 
-{% macro cobros_tabs() %}{% set items = [('Mensajes WhatsApp', 'bi-whatsapp', 'config.listar_plantillas')] %}{% if current_user.username == 'root' %}{% set items = items + [('Proporcional', 'bi-percent', 'config.config_proporcional')] %}{% endif %}{{ _tabs(items) }}{% endmacro %}
+{% macro cobros_tabs() %}{{ _tabs([('Mensajes WhatsApp', 'bi-whatsapp', 'config.listar_plantillas')]) }}{% endmacro %}
 
 {% macro auditoria_tabs() %}{{ _tabs([('Registro', 'bi-shield-check', 'dashboard.auditoria'), ('Versiones', 'bi-stars', 'dashboard.versiones')]) }}{% endmacro %}

@@ -285,8 +285,11 @@
                     </a>
                     <ul class="dropdown-menu">
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill me-2 text-secondary"></i>Catálogo</a></li>
+                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill me-2 text-secondary"></i>Ubicaciones</a></li>
+                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('users.listar_usuarios') }}"><i class="bi bi-person-badge-fill me-2 text-secondary"></i>Empleados</a></li>
+                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp me-2 text-secondary"></i>Cobros y mensajes</a></li>
                     </ul>
                 </li>

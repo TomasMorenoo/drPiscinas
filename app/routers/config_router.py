@@ -106,31 +106,6 @@ def eliminar_plantilla(id):
     return redirect(url_for("config.listar_plantillas"))
 
 
-@config_bp.route("/proporcional", methods=["GET", "POST"])
-@login_required
-@root_required
-def config_proporcional():
-    if request.method == "POST":
-        accion = request.form.get("accion")
-        if accion == "desactivar":
-            Configuracion.set('proporcional_desde', None)
-            db.session.commit()
-            flash("Sistema proporcional desactivado.", "success")
-        elif accion == "guardar":
-            mes = request.form.get("mes", type=int)
-            anio = request.form.get("anio", type=int)
-            if mes and anio and 1 <= mes <= 12 and anio >= 2020:
-                Configuracion.set('proporcional_desde', {'mes': mes, 'anio': anio})
-                db.session.commit()
-                flash(f"Sistema proporcional activo desde {mes}/{anio}.", "success")
-            else:
-                flash("Mes o año inválido.", "error")
-        return redirect(url_for("config.config_proporcional"))
-
-    cfg = Configuracion.get('proporcional_desde')
-    return render_template("config/proporcional.html", cfg=cfg)
-
-
 @config_bp.route("/extras-masivos", methods=["GET", "POST"])
 @login_required
 @admin_required

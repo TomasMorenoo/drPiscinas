@@ -201,7 +201,7 @@ def buscar_por_telefono():
     telefono = request.args.get("telefono", "").strip()
     if not telefono:
         return jsonify([])
-    casas = Casa.query.filter(Casa.telefono.ilike(f"%{telefono}%"), Casa.grupo_id == None).options(
+    casas = Casa.query.filter(Casa.telefono.ilike(f"%{telefono}%"), Casa.grupo_id == None, Casa.eliminada.is_(False)).options(
         selectinload(Casa.country), selectinload(Casa.barrio)
     ).all()
     casas.sort(key=natural_sort_key)

@@ -42,9 +42,9 @@ import os
 casa_bp = Blueprint("casas", __name__, url_prefix="/casas")
 
 
-def _country_y_barrio(country_id, barrio_id):
+def _country_y_barrio(country_id, barrio_id, casa=None):
     country = Country.query.get(country_id) if country_id else None
-    if not country or not country.activo:
+    if not country or not (country.activo or (casa and casa.country_id == country.id)):
         return None, None, "El country seleccionado no es válido."
 
     barrio = None
@@ -52,8 +52,9 @@ def _country_y_barrio(country_id, barrio_id):
         barrio = Barrio.query.filter_by(
             id=barrio_id,
             country_id=country.id,
-            activo=True,
         ).first()
+        if barrio and not barrio.activo and not (casa and casa.barrio_id == barrio.id):
+            barrio = None
         if not barrio:
             return country, None, "El barrio no pertenece al country seleccionado."
 
@@ -197,6 +198,8 @@ def listar_casas():
             )
         )
 
+    if estado in ("todo", ""):
+        query = query.filter(Casa.activo == True)
     if estado == "activos":
         query = query.filter(Casa.activo == True, Casa.pausado == False)
     elif estado == "inactivos":
@@ -258,6 +261,8 @@ def exportar_casas_csv():
             )
         )
 
+    if estado in ("todo", ""):
+        query = query.filter(Casa.activo == True)
     if estado == "activos":
         query = query.filter(Casa.activo == True, Casa.pausado == False)
     elif estado == "inactivos":
@@ -504,7 +509,7 @@ def editar_casa(id):
             flash("Datos inválidos. Asegurate de completar el Teléfono y el Número.", "error")
             return redirect(url_for("casas.editar_casa", id=id))
 
-        country, barrio, error_ubicacion = _country_y_barrio(country_id, barrio_id)
+        country, barrio, error_ubicacion = _country_y_barrio(country_id, barrio_id, casa)
         if error_ubicacion:
             flash(error_ubicacion, "error")
             return redirect(url_for("casas.editar_casa", id=id))
@@ -514,7 +519,7 @@ def editar_casa(id):
             flash(error_lote, "error")
             return redirect(url_for("casas.editar_casa", id=id))
 
-        query = Casa.query.filter(Casa.id != id).filter_by(numero=numero, country_id=country_id)
+        query = Casa.query.filter(Casa.id != id, Casa.eliminada.is_(False)).filter_by(numero=numero, country_id=country_id)
         if barrio_id:
             query = query.filter_by(barrio_id=barrio_id)
         else:
@@ -574,8 +579,8 @@ def editar_casa(id):
         flash("Cliente actualizado.", "success")
         return redirect(url_for("casas.listar_casas"))
 
-    countries = Country.query.filter_by(activo=True).order_by(Country.nombre).all()
-    barrios = Barrio.query.filter_by(country_id=casa.country_id, activo=True).order_by(Barrio.nombre).all()
+    countries = Country.query.filter(db.or_(Country.activo.is_(True), Country.id == casa.country_id)).order_by(Country.nombre).all()
+    barrios = Barrio.query.filter(Barrio.country_id == casa.country_id, db.or_(Barrio.activo.is_(True), Barrio.id == casa.barrio_id)).order_by(Barrio.nombre).all()
     nombres_barrios = {
         barrio.id: (
             codigo_barrio_greenville(barrio.nombre) or barrio.nombre
@@ -639,20 +644,47 @@ def crear_casa():
                 flash(error_lote, "error")
                 return redirect(url_for("casas.crear_casa"))
 
+        def _misma_ubicacion(num):
+            q = Casa.query.filter_by(numero=num, country_id=country.id)
+            return q.filter_by(barrio_id=barrio.id) if barrio else q.filter_by(barrio_id=None)
+
+        decision = request.form.get("decision_eliminadas")
+        eliminadas = [c for n in numeros_lista for c in _misma_ubicacion(n).filter_by(eliminada=False, activo=False).all()]
+        if eliminadas and decision not in ("restaurar", "nueva"):
+            return render_template(
+                "casas/confirmar_eliminadas.html",
+                eliminadas=eliminadas,
+                campos=list(request.form.items(multi=True)),
+            )
+
+        restauradas = []
+        if decision == "restaurar":
+            for c in eliminadas:
+                c.precio_base = precio_base
+                c.telefono = telefono
+                if nombre_cliente:
+                    c.nombre_cliente = nombre_cliente
+                if email:
+                    c.email = email
+                _reactivar(c, dias_sel)
+                restauradas.append(c.numero)
+            db.session.flush()
+        elif decision == "nueva":
+            for c in eliminadas:
+                c.eliminada = True
+                registrar_auditoria(current_user.username, 'ARCHIVAR_CLIENTE', f"{c.nombre_formateado()} (se cargó de nuevo desde cero)")
+            db.session.flush()
+
         creados = 0
         omitidos = 0
         casas_creadas = []
         
         for num in numeros_lista:
-            query = Casa.query.filter_by(numero=num, country_id=country.id)
-            if barrio:
-                query = query.filter_by(barrio_id=barrio.id)
-            else:
-                query = query.filter_by(barrio_id=None)
-                
-            if query.first():
+            if num in restauradas:
+                continue
+            if _misma_ubicacion(num).filter_by(eliminada=False).first():
                 omitidos += 1
-                continue 
+                continue
 
             try:
                 pb = float(precio_base.replace('.', '').replace(',', '.'))
@@ -735,6 +767,10 @@ def crear_casa():
             flash(f"⚠️ Se crearon {creados} clientes. {omitidos} se omitieron porque ya existían.", "warning")
         elif creados == 0 and omitidos > 0:
             flash(f"❌ No se creó ningún cliente. Los {omitidos} ingresados ya existían.", "error")
+
+        if restauradas:
+            db.session.commit()
+            flash(f"♻️ Restaurado con su historial: {', '.join(restauradas)}.", "success")
 
         return redirect(url_for("casas.listar_casas"))
 
@@ -889,7 +925,9 @@ def perfil(id):
         
     detalles_pagos.reverse()
     
-    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA)
+    tiene_historial = _tiene_historial(casa)
+    puede_borrar = casa.activo or not tiene_historial
+    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial)
 
 # ==========================================
 # OTRAS RUTAS
@@ -976,6 +1014,7 @@ def confirmar_migracion_greenville(id):
 
     duplicada = Casa.query.filter(
         Casa.id != casa.id,
+        Casa.eliminada.is_(False),
         Casa.country_id == casa.country_id,
         Casa.barrio_id == barrio.id,
         Casa.numero == lote,
@@ -1025,93 +1064,134 @@ def barrios_por_country(country_id):
         for barrio in barrios
     ])
 
+def _dar_de_baja(casa):
+    casa.activo = False
+    casa.inactivado_por = current_user.username
+    casa.fecha_inactivacion = datetime.now()
+    casa.proporcional_pendiente = None
+    # Si estaba pausada, cerrar la pausa al dar de baja
+    if casa.pausado:
+        from app.models.pausa import Pausa
+        from datetime import date
+        pausa = Pausa.query.filter_by(casa_id=casa.id, hasta=None).order_by(Pausa.desde.desc()).first()
+        if pausa:
+            pausa.hasta = date.today()
+        casa.pausado = False
+    registrar_auditoria(
+        current_user.username,
+        'INACTIVAR_CLIENTE',
+        casa.nombre_formateado()
+    )
+
+
+def _reactivar(casa, dias_sel):
+    if dias_sel:
+        casa.dia_visita = ','.join(sorted(dias_sel, key=int))
+    fecha_reac = datetime.now()
+    fecha_inac = casa.fecha_inactivacion
+    casa.fecha_reactivacion = fecha_reac
+    casa.cobro_alta_inmediato = False
+    casa.activo = True
+    casa.inactivado_por = None
+    casa.fecha_inactivacion = None
+    try:
+        pb = float(casa.precio_base or 0)
+    except Exception:
+        pb = 0.0
+    _prop = _calcular_proporcional(fecha_reac, casa.dia_visita, pb)
+    casa.proporcional_pendiente = _prop if _prop > 0 else None
+    # Crear registros BAJA para los meses inactivos
+    if fecha_inac:
+        m, y = fecha_inac.month, fecha_inac.year
+        while (y, m) < (fecha_reac.year, fecha_reac.month):
+            existe = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=m, anio=y).first()
+            if not existe:
+                db.session.add(AbonoHistorico(
+                    casa_id=casa.id, mes=m, anio=y,
+                    monto=0.0, monto_pagado=0.0, pagado=True,
+                    cobrado_por='BAJA'
+                ))
+            m += 1
+            if m > 12:
+                m = 1
+                y += 1
+    registrar_auditoria(
+        current_user.username,
+        'ACTIVAR_CLIENTE',
+        casa.nombre_formateado()
+    )
+
+    from app.models.cierre_mes import CierreMes
+    from app.utils import proporcional_aplica
+    from app.models.configuracion import Configuracion
+    _prop_cfg = Configuracion.get('proporcional_desde')
+    mes_reac = fecha_reac.month
+    anio_reac = fecha_reac.year
+    if CierreMes.query.filter_by(mes=mes_reac, anio=anio_reac).first():
+        ya_existe = AbonoHistorico.query.filter_by(
+            casa_id=casa.id, mes=mes_reac, anio=anio_reac
+        ).first()
+        if not ya_existe:
+            _aplica = proporcional_aplica(fecha_reac, _prop_cfg)
+            if _aplica and fecha_reac.day <= 14:
+                monto_reac = float(casa.proporcional_pendiente or 0)
+                casa.proporcional_pendiente = None
+            elif _aplica and fecha_reac.day > 14:
+                monto_reac = 0.0
+            else:
+                monto_reac = float(casa.precio_base or 0)
+            db.session.add(AbonoHistorico(
+                casa_id=casa.id, mes=mes_reac, anio=anio_reac,
+                monto=monto_reac, pagado=False, monto_pagado=0,
+            ))
+
+
 @casa_bp.route("/toggle/<int:id>", methods=["GET", "POST"])
 @login_required
 @admin_required
 def toggle_casa(id):
     casa = Casa.query.get_or_404(id)
     if casa.activo:
-        casa.activo = False
-        casa.inactivado_por = current_user.username
-        casa.fecha_inactivacion = datetime.now()
-        casa.proporcional_pendiente = None
-        # Si estaba pausada, cerrar la pausa al dar de baja
-        if casa.pausado:
-            from app.models.pausa import Pausa
-            from datetime import date
-            pausa = Pausa.query.filter_by(casa_id=casa.id, hasta=None).order_by(Pausa.desde.desc()).first()
-            if pausa:
-                pausa.hasta = date.today()
-            casa.pausado = False
-        registrar_auditoria(
-            current_user.username,
-            'INACTIVAR_CLIENTE',
-            casa.nombre_formateado()
-        )
+        _dar_de_baja(casa)
     else:
-        dias_sel = request.form.getlist("dia_visita")
-        if dias_sel:
-            casa.dia_visita = ','.join(sorted(dias_sel, key=int))
-        fecha_reac = datetime.now()
-        fecha_inac = casa.fecha_inactivacion
-        casa.fecha_reactivacion = fecha_reac
-        casa.cobro_alta_inmediato = False
-        casa.activo = True
-        casa.inactivado_por = None
-        casa.fecha_inactivacion = None
-        try:
-            pb = float(casa.precio_base or 0)
-        except Exception:
-            pb = 0.0
-        _prop = _calcular_proporcional(fecha_reac, casa.dia_visita, pb)
-        casa.proporcional_pendiente = _prop if _prop > 0 else None
-        # Crear registros BAJA para los meses inactivos
-        if fecha_inac:
-            m, y = fecha_inac.month, fecha_inac.year
-            while (y, m) < (fecha_reac.year, fecha_reac.month):
-                existe = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=m, anio=y).first()
-                if not existe:
-                    db.session.add(AbonoHistorico(
-                        casa_id=casa.id, mes=m, anio=y,
-                        monto=0.0, monto_pagado=0.0, pagado=True,
-                        cobrado_por='BAJA'
-                    ))
-                m += 1
-                if m > 12:
-                    m = 1
-                    y += 1
-        registrar_auditoria(
-            current_user.username,
-            'ACTIVAR_CLIENTE',
-            casa.nombre_formateado()
-        )
-
-        from app.models.cierre_mes import CierreMes
-        from app.utils import proporcional_aplica
-        from app.models.configuracion import Configuracion
-        _prop_cfg = Configuracion.get('proporcional_desde')
-        mes_reac = fecha_reac.month
-        anio_reac = fecha_reac.year
-        if CierreMes.query.filter_by(mes=mes_reac, anio=anio_reac).first():
-            ya_existe = AbonoHistorico.query.filter_by(
-                casa_id=casa.id, mes=mes_reac, anio=anio_reac
-            ).first()
-            if not ya_existe:
-                _aplica = proporcional_aplica(fecha_reac, _prop_cfg)
-                if _aplica and fecha_reac.day <= 14:
-                    monto_reac = float(casa.proporcional_pendiente or 0)
-                    casa.proporcional_pendiente = None
-                elif _aplica and fecha_reac.day > 14:
-                    monto_reac = 0.0
-                else:
-                    monto_reac = float(casa.precio_base or 0)
-                db.session.add(AbonoHistorico(
-                    casa_id=casa.id, mes=mes_reac, anio=anio_reac,
-                    monto=monto_reac, pagado=False, monto_pagado=0,
-                ))
-
+        if casa.eliminada:
+            if _duplicada_viva(casa):
+                flash(f"Ya existe otra casa {casa.nombre_formateado()} activa. No se puede restaurar esta.", "error")
+                return redirect(_volver())
+            if not casa.country.activo or (casa.barrio and not casa.barrio.activo):
+                flash(f"Primero restaurá el country/barrio de {casa.nombre_formateado()}.", "error")
+                return redirect(_volver())
+            casa.eliminada = False
+        _reactivar(casa, request.form.getlist("dia_visita"))
+        flash(f"{casa.nombre_formateado()} restaurado con su historial.", "success")
     db.session.commit()
-    return redirect(url_for("casas.listar_casas"))
+    return redirect(_volver())
+
+
+def _volver():
+    nxt = request.form.get("next") or ""
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("casas.listar_casas")
+
+
+def _duplicada_viva(casa):
+    return Casa.query.filter(
+        Casa.id != casa.id, Casa.eliminada.is_(False),
+        Casa.numero == casa.numero, Casa.country_id == casa.country_id,
+        Casa.barrio_id.is_(None) if casa.barrio_id is None else Casa.barrio_id == casa.barrio_id,
+    ).first()
+
+def _tiene_historial(casa):
+    return bool(
+        AbonoHistorico.query.filter_by(casa_id=casa.id).first()
+        or Visit.query.filter_by(casa_id=casa.id).first()
+    )
+
+
+def _deuda_casa(casa):
+    hoy = datetime.now()
+    ms, as_ = fact.mes_siguiente(hoy.month, hoy.year)
+    return float(fact.saldo_anterior(casa, ms, as_) or 0)
+
 
 @casa_bp.route("/delete/<int:id>", methods=["POST"])
 @login_required
@@ -1119,26 +1199,33 @@ def toggle_casa(id):
 def eliminar_casa(id):
     casa = Casa.query.get_or_404(id)
     nombre_casa = casa.nombre_formateado()
-    try:
-        # --- AUDITORÍA (antes de borrar) ---
-        registrar_auditoria(
-            current_user.username,
-            'ELIMINAR_CLIENTE',
-            f"{nombre_casa} — Precio base: ${format_money(float(casa.precio_base or 0))}"
-        )
+    if not _tiene_historial(casa):
+        try:
+            with db.session.begin_nested():
+                db.session.delete(casa)
+            registrar_auditoria(
+                current_user.username,
+                'ELIMINAR_CLIENTE',
+                f"{nombre_casa} — sin historial, borrado definitivo. Precio base: ${format_money(float(casa.precio_base or 0))}"
+            )
+            db.session.commit()
+            flash(f"{nombre_casa} eliminado.", "success")
+            return redirect(url_for("casas.listar_casas"))
+        except IntegrityError:
+            casa = Casa.query.get_or_404(id)
 
-        AbonoHistorico.query.filter_by(casa_id=id).delete()
-        visitas = Visit.query.filter_by(casa_id=id).all()
-        for visita in visitas:
-            VisitProduct.query.filter_by(visit_id=visita.id).delete()
-        Visit.query.filter_by(casa_id=id).delete()
-        db.session.delete(casa)
-        db.session.commit()
-        flash("Cliente eliminado definitivamente.", "success")
-    except Exception as e:
-        db.session.rollback()
-        flash(f"Error: {str(e)}", "error")
-    return redirect(url_for("casas.listar_casas"))
+    if not casa.activo:
+        flash(f"{nombre_casa} ya estaba eliminado.", "info")
+        return redirect(_volver())
+
+    deuda = _deuda_casa(casa)
+    _dar_de_baja(casa)
+    db.session.commit()
+    msg = f"{nombre_casa} eliminado. Su historial se conserva y se puede restaurar desde Eliminados."
+    if deuda >= 1:
+        msg += f" Quedó con una deuda de ${format_money(deuda)}."
+    flash(msg, "warning" if deuda >= 1 else "success")
+    return redirect(_volver())
 
 #==============================================================================================
 # AUMENTO PERSONALIZADO (Individual)
