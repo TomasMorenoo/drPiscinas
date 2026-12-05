@@ -167,7 +167,8 @@
                 <span class="chip chip-cond"   draggable="true" data-var="{dia_limite}"                    title="Último día para pagar sin recargo (día de recargo - 1). Se oculta si el recargo es 0%"><i class="bi bi-calendar-check"></i> {dia_limite}</span>
                 <span class="chip chip-cond"   draggable="true" data-var="{recargo_dia}"                   title="Día desde el que corre el recargo. Se oculta si el recargo es 0%"><i class="bi bi-calendar-x"></i> {recargo_dia}</span>
                 <span class="chip chip-cond"   draggable="true" data-var="{recargo_pct}"                   title="Porcentaje de recargo. Se oculta si es 0%"><i class="bi bi-percent"></i> {recargo_pct}</span>
-                <span class="chip chip-cond"   draggable="true" data-var="${total_con_recargo}"            title="Total a pagar con el recargo aplicado. Se oculta si está al día"><i class="bi bi-cash-stack"></i> ${total_con_recargo}</span>
+                <span class="chip chip-cond"   draggable="true" data-var="${total_con_recargo}"            title="Total a pagar con el recargo aplicado. Se oculta si está al día o si el recargo ya se aplicó"><i class="bi bi-cash-stack"></i> ${total_con_recargo}</span>
+                <span class="chip chip-cond"   draggable="true" data-var="${recargo}"                      title="Recargo por mora ya aplicado. Se oculta si no hay"><i class="bi bi-exclamation-triangle"></i> ${recargo}</span>
             </div>
             <div class="chip-desc">
                 <span class="badge" style="background:#d1e7ff;color:#0a58ca;font-weight:600;">azul</span> siempre aparece &nbsp;|&nbsp;
@@ -175,17 +176,12 @@
             </div>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center gap-3 mb-3 small">
-            <span class="fw-bold text-muted" title="Se usa en el mensaje individual y en el de grupo"><i class="bi bi-alarm me-1"></i>Recargo por vencimiento:</span>
-            <label class="d-flex align-items-center gap-1 mb-0">
-                <input type="number" name="recargo_pct" id="recargo_pct" class="form-control form-control-sm" style="width:80px"
-                       min="0" max="100" step="0.5" value="{{ '%g' % (plantilla.recargo_pct if plantilla.recargo_pct is not none else 15) }}"> %
-            </label>
-            <label class="d-flex align-items-center gap-1 mb-0">
-                desde el día
-                <input type="number" name="recargo_dia" id="recargo_dia" class="form-control form-control-sm" style="width:70px"
-                       min="2" max="28" value="{{ plantilla.recargo_dia or 11 }}">
-            </label>
+        <div class="small text-muted mb-3">
+            <i class="bi bi-alarm me-1"></i>Recargo por mora:
+            {% if mora.activa %}<b>{{ ('%g' % mora.pct) | replace('.', ',') }}%</b> desde el día <b>{{ mora.dia }}</b>{% else %}<b>desactivado</b>{% endif %}.
+            <a href="{{ url_for('config.mora') }}">Cambiar</a>
+            <input type="hidden" id="recargo_pct" value="{{ mora.pct if mora.activa else 0 }}">
+            <input type="hidden" id="recargo_dia" value="{{ mora.dia }}">
         </div>
 
         {# Tabs mobile #}
@@ -261,7 +257,8 @@
                 <span class="chip chip-cond"   draggable="true" data-var="{dia_limite}"                    title="Último día para pagar sin recargo (día de recargo - 1). Se oculta si el recargo es 0%"><i class="bi bi-calendar-check"></i> {dia_limite}</span>
                 <span class="chip chip-cond"   draggable="true" data-var="{recargo_dia}"                   title="Día desde el que corre el recargo. Se oculta si el recargo es 0%"><i class="bi bi-calendar-x"></i> {recargo_dia}</span>
                 <span class="chip chip-cond"   draggable="true" data-var="{recargo_pct}"                   title="Porcentaje de recargo. Se oculta si es 0%"><i class="bi bi-percent"></i> {recargo_pct}</span>
-                <span class="chip chip-cond"   draggable="true" data-var="${total_con_recargo}"            title="Total a pagar con el recargo aplicado. Se oculta si está al día"><i class="bi bi-cash-stack"></i> ${total_con_recargo}</span>
+                <span class="chip chip-cond"   draggable="true" data-var="${total_con_recargo}"            title="Total a pagar con el recargo aplicado. Se oculta si está al día o si el recargo ya se aplicó"><i class="bi bi-cash-stack"></i> ${total_con_recargo}</span>
+                <span class="chip chip-cond"   draggable="true" data-var="${recargo}"                      title="Recargo por mora ya aplicado. Se oculta si no hay"><i class="bi bi-exclamation-triangle"></i> ${recargo}</span>
             </div>
             <div class="chip-desc">
                 <span class="badge" style="background:#d1e7ff;color:#0a58ca;font-weight:600;">azul</span> siempre aparece &nbsp;|&nbsp;
@@ -325,9 +322,11 @@
                 <span class="chip chip-always" draggable="true" data-var="${deuda}"  title="Monto total adeudado"><i class="bi bi-cash-coin"></i> ${deuda}</span>
                 <span class="chip chip-always" draggable="true" data-var="{mes}"     title="Nombre del mes"><i class="bi bi-calendar3"></i> {mes}</span>
                 <span class="chip chip-always" draggable="true" data-var="{anio}"    title="Año"><i class="bi bi-calendar3"></i> {anio}</span>
+                <span class="chip chip-cond"   draggable="true" data-var="{recargo_pct}" title="Porcentaje del recargo aplicado"><i class="bi bi-percent"></i> {recargo_pct}</span>
+                <span class="chip chip-cond"   draggable="true" data-var="${recargo}" title="Recargo por mora aplicado. Se oculta la línea si no hay"><i class="bi bi-exclamation-triangle"></i> ${recargo}</span>
             </div>
             <div class="chip-desc">
-                Todas las variables siempre aparecen (no se ocultan).
+                Las líneas con <b>${recargo}</b> solo aparecen si el cliente ya tiene el recargo por mora.
             </div>
         </div>
 
@@ -506,6 +505,7 @@ const COND_IND = {
     'recargo_dia':                   s => s.condPct,
     'recargo_pct':                   s => s.condPct,
     'total_con_recargo':             s => s.condRecargo,
+    'recargo':                       s => 0,
 };
 
 function conRecargo(s) {
@@ -531,6 +531,7 @@ const COND_GRP = {
     'recargo_dia':    s => s.condPct,
     'recargo_pct':    s => s.condPct,
     'total_con_recargo': s => s.condRecargo,
+    'recargo':        s => 0,
 };
 
 // ── Render ──
@@ -594,10 +595,12 @@ function updatePreview(taId, previewId, condDefs, getSample) {
 
 const SAMPLE_REC = {
     saludo: 'Buenas Tardes Juan García',
-    deuda:  '55.000',
+    deuda:  '63.250',
     mes:    'Mayo',
     anio:   '2026',
+    recargo: '8.250', recargo_pct: '15', condRec: 8250,
 };
+const COND_REC = { 'recargo': s => s.condRec, 'recargo_pct': s => s.condRec };
 
 // ── Sample selector para individual ──
 let currentSampleInd = 'deuda';
@@ -616,7 +619,7 @@ document.getElementById('ta-ind').addEventListener('input', () =>
 document.getElementById('ta-grp').addEventListener('input', () =>
     updatePreview('ta-grp','preview-grp', COND_GRP, () => conRecargo(SAMPLE_GRP.deuda)));
 document.getElementById('ta-rec').addEventListener('input', () =>
-    updatePreview('ta-rec','preview-rec', {}, () => SAMPLE_REC));
+    updatePreview('ta-rec','preview-rec', COND_REC, () => SAMPLE_REC));
 
 // ── Highlight overlay ──
 function highlightVars(text) {
@@ -734,7 +737,7 @@ function switchTab(panel, tab, btn) {
 // ── Init previews ──
 updatePreview('ta-ind','preview-ind', COND_IND, () => conRecargo(SAMPLE_IND[currentSampleInd]));
 updatePreview('ta-grp','preview-grp', COND_GRP, () => conRecargo(SAMPLE_GRP.deuda));
-updatePreview('ta-rec','preview-rec', {}, () => SAMPLE_REC);
+updatePreview('ta-rec','preview-rec', COND_REC, () => SAMPLE_REC);
 
 // ── Borrado atómico de variables {xxx} ──
 // Detecta si el cursor está dentro o pegado a una variable y devuelve {start, end}

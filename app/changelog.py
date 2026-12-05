@@ -5,6 +5,16 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.10.0",
+        "fecha": "05/12/2026",
+        "items": [
+            {"texto": "Intereses por mora: el día 11 a las 00:00 se suma un 15% a lo que quedó impago del mes anterior. El % y el día se cambian en Cobros y mensajes > Intereses por mora.", "admin": True},
+            {"texto": "Al cobrar a un cliente con recargo te pregunta si pagó el 100% (se perdona el recargo) o con recargo.", "admin": True},
+            {"texto": "El dashboard muestra el recargo en cada cliente y los mensajes de WhatsApp lo incluyen.", "admin": True},
+            {"texto": "El cierre de mes se hace solo el día 1 a las 00:00.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.9.1",
         "fecha": "04/12/2026",
         "items": [

@@ -193,7 +193,9 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
                 d['proporcional_ant'] = proporcional_diferido(casa, fref)
             d['abono'] = float(casa.precio_base or 0) if (casa.activo or productos > 0) else 0.0
 
-    d['total'] = round(d['abono'] + d['proporcional'] + d['proporcional_ant'] + d['productos'] + d['productos_ant'], 2)
+    from app.services.mora import recargo_vigente
+    d['recargo'] = recargo_vigente(hist)
+    d['total'] = round(d['abono'] + d['proporcional'] + d['proporcional_ant'] + d['productos'] + d['productos_ant'] + d['recargo'], 2)
     return d
 
 

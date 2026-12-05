@@ -226,6 +226,13 @@ def migrar_base_de_datos():
         _run("ALTER TABLE plantillas_mensaje ADD COLUMN IF NOT EXISTS recargo_pct NUMERIC(5,2) NOT NULL DEFAULT 15;")
         _run("ALTER TABLE plantillas_mensaje ADD COLUMN IF NOT EXISTS recargo_dia INTEGER NOT NULL DEFAULT 11;")
 
+        print("Intereses por mora...")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo NUMERIC(10,2);")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo_pct NUMERIC(5,2);")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo_fecha TIMESTAMP;")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo_perdonado BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo_txn VARCHAR(36);")
+
         print("Listo.")
 
 if __name__ == "__main__":

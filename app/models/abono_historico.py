@@ -26,6 +26,12 @@ class AbonoHistorico(db.Model):
     
     proporcional_anterior = db.Column(db.Numeric(10, 2), nullable=True)
 
+    recargo = db.Column(db.Numeric(10, 2), nullable=True)
+    recargo_pct = db.Column(db.Numeric(5, 2), nullable=True)
+    recargo_fecha = db.Column(db.DateTime, nullable=True)
+    recargo_perdonado = db.Column(db.Boolean, nullable=False, default=False)
+    recargo_txn = db.Column(db.String(36), nullable=True)
+
     # LA MEMORIA INTERNA: Para que múltiples pagos en el mismo mes no se pisen
     detalle_pagos = db.Column(db.String(500), nullable=True)
 

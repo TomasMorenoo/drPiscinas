@@ -23,15 +23,40 @@ def listar_plantillas():
     return render_template("config/mensajes.html", plantillas=plantillas)
 
 
-def _guardar_recargo(p):
-    try:
-        p.recargo_pct = min(max(float(request.form.get("recargo_pct", "15").replace(",", ".")), 0), 100)
-    except ValueError:
-        p.recargo_pct = 15
-    try:
-        p.recargo_dia = min(max(int(request.form.get("recargo_dia", "11")), 2), 28)
-    except ValueError:
-        p.recargo_dia = 11
+def _render_form(p, accion):
+    from app.services import mora
+    return render_template("config/mensajes_form.html", plantilla=p,
+                           default_individual=DEFAULT_TEMPLATE_INDIVIDUAL,
+                           default_grupo=DEFAULT_TEMPLATE_GRUPO,
+                           default_recordatorio=DEFAULT_TEMPLATE_RECORDATORIO, accion=accion,
+                           mora=mora.config())
+
+
+@config_bp.route("/mora", methods=["GET", "POST"])
+@login_required
+@admin_required
+def mora():
+    from app.services import mora as mora_svc
+    from app.utils import registrar_auditoria
+    cfg = mora_svc.config()
+    if request.method == "POST":
+        try:
+            pct = min(max(float(request.form.get("pct", "15").replace(",", ".")), 0), 100)
+            dia = min(max(int(request.form.get("dia", "11")), 2), 28)
+        except ValueError:
+            flash("Valores inválidos.", "error")
+            return redirect(url_for("config.mora"))
+        activa = request.form.get("activa") == "1"
+        mora_svc.guardar_config(activa, pct, dia)
+        registrar_auditoria(current_user.username, 'CONFIG_MORA',
+                            f"{'Activa' if activa else 'Inactiva'} — {('%g' % pct).replace('.', ',')}% desde el día {dia}")
+        db.session.commit()
+        flash("Intereses por mora guardados.", "success")
+        return redirect(url_for("config.mora"))
+    from app.models.abono_historico import AbonoHistorico
+    ultimos = (AbonoHistorico.query.filter(AbonoHistorico.recargo.isnot(None))
+               .order_by(AbonoHistorico.recargo_fecha.desc()).limit(30).all())
+    return render_template("config/mora.html", cfg=cfg, ultimos=ultimos)
 
 
 @config_bp.route("/mensajes/nueva", methods=["GET", "POST"])
@@ -45,23 +70,15 @@ def crear_plantilla():
             template_grupo        = request.form.get("template_grupo", "").strip() or None,
             template_recordatorio = request.form.get("template_recordatorio", "").strip() or None,
         )
-        _guardar_recargo(p)
         if not p.nombre:
             flash("El nombre es obligatorio.", "error")
-            return render_template("config/mensajes_form.html", plantilla=p,
-                                   default_individual=DEFAULT_TEMPLATE_INDIVIDUAL,
-                                   default_grupo=DEFAULT_TEMPLATE_GRUPO,
-                                   default_recordatorio=DEFAULT_TEMPLATE_RECORDATORIO, accion="nueva")
+            return _render_form(p, "nueva")
         db.session.add(p)
         db.session.commit()
         flash(f"Plantilla '{p.nombre}' creada.", "success")
         return redirect(url_for("config.listar_plantillas"))
 
-    defaults = PlantillaMensaje()
-    return render_template("config/mensajes_form.html", plantilla=defaults,
-                           default_individual=DEFAULT_TEMPLATE_INDIVIDUAL,
-                           default_grupo=DEFAULT_TEMPLATE_GRUPO,
-                           default_recordatorio=DEFAULT_TEMPLATE_RECORDATORIO, accion="nueva")
+    return _render_form(PlantillaMensaje(), "nueva")
 
 
 @config_bp.route("/mensajes/<int:id>/editar", methods=["GET", "POST"])
@@ -75,22 +92,15 @@ def editar_plantilla(id):
         p.template_individual   = request.form.get("template_individual", "").strip() or None
         p.template_grupo        = request.form.get("template_grupo", "").strip() or None
         p.template_recordatorio = request.form.get("template_recordatorio", "").strip() or None
-        _guardar_recargo(p)
 
         if not p.nombre:
             flash("El nombre es obligatorio.", "error")
-            return render_template("config/mensajes_form.html", plantilla=p,
-                                   default_individual=DEFAULT_TEMPLATE_INDIVIDUAL,
-                                   default_grupo=DEFAULT_TEMPLATE_GRUPO,
-                                   default_recordatorio=DEFAULT_TEMPLATE_RECORDATORIO, accion="editar")
+            return _render_form(p, "editar")
         db.session.commit()
         flash(f"Plantilla '{p.nombre}' guardada.", "success")
         return redirect(url_for("config.listar_plantillas"))
 
-    return render_template("config/mensajes_form.html", plantilla=p,
-                           default_individual=DEFAULT_TEMPLATE_INDIVIDUAL,
-                           default_grupo=DEFAULT_TEMPLATE_GRUPO,
-                           default_recordatorio=DEFAULT_TEMPLATE_RECORDATORIO, accion="editar")
+    return _render_form(p, "editar")
 
 
 @config_bp.route("/mensajes/<int:id>/activar", methods=["POST"])

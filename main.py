@@ -23,4 +23,7 @@ def inject_now():
 
 if __name__ == '__main__':
     debug = os.getenv('FLASK_DEBUG', '').strip().lower() in {'1', 'true', 'yes', 'on'}
+    if not debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+        from app.services import tareas
+        tareas.iniciar(app)
     app.run(host='0.0.0.0', port=5000, debug=debug, use_reloader=debug)

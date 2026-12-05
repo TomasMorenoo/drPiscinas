@@ -75,6 +75,7 @@ _BD_EMPTY = {
     'proporcional_ant': 0.0, 'extras_prop_ant': 0.0, 'detalle_extras_prop_ant': [],
     'extras': 0.0, 'detalle_extras': [],
     'servicios': 0.0, 'detalle_servicios': [],
+    'recargo': 0.0,
 }
 
 def _bd_totals(bd):
@@ -96,16 +97,18 @@ def _wa_breakdown(casa, mes, anio, hist, pausado=False, prop_cfg=None):
     proporcional/extras_prop = mes de alta actual (día 1-14)
     proporcional_ant/extras_prop_ant = proporcional diferido del mes anterior (día 15+)
     """
+    from app.services.mora import recargo_vigente
     if pausado:
-        return dict(_BD_EMPTY)
+        return {**_BD_EMPTY, 'recargo': recargo_vigente(hist)}
     d = fact.desglose(casa, mes, anio, hist=hist, cfg=prop_cfg)
     if d['es_mes_alta']:
         if d['alta_diferida']:
-            return dict(_BD_EMPTY)
-        return {**_BD_EMPTY, 'proporcional': d['proporcional'],
+            return {**_BD_EMPTY, 'recargo': d['recargo']}
+        return {**_BD_EMPTY, 'recargo': d['recargo'], 'proporcional': d['proporcional'],
                 'extras_prop': round(d['productos'] - d['servicios'], 2), 'detalle_extras_prop': d['detalle_productos'],
                 'servicios': d['servicios'], 'detalle_servicios': d['detalle_servicios']}
     return {**_BD_EMPTY,
+            'recargo': d['recargo'],
             'abono': d['abono'],
             'extras': round(d['productos'] - d['servicios'], 2), 'detalle_extras': d['detalle_productos'],
             'proporcional_ant': d['proporcional_ant'],
@@ -119,7 +122,7 @@ def obtener_detalle_productos(casa, mes, anio):
 def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_visual, pagos_en_este_dashboard,
                           pt=None, proporcional=0.0, extras_proporcional=0.0, detalle_proporcional=None,
                           proporcional_anterior=0.0, extras_proporcional_anterior=0.0, detalle_proporcional_anterior=None,
-                          servicios=None):
+                          servicios=None, recargo=0.0, recargo_pct=None):
     from app.models.plantilla_mensaje import PlantillaMensaje, renderizar_template
     if pt is None:
         pt = PlantillaMensaje.get_activa()
@@ -131,7 +134,7 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
     servicios = servicios or []
     total_servicios = round(sum(m for _, m in servicios), 2)
     total_final = (abono_mes + extras + proporcional + extras_proporcional
-                   + proporcional_anterior + extras_proporcional_anterior + total_servicios
+                   + proporcional_anterior + extras_proporcional_anterior + total_servicios + recargo
                    + saldo_anterior_visual - pagos_en_este_dashboard)
 
     if total_final <= 0.01:
@@ -184,19 +187,27 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
         'mes':                              (MESES_LARGO[mes - 1],                          None),
         'anio':                             (str(anio),                                     None),
     }
-    variables.update(_vars_recargo(pt, total_final))
+    variables.update(_vars_recargo(total_final, recargo, recargo_pct))
     return renderizar_template(template, variables)
 
-def _vars_recargo(pt, total_final):
+def _pct_txt(pct):
+    return ('%g' % float(pct)).replace('.', ',')
+
+def _vars_recargo(total_final, recargo=0.0, recargo_pct=None):
+    """Variables de mora. Si el recargo ya se aplicó, no se muestra el 'total con recargo'."""
+    from app.services import mora
+    cfg = mora.config()
+    pct = cfg['pct'] if cfg['activa'] else 0.0
+    dia = cfg['dia']
     deuda = total_final if total_final > 0.01 else 0.0
-    pct = float(pt.recargo_pct if pt.recargo_pct is not None else 15)
-    dia = int(pt.recargo_dia or 11)
+    con_recargo = deuda if (pct > 0 and recargo <= 0.01) else 0.0
     return {
         'si_debe':           ('',                                     deuda),
-        'recargo_pct':       (('%g' % pct).replace('.', ','),         pct),
+        'recargo_pct':       (_pct_txt(recargo_pct if recargo > 0.01 and recargo_pct else pct), pct or recargo),
         'recargo_dia':       (str(dia),                               pct),
         'dia_limite':        (str(max(dia - 1, 1)),                   pct),
-        'total_con_recargo': (format_money(deuda * (1 + pct / 100)), deuda if pct > 0 else 0.0),
+        'total_con_recargo': (format_money(deuda * (1 + pct / 100)), con_recargo),
+        'recargo':           (format_money(recargo),                  recargo),
     }
 
 def generar_wa_grupo(grupo_nombre, casas_data, mes, anio, total_grupo_mes, total_grupo_saldo_ant_visual, total_pagos_dashboard, saldo_a_favor=0.0, pt=None):
@@ -226,10 +237,13 @@ def generar_wa_grupo(grupo_nombre, casas_data, mes, anio, total_grupo_mes, total
         servs = c.get('servicios') or []
         total_serv = round(sum(m for _, m in servs), 2)
         prod = round(extras - total_serv, 2)
-        total_c = abono + extras
+        rec = c.get('recargo', 0.0)
+        total_c = abono + extras + rec
         linea = f"• {nombre_casa}: {label} ${format_money(abono)} + Prod. ${format_money(prod)}"
         if total_serv > 0:
             linea += f" + Extras ${format_money(total_serv)}"
+        if rec > 0.01:
+            linea += f" + Recargo ${format_money(rec)}"
         linea += f" = *${format_money(total_c)}*"
         if saldo_ant < -0.1:
             linea += f" _(saldo a favor: ${format_money(abs(saldo_ant))})_"
@@ -252,14 +266,30 @@ def generar_wa_grupo(grupo_nombre, casas_data, mes, anio, total_grupo_mes, total
         'pagado':          (format_money(total_pagos_dashboard),   total_pagos_dashboard),
         'saldo_favor':     (format_money(saldo_a_favor),           saldo_a_favor),
     }
-    variables.update(_vars_recargo(pt, total_final))
+    recargo_total = round(sum(c.get('recargo', 0.0) for c in casas_visibles), 2)
+    variables.update(_vars_recargo(total_final, recargo_total, casas_visibles and next((c.get('recargo_pct') for c in casas_visibles if c.get('recargo_pct')), None)))
     return renderizar_template(pt.get_template_grupo(), variables)
 
 # ==========================================
 # LOGICA DE PAGOS Y CASCADA
 # ==========================================
 
+def _perdonar_si(decision, casa, mes, anio):
+    """Si al cobrar eligieron 'pagó 100%', perdona los recargos pendientes de la casa."""
+    if decision != 'perdonar':
+        return []
+    from app.services import mora
+    return mora.perdonar(casa, mes, anio, current_user.username)
+
+def _vincular_perdon(hs, txn):
+    if hs and txn:
+        from app.services import mora
+        mora.vincular_txn(hs, txn)
+
 def revertir_transaccion(h, txn_id):
+    if getattr(h, 'recargo_txn', None) and h.recargo_txn == txn_id:
+        h.recargo_perdonado = False
+        h.recargo_txn = None
     if getattr(h, 'detalle_pagos', None) and txn_id in h.detalle_pagos:
         pagos = h.detalle_pagos.split('|')
         nuevos_pagos = []
@@ -462,7 +492,8 @@ def calcular_saldos_anteriores_batch(mes, anio, casas=None):
 @login_required
 @admin_required
 def index():
-    _auto_cerrar_mes_anterior()
+    from app.services import tareas
+    tareas.correr_pendientes()
     _now = datetime.now()
     mes_actual = _now.month
     anio_actual = _now.year
@@ -509,6 +540,7 @@ def index():
     from app.models.configuracion import Configuracion
     _prop_cfg = Configuracion.get('proporcional_desde')
 
+    from app.services import mora as mora_svc
     casas = []
     _cache_datos = {}
     for c in casas_raw:
@@ -531,6 +563,7 @@ def index():
     total_abono = 0.0
     total_extras = 0.0
     total_recaudado = 0.0 
+    total_recargo = 0.0
     total_deuda_anterior = 0.0 
     hubo_cambios = False
 
@@ -546,7 +579,9 @@ def index():
         _prop_preview = _d['proporcional_ant']
         extras_diferidos, detalle_extras_diferidos = _d['productos_ant'], _d['detalle_productos_ant']
 
-        total_mes = abono_mes + extras + extras_diferidos
+        recargo_mes = _d['recargo']
+        total_mes = abono_mes + extras + extras_diferidos + recargo_mes
+        recargo_pend = mora_svc.total_pendiente(casa, mes, anio)
 
         # --- LÓGICA VISUAL DE FOTO DEL MES ---
         saldo_anterior_visual = saldo_anterior_real
@@ -627,6 +662,9 @@ def index():
             "prop_pendiente": prop_pendiente_val,
             "es_proporcional_diferido": es_prop_diferido_disp,
             "extras_alta": fact.productos_mes(casa, mes, anio, historial is not None)[0] if es_prop_diferido_disp else 0.0,
+            "recargo": recargo_mes,
+            "recargo_pct": float(historial.recargo_pct) if recargo_mes > 0 and historial.recargo_pct else None,
+            "recargo_pend": recargo_pend,
         }
 
         _skip_pausada = pausado_mes and total_mes <= 0.01 and saldo_anterior_visual <= 0.01
@@ -642,6 +680,7 @@ def index():
                     "monto_pagado": 0.0, "telefono": casa.telefono,
                     "saldo_a_favor": _saldo_grupo_para_mes(casa.grupo, mes, anio),
                     "ultimo_saldo_aplicado": float(casa.grupo.ultimo_saldo_aplicado or 0),
+                    "recargo": 0.0, "recargo_pend": 0.0, "recargo_pct": None,
                 }
             if not _skip_pausada:
                 g = reporte_grupos[casa.grupo_id]
@@ -650,6 +689,9 @@ def index():
                 g["saldo_anterior"] += saldo_anterior_visual
                 g["saldo_restante"] += saldo_restante
                 g["monto_pagado"] += pagos_en_este_dashboard
+                g["recargo"] += recargo_mes
+                g["recargo_pend"] += recargo_pend
+                g["recargo_pct"] = g["recargo_pct"] or item_casa["recargo_pct"]
         else:
             if not _skip_pausada:
                 reporte_sueltas.append(item_casa)
@@ -658,9 +700,10 @@ def index():
             total_clientes += 1
             total_abono += abono_mes
             total_extras += extras + extras_diferidos
+            total_recargo += recargo_mes
             total_recaudado += pagos_en_este_dashboard
 
-    total_general = total_abono + total_extras + total_deuda_anterior
+    total_general = total_abono + total_extras + total_recargo + total_deuda_anterior
 
     for g_id, g in reporte_grupos.items():
         if mes_congelado and g["saldo_restante"] <= 0.01:
@@ -783,7 +826,10 @@ def api_wa_url_recordatorio_grupo(grupo_id):
         AbonoHistorico.casa_id.in_([c.id for c in casas_grupo]),
         AbonoHistorico.mes == mes, AbonoHistorico.anio == anio
     ).all()}
+    from app.services.mora import recargo_vigente
     total_deuda = 0.0
+    recargo_total = 0.0
+    recargo_pct = None
     for c in casas_grupo:
         h = hist_dict.get(c.id)
         datos = c.obtener_gastos_mensuales(mes, anio, hist=h)
@@ -792,7 +838,11 @@ def api_wa_url_recordatorio_grupo(grupo_id):
         abono = 0.0 if pausado else (float(h.monto) if h and float(h.monto) > 0 else float(c.precio_base or 0))
         saldo = c.obtener_saldo_anterior(mes, anio)
         pagos = float(h.monto_pagado or 0) if h else 0.0
-        total_deuda += abono + extras + saldo - pagos
+        rec = recargo_vigente(h)
+        if rec > 0.01:
+            recargo_total += rec
+            recargo_pct = recargo_pct or h.recargo_pct
+        total_deuda += abono + extras + rec + saldo - pagos
     saldo_a_favor = _saldo_grupo_para_mes(grupo, mes, anio)
     total_deuda = max(0.0, total_deuda - saldo_a_favor)
     saludo = obtener_saludo_tiempo(grupo.nombre)
@@ -804,6 +854,7 @@ def api_wa_url_recordatorio_grupo(grupo_id):
         'mes':    (MESES_LARGO[mes - 1], None),
         'anio':   (str(anio), None),
     }
+    variables.update(_vars_recargo(total_deuda, round(recargo_total, 2), recargo_pct))
     texto = renderizar_template(pt.get_template_recordatorio(), variables)
     tel = limpiar_telefono(telefono_repr)
     return jsonify({"url": f"whatsapp://send?phone={tel}&text={urllib.parse.quote(texto)}"})
@@ -831,7 +882,8 @@ def api_wa_url_recordatorio(id_historial):
     saldo_anterior = casa.obtener_saldo_anterior(mes, anio)
     pagos = float(hist.monto_pagado or 0)
     _bd_ab, _bd_ex = _bd_totals(bd_r)
-    deuda = _bd_ab + _bd_ex + saldo_anterior - pagos
+    recargo = bd_r['recargo']
+    deuda = _bd_ab + _bd_ex + recargo + saldo_anterior - pagos
     nombre_wa = casa.nombre_cliente if casa.nombre_cliente else get_nombre_limpio(casa)
     saludo = obtener_saludo_tiempo(nombre_wa)
     from app.models.plantilla_mensaje import PlantillaMensaje, renderizar_template
@@ -842,6 +894,7 @@ def api_wa_url_recordatorio(id_historial):
         'mes':    (MESES_LARGO[mes - 1], None),
         'anio':   (str(anio), None),
     }
+    variables.update(_vars_recargo(deuda, recargo, hist.recargo_pct))
     texto = renderizar_template(pt.get_template_recordatorio(), variables)
     num_tel = limpiar_telefono(casa.telefono)
     return jsonify({"url": f"whatsapp://send?phone={num_tel}&text={urllib.parse.quote(texto)}"})
@@ -918,11 +971,13 @@ def toggle_pago(id):
                     proporcional_anterior=bd['proporcional_ant'],
                     extras_proporcional_anterior=bd['extras_prop_ant'],
                     detalle_proporcional_anterior=bd['detalle_extras_prop_ant'],
-                    servicios=bd['detalle_servicios']
+                    servicios=bd['detalle_servicios'],
+                    recargo=bd['recargo'], recargo_pct=registro.recargo_pct
                 )
                 url_wa = f"whatsapp://send?phone={limpiar_telefono(casa.telefono)}&text={urllib.parse.quote(texto_wa)}"
         else:
             casa = registro.casa
+            perdonados = _perdonar_si(data.get("recargo"), casa, registro.mes, registro.anio)
             datos = casa.obtener_gastos_mensuales(registro.mes, registro.anio)
             saldo_ant = casa.obtener_saldo_anterior(registro.mes, registro.anio)
             total_a_pagar = float(datos['total']) + saldo_ant - float(registro.monto_pagado or 0)
@@ -950,6 +1005,7 @@ def toggle_pago(id):
                     actual = getattr(registro, 'detalle_pagos', None)
                     registro.detalle_pagos = f"{actual}|{detalle_str}" if actual else detalle_str
 
+            _vincular_perdon(perdonados, registro.transaccion_id)
             wa_chat_url = generar_wa_chat_url(casa)
 
     db.session.commit()
@@ -1005,6 +1061,7 @@ def cobrar_alta(id_historial):
 def marcar_pagado_directo(id):
     registro = AbonoHistorico.query.get_or_404(id)
     casa = registro.casa
+    perdonados = _perdonar_si((request.get_json(silent=True) or {}).get("recargo"), casa, registro.mes, registro.anio)
     datos = casa.obtener_gastos_mensuales(registro.mes, registro.anio)
     saldo_ant = casa.obtener_saldo_anterior(registro.mes, registro.anio)
 
@@ -1032,6 +1089,7 @@ def marcar_pagado_directo(id):
             actual = getattr(registro, 'detalle_pagos', None)
             registro.detalle_pagos = f"{actual}|{detalle_str}" if actual else detalle_str
 
+    _vincular_perdon(perdonados, registro.transaccion_id)
     db.session.commit()
     return jsonify({"success": True, "wa_chat_url": generar_wa_chat_url(casa)})
 
@@ -1254,6 +1312,7 @@ def toggle_pago_grupo(grupo_id):
             deuda_casas = 0.0
             for h in historiales:
                 c = h.casa
+                perdonados = _perdonar_si(request.json.get("recargo"), c, mes, anio)
                 datos = c.obtener_gastos_mensuales(mes, anio)
                 saldo_ant = c.obtener_saldo_anterior(mes, anio)
                 total_a_pagar = float(datos['total']) + saldo_ant - float(h.monto_pagado or 0)
@@ -1271,6 +1330,7 @@ def toggle_pago_grupo(grupo_id):
                         detalle_str = f"{txn_id}:0.0"
                         actual = getattr(h, 'detalle_pagos', None)
                         h.detalle_pagos = f"{actual}|{detalle_str}" if actual else detalle_str
+                _vincular_perdon(perdonados, h.transaccion_id)
 
             if grupo_obj_p:
                 saldo_aplicado = min(_saldo_toggle, deuda_casas)
@@ -1305,11 +1365,11 @@ def toggle_pago_grupo(grupo_id):
                     abono, extras = _bd_totals(bd)
                     saldo_ant = c.obtener_saldo_anterior(mes, anio)
 
-                    total_grupo_mes += (abono + extras)
+                    total_grupo_mes += (abono + extras + bd['recargo'])
                     total_grupo_saldo_ant_visual += saldo_ant
                     total_pagos_dashboard += float(h.monto_pagado or 0)
 
-                    casas_data.append({'casa': c, 'abono': abono, 'extras': extras, 'saldo_anterior': saldo_ant, 'pausado': pausado, 'label_abono': _bd_label(bd), 'servicios': bd['detalle_servicios']})
+                    casas_data.append({'casa': c, 'abono': abono, 'extras': extras, 'saldo_anterior': saldo_ant, 'pausado': pausado, 'label_abono': _bd_label(bd), 'servicios': bd['detalle_servicios'], 'recargo': bd['recargo'], 'recargo_pct': h.recargo_pct})
 
                 saldo_a_favor_grupo = _saldo_grupo_para_mes(grupo, mes, anio)
                 texto_wa = generar_wa_grupo(grupo.nombre, casas_data, mes, anio, total_grupo_mes, total_grupo_saldo_ant_visual, total_pagos_dashboard, saldo_a_favor_grupo)
@@ -1355,6 +1415,10 @@ def registrar_pago_grupo(grupo_id):
 
     deudas = []
     total_deuda_grupo = 0
+
+    perdonados_por_hist = {}
+    for h in historiales:
+        perdonados_por_hist[h.id] = _perdonar_si(request.json.get("recargo"), h.casa, mes, anio)
 
     for h in historiales:
         c = h.casa
@@ -1412,6 +1476,8 @@ def registrar_pago_grupo(grupo_id):
                 aplicar_pago_en_cascada(d["hist"].casa, plata_disponible, current_user.username, mes, anio)
                 plata_disponible = 0
 
+    for h in historiales:
+        _vincular_perdon(perdonados_por_hist.get(h.id), h.transaccion_id)
     db.session.commit()
     wa_chat_url = next((generar_wa_chat_url(c) for c in casas_grupo if c.telefono), None)
     return jsonify({"success": True, "wa_chat_url": wa_chat_url})
@@ -1427,7 +1493,9 @@ def registrar_pago_especial(id_historial):
     cotizacion_usd = request.json.get("cotizacion_usd")
 
     if monto_ingresado > 0:
+        perdonados = _perdonar_si(request.json.get("recargo"), registro.casa, registro.mes, registro.anio)
         aplicaciones = aplicar_pago_en_cascada(registro.casa, monto_ingresado, current_user.username, registro.mes, registro.anio)
+        _vincular_perdon(perdonados, registro.transaccion_id)
 
         # --- AUDITORÍA ---
         mes_nombre_e = nombre_mes(registro.mes)
@@ -1708,7 +1776,8 @@ def api_wa_url(id_historial):
         proporcional_anterior=bd_wa['proporcional_ant'],
         extras_proporcional_anterior=bd_wa['extras_prop_ant'],
         detalle_proporcional_anterior=bd_wa['detalle_extras_prop_ant'],
-        servicios=bd_wa['detalle_servicios']
+        servicios=bd_wa['detalle_servicios'],
+        recargo=bd_wa['recargo'], recargo_pct=hist.recargo_pct
     )
     return jsonify({"url": f"whatsapp://send?phone={num_tel}&text={urllib.parse.quote(texto)}"})
 
@@ -1749,10 +1818,10 @@ def api_wa_url_grupo(grupo_id):
         abono, extras = _bd_totals(bd)
         saldo = c.obtener_saldo_anterior(mes, anio)
         pagos = float(h.monto_pagado or 0) if h else 0.0
-        total_grupo_mes += abono + extras
+        total_grupo_mes += abono + extras + bd['recargo']
         total_grupo_saldo += saldo
         total_pagos += pagos
-        casas_data.append({"casa": c, "abono": abono, "extras": extras, "saldo_anterior": saldo, "pausado": pausado, "label_abono": _bd_label(bd), "servicios": bd['detalle_servicios']})
+        casas_data.append({"casa": c, "abono": abono, "extras": extras, "saldo_anterior": saldo, "pausado": pausado, "label_abono": _bd_label(bd), "servicios": bd['detalle_servicios'], "recargo": bd['recargo'], "recargo_pct": h.recargo_pct if h else None})
     pt = PlantillaMensaje.get_activa()
     saldo_a_favor = _saldo_grupo_para_mes(grupo, mes, anio)
     texto = generar_wa_grupo(grupo.nombre, casas_data, mes, anio, total_grupo_mes, total_grupo_saldo, total_pagos, saldo_a_favor, pt=pt)

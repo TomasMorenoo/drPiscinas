@@ -17,6 +17,7 @@ Proporcional mes pasado de mantenimiento: *${proporcional_anterior}*
 Productos Utilizados el mes pasado: *${extras_proporcional_anterior}*
 {detalle_proporcional_anterior}
 {servicios}
+Recargo por falta de pago ({recargo_pct}%): *${recargo}*
 Saldo adeudado de meses anteriores: *${saldo_anterior}*
 Saldo a favor aplicado: *-${saldo_favor}*
 Entregado este mes: *-${pagado}*
@@ -35,6 +36,7 @@ A partir del día {recargo_dia}, los pagos pendientes tendrán un recargo admini
 Dr. Piscinas"""
 
 DEFAULT_TEMPLATE_RECORDATORIO = """{saludo}, le recordamos que aún tiene pendiente el pago de *${deuda}* correspondiente a {mes} {anio}.
+Por falta de pago se aplicó un recargo del {recargo_pct}% (*${recargo}*), ya incluido en el total.
 Por favor regularice a la brevedad.
 Muchas Gracias.
 
@@ -47,6 +49,7 @@ DEFAULT_TEMPLATE_GRUPO = """{saludo}. ¿Cómo estás? Te paso el detalle de mant
 {resumen_total}
 
 {lista_casas}
+Recargo por falta de pago ({recargo_pct}%): *${recargo}*
 Saldo adeudado de meses anteriores: *${saldo_anterior}*
 Entregado este mes: *-${pagado}*
 _(*) El total ya incluye un descuento de ${saldo_favor} por saldo a favor acumulado._
@@ -69,7 +72,7 @@ VARS_CONDICIONALES = {'mantenimiento', 'extras', 'detalle_productos',
                       'proporcional', 'extras_proporcional', 'detalle_proporcional',
                       'proporcional_anterior', 'extras_proporcional_anterior', 'detalle_proporcional_anterior',
                       'saldo_anterior', 'pagado', 'saldo_favor', 'servicios',
-                      'si_debe', 'recargo_pct', 'recargo_dia', 'dia_limite', 'total_con_recargo'}
+                      'si_debe', 'recargo_pct', 'recargo_dia', 'dia_limite', 'total_con_recargo', 'recargo'}
 
 
 def renderizar_template(template_str, variables):
@@ -127,8 +130,6 @@ class PlantillaMensaje(db.Model):
     template_grupo          = db.Column(db.Text)
     template_recordatorio   = db.Column(db.Text)
 
-    recargo_pct = db.Column(db.Numeric(5, 2), nullable=False, default=15)
-    recargo_dia = db.Column(db.Integer, nullable=False, default=11)
 
     @classmethod
     def get_activa(cls):
