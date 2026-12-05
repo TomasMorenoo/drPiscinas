@@ -635,9 +635,18 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="badge bg-primary">{{ e.version }}</span>
                         <span class="text-muted small">{{ e.fecha }}</span>
                     </div>
+                    {% if e.secciones %}
+                    {% for s in e.secciones %}
+                    <div class="fw-bold small mt-2 mb-1">{{ s.titulo }}</div>
+                    <ul class="mb-0 ps-3 small">
+                        {% for it in s['items'] %}<li class="mb-1">{{ it }}</li>{% endfor %}
+                    </ul>
+                    {% endfor %}
+                    {% else %}
                     <ul class="mb-0 ps-3 small">
                         {% for it in e['items'] %}<li class="mb-1">{{ it }}</li>{% endfor %}
                     </ul>
+                    {% endif %}
                 </div>
                 {% endfor %}
             </div>

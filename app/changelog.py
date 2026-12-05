@@ -149,6 +149,52 @@ CHANGELOG = [
 ]
 
 
+# Cartel único para quien nunca vio un cartel de novedades (existen desde V2.5.0; producción venía de V2.1.1).
+# Resume todo hasta RESUMEN_HASTA; las versiones posteriores se muestran aparte.
+RESUMEN_HASTA = "V2.10.1"
+CARTEL_DESDE = "V2.5.0"
+RESUMEN = {
+    "version": "Novedades",
+    "fecha": "desde la V2.1.1",
+    "secciones": [
+        {"titulo": "Visitas", "items": [
+            "Servicios: se pueden cargar trabajos extra en la visita, eligiéndolos del catálogo o escribiéndolos. Funciona también sin conexión.",
+            "Si el servicio no tiene precio en el catálogo, la visita pide cargarlo.",
+            "Promos automáticas: al cargar los productos de una promo se aplica sola, y al elegir la promo se agregan sus productos.",
+            "Promos repetidas: 10 kg de pastillas son 2 promos, 15 kg son 3.",
+            "En el detalle de la visita, los kg que entran en la promo ya no se repiten como productos sueltos.",
+            "Doble visita: solo avisa si las dos visitas del día comparten productos.",
+            "Editar visita: vuelven a funcionar el buscador de casas y los botones de productos.",
+        ]},
+        {"titulo": "Cobros", "admin": True, "items": [
+            "Intereses por mora: el día 11 a las 00:00 se suma un 15% a lo que quedó impago del mes anterior. El % y el día se cambian en Cobros y mensajes → Intereses por mora.",
+            "Al cobrar a un cliente con recargo te pregunta si pagó el 100% (se perdona el recargo) o con recargo.",
+            "El mes anterior se cierra solo el día 1 a las 00:00.",
+            "Botón \"Cobrar este mes\" en las altas con proporcional diferido: con proporcional o abono completo.",
+            "El proporcional aplica siempre, sin configurarlo.",
+            "Dashboard, perfil, WhatsApp y planilla muestran los mismos números.",
+            "Arreglos en saldos a favor y en meses con pausa.",
+        ]},
+        {"titulo": "WhatsApp", "admin": True, "items": [
+            "Recordatorio de vencimiento y total con recargo, en el mensaje por casa y en el de grupo.",
+            "Sección \"Extras\" con cada servicio y su monto, y línea de recargo si se aplicó.",
+        ]},
+        {"titulo": "Clientes", "admin": True, "items": [
+            "Menú ⋮ en cada cliente con Editar, Pausar y Borrar.",
+            "Borrar es dar de baja: deja de cobrarse y conserva el historial. Se ve en \"Dados de baja\" y se puede restaurar.",
+            "Si volvés a cargar una casa borrada, podés restaurarla con su historial o empezar de cero.",
+            "Countries y barrios con historial se ocultan al borrarlos y se pueden restaurar.",
+        ]},
+        {"titulo": "Menú y sistema", "admin": True, "items": [
+            "Configuración agrupada en pestañas: Catálogo, Ubicaciones, Empleados y Cobros y mensajes. Grupos ahora es una pestaña dentro de Clientes.",
+            "Productos Extra ahora es el botón \"Extras\" del Panel de Control, con el ícono ⓘ que muestra el detalle.",
+            "Auditoría → pestaña Versiones con el historial de cambios.",
+            "Cartel de novedades como este en cada versión nueva.",
+        ]},
+    ],
+}
+
+
 def _v(s):
     return tuple(int(x) for x in re.findall(r'\d+', s or ''))
 
@@ -161,15 +207,31 @@ def _clave(user):
     return f"novedades_vista_{user.id}"
 
 
+def _resumen(ve):
+    secs = [{"titulo": s["titulo"], "items": s["items"]} for s in RESUMEN["secciones"] if ve or not s.get("admin")]
+    return {"version": RESUMEN["version"], "fecha": RESUMEN["fecha"], "secciones": secs} if secs else None
+
+
 def pendientes(user):
     from app.models.configuracion import Configuracion
     visto = Configuracion.get(_clave(user))
     if visto and _v(visto) >= _v(version_actual()):
         return []
-    e = CHANGELOG[0]
     ve = user.ve_montos()
-    items = [i["texto"] for i in e["items"] if ve or not i.get("admin")]
-    return [{"version": e["version"], "fecha": e.get("fecha", ""), "items": items}] if items else []
+    if not visto or _v(visto) < _v(CARTEL_DESDE):
+        r = _resumen(ve)
+        entradas = [e for e in CHANGELOG if _v(e["version"]) > _v(RESUMEN_HASTA)]
+    else:
+        r = None
+        entradas = CHANGELOG[:1]
+    out = []
+    for e in entradas:
+        items = [i["texto"] for i in e["items"] if ve or not i.get("admin")]
+        if items:
+            out.append({"version": e["version"], "fecha": e.get("fecha", ""), "items": items})
+    if r:
+        out.append(r)
+    return out
 
 
 def marcar_visto(user):
