@@ -439,8 +439,7 @@ function eliminarMedia(mediaId, visitId) {
 
     document.getElementById('visitForm').addEventListener('submit', function(e) {
         const errsSrv = serviciosValidar();
-        if (errsSrv.length) { e.preventDefault(); alert(errsSrv.join('
-')); return; }
+        if (errsSrv.length) { e.preventDefault(); alert(errsSrv.join('\n')); return; }
         for (const row of document.querySelectorAll('.producto-row')) {
             if (!row.querySelector('.product-select').value) {
                 e.preventDefault();

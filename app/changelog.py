@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.10.1",
+        "fecha": "05/12/2026",
+        "items": [
+            {"texto": "Editar visita: vuelven a funcionar el buscador de casas, el selector de productos y los botones para agregar o quitar productos."},
+        ],
+    },
+    {
         "version": "V2.10.0",
         "fecha": "05/12/2026",
         "items": [
