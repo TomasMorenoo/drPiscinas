@@ -2,28 +2,38 @@ from app import db
 from datetime import datetime
 import re
 
-DEFAULT_TEMPLATE_INDIVIDUAL = """{saludo}. ¿Cómo estás? Te paso el detalle de mantenimiento de la pile correspondiente a lo trabajado en el mes de {mes}
+DEFAULT_TEMPLATE_INDIVIDUAL = """{saludo}. ¿Cómo estás? Te paso el detalle de mantenimiento de la pile correspondiente a lo trabajado en el mes de {mes}.
 
 {resumen_total}
 
-Detalle:
-Mes de mantenimiento: *${mantenimiento}*
-Productos Utilizados: *${extras}*
+*Detalle:*
+- mes de mantenimiento: ${mantenimiento}
+- Productos utilizados: ${extras}
 {detalle_productos}
-Proporcional mes de mantenimiento: *${proporcional}*
-Productos Utilizados: *${extras_proporcional}*
+- Proporcional mes de mantenimiento: ${proporcional}
+- Productos utilizados: ${extras_proporcional}
 {detalle_proporcional}
-Proporcional mes pasado de mantenimiento: *${proporcional_anterior}*
-Productos Utilizados el mes pasado: *${extras_proporcional_anterior}*
+- Proporcional mes pasado de mantenimiento: ${proporcional_anterior}
+- Productos utilizados el mes pasado: ${extras_proporcional_anterior}
 {detalle_proporcional_anterior}
-{servicios}
-Saldo adeudado de meses anteriores: *${saldo_anterior}*
-Saldo a favor aplicado: *-${saldo_favor}*
-Entregado este mes: *-${pagado}*
+- Saldo adeudado de meses anteriores: ${saldo_anterior}
+- Saldo a favor aplicado: -${saldo_favor}
+- Entregado este mes: -${pagado}
 
-*(Este es un mensaje automático. Si ya realizaste la transferencia, por favor envianos el comprobante para registrarlo)*
+{servicios}
+
+{si_debe}📌 *Recordatorio importante sobre el vencimiento:*
+
+{si_debe}Te recordamos que el plazo para abonar es del 1 al {dia_limite} de cada mes inclusive.
+
+{si_debe}A partir del día {recargo_dia}, los pagos pendientes tendrán un recargo administrativo del {recargo_pct}% sobre el total adeudado.
+
+*Total con recargo a partir del día {recargo_dia}: ${total_con_recargo}*
+
+(Este es un mensaje automático. Si ya realizaste la transferencia, por favor envianos el comprobante para registrarlo).
 
 ¡Muchas gracias por confiar en nosotros!
+
 Dr. Piscinas"""
 
 DEFAULT_TEMPLATE_RECORDATORIO = """{saludo}, le recordamos que aún tiene pendiente el pago de *${deuda}* correspondiente a {mes} {anio}.
@@ -52,7 +62,8 @@ Dr. Piscinas"""
 VARS_CONDICIONALES = {'mantenimiento', 'extras', 'detalle_productos',
                       'proporcional', 'extras_proporcional', 'detalle_proporcional',
                       'proporcional_anterior', 'extras_proporcional_anterior', 'detalle_proporcional_anterior',
-                      'saldo_anterior', 'pagado', 'saldo_favor', 'servicios'}
+                      'saldo_anterior', 'pagado', 'saldo_favor', 'servicios',
+                      'si_debe', 'recargo_pct', 'recargo_dia', 'dia_limite', 'total_con_recargo'}
 
 
 def renderizar_template(template_str, variables):
@@ -109,6 +120,9 @@ class PlantillaMensaje(db.Model):
     template_individual     = db.Column(db.Text)
     template_grupo          = db.Column(db.Text)
     template_recordatorio   = db.Column(db.Text)
+
+    recargo_pct = db.Column(db.Numeric(5, 2), nullable=False, default=15)
+    recargo_dia = db.Column(db.Integer, nullable=False, default=11)
 
     @classmethod
     def get_activa(cls):

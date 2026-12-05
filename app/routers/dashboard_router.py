@@ -57,7 +57,7 @@ def get_ar_time():
 
 def obtener_saludo_tiempo(nombre):
     ahora = get_ar_time()
-    saludo = "Buenos Días" if ahora.hour < 12 else "Buenas Tardes"
+    saludo = "Buenos días" if ahora.hour < 12 else "Buenas tardes"
     return f"{saludo}, {nombre}"
 
 def get_nombre_limpio(casa):
@@ -135,9 +135,15 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
                    + saldo_anterior_visual - pagos_en_este_dashboard)
 
     if total_final <= 0.01:
-        resumen_total = "*-- CUENTA AL DÍA --*"
+        resumen_total = "*CUENTA AL DÍA*"
     else:
-        resumen_total = f"*-- TOTAL A PAGAR: ${format_money(total_final)} --*"
+        resumen_total = f"*TOTAL A PAGAR: ${format_money(total_final)}*"
+
+    deuda = total_final if total_final > 0.01 else 0.0
+    recargo_pct = float(pt.recargo_pct if pt.recargo_pct is not None else 15)
+    recargo_dia = int(pt.recargo_dia or 11)
+    con_recargo = deuda if recargo_pct > 0 else 0.0
+    pct_txt = ('%g' % recargo_pct).replace('.', ',')
 
     prods = obtener_detalle_productos(casa, mes, anio) if extras > 0 else []
     detalle_productos = '\n'.join(f'- {p}' for p in prods)
@@ -163,7 +169,7 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
             extras_display += total_servicios
             prods = prods + [f'{n} ${format_money(m)}' for n, m in servicios]
             detalle_productos = '\n'.join(f'- {p}' for p in prods)
-    texto_servicios = 'Extras:\n' + '\n'.join(f'{n}: *${format_money(m)}*' for n, m in servicios)
+    texto_servicios = '*Extras:*\n' + '\n'.join(f'- {n}: ${format_money(m)}' for n, m in servicios)
 
     variables = {
         'saludo':                           (saludo,                                        None),
@@ -181,6 +187,11 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
         'saldo_anterior':                   (format_money(saldo_deuda),                     saldo_deuda),
         'saldo_favor':                      (format_money(saldo_favor),                     saldo_favor),
         'pagado':                           (format_money(pagos_en_este_dashboard),         pagos_en_este_dashboard),
+        'si_debe':                          ('',                                            deuda),
+        'recargo_pct':                      (pct_txt,                                       con_recargo),
+        'recargo_dia':                      (str(recargo_dia),                              con_recargo),
+        'dia_limite':                       (str(max(recargo_dia - 1, 1)),                  con_recargo),
+        'total_con_recargo':                (format_money(deuda * (1 + recargo_pct / 100)), con_recargo),
         'mes':                              (MESES_LARGO[mes - 1],                          None),
         'anio':                             (str(anio),                                     None),
     }

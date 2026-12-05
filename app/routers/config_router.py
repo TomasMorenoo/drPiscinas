@@ -23,6 +23,17 @@ def listar_plantillas():
     return render_template("config/mensajes.html", plantillas=plantillas)
 
 
+def _guardar_recargo(p):
+    try:
+        p.recargo_pct = min(max(float(request.form.get("recargo_pct", "15").replace(",", ".")), 0), 100)
+    except ValueError:
+        p.recargo_pct = 15
+    try:
+        p.recargo_dia = min(max(int(request.form.get("recargo_dia", "11")), 2), 28)
+    except ValueError:
+        p.recargo_dia = 11
+
+
 @config_bp.route("/mensajes/nueva", methods=["GET", "POST"])
 @login_required
 @admin_required
@@ -34,6 +45,7 @@ def crear_plantilla():
             template_grupo        = request.form.get("template_grupo", "").strip() or None,
             template_recordatorio = request.form.get("template_recordatorio", "").strip() or None,
         )
+        _guardar_recargo(p)
         if not p.nombre:
             flash("El nombre es obligatorio.", "error")
             return render_template("config/mensajes_form.html", plantilla=p,
@@ -63,6 +75,7 @@ def editar_plantilla(id):
         p.template_individual   = request.form.get("template_individual", "").strip() or None
         p.template_grupo        = request.form.get("template_grupo", "").strip() or None
         p.template_recordatorio = request.form.get("template_recordatorio", "").strip() or None
+        _guardar_recargo(p)
 
         if not p.nombre:
             flash("El nombre es obligatorio.", "error")

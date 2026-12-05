@@ -5,6 +5,14 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.9.0",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Mensaje de WhatsApp por casa con nuevo formato: total a pagar, detalle, extras y recordatorio de vencimiento.", "admin": True},
+            {"texto": "El mensaje muestra el total con recargo si se paga tarde. El % y el día del recargo se configuran en la plantilla.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.8.1",
         "fecha": "04/12/2026",
         "items": [

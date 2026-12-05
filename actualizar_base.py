@@ -222,6 +222,10 @@ def migrar_base_de_datos():
         _run("ALTER TABLE casas DROP CONSTRAINT IF EXISTS uq_casa_country_barrio_numero;")
         _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_casa_country_barrio_numero_viva ON casas (country_id, barrio_id, numero) WHERE NOT eliminada;")
 
+        print("Recargo por vencimiento en plantillas...")
+        _run("ALTER TABLE plantillas_mensaje ADD COLUMN IF NOT EXISTS recargo_pct NUMERIC(5,2) NOT NULL DEFAULT 15;")
+        _run("ALTER TABLE plantillas_mensaje ADD COLUMN IF NOT EXISTS recargo_dia INTEGER NOT NULL DEFAULT 11;")
+
         print("Listo.")
 
 if __name__ == "__main__":
