@@ -37,6 +37,8 @@ from datetime import datetime
 from app.models.casa import HistorialAumento
 import os
 
+from app.services import pausas as _pausas_svc
+
 casa_bp = Blueprint("casas", __name__, url_prefix="/casas")
 
 
@@ -925,7 +927,7 @@ def perfil(id):
     
     tiene_historial = _tiene_historial(casa)
     puede_borrar = casa.activo or not tiene_historial
-    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial)
+    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa))
 
 @casa_bp.route("/barrios/<int:country_id>")
 @login_required
@@ -949,13 +951,17 @@ def _dar_de_baja(casa):
     casa.fecha_inactivacion = datetime.now()
     casa.proporcional_pendiente = None
     # Si estaba pausada, cerrar la pausa al dar de baja
-    if casa.pausado:
-        from app.models.pausa import Pausa
-        from datetime import date
-        pausa = Pausa.query.filter_by(casa_id=casa.id, hasta=None).order_by(Pausa.desde.desc()).first()
-        if pausa:
-            pausa.hasta = date.today()
-        casa.pausado = False
+    from app.services import pausas
+    from datetime import date
+    p = pausas.vigente(casa)
+    if p:
+        hoy = date.today()
+        if p.desde >= hoy:
+            casa.historial_pausas.remove(p)
+            db.session.delete(p)
+        elif p.hasta is None or p.hasta > hoy:
+            p.hasta = hoy
+    casa.pausado = False
     registrar_auditoria(
         current_user.username,
         'INACTIVAR_CLIENTE',
@@ -1179,230 +1185,102 @@ def form_crear_casa():
     return crear_casa()
 
 
+def _volver_pausa(id):
+    if request.form.get("_next") == "lista":
+        return redirect(url_for("casas.listar_casas"))
+    return redirect(url_for("casas.perfil", id=id))
+
+
 @casa_bp.route("/<int:id>/pausar", methods=["POST"])
 @login_required
 @admin_required
 def pausar_casa(id):
-    from app.models.pausa import Pausa
+    from app.services import pausas
     from datetime import date
     casa = Casa.query.get_or_404(id)
-    if not casa.activo:
-        flash("No se puede pausar un cliente dado de baja.", "danger")
-        return redirect(url_for("casas.perfil", id=id))
     hoy = date.today()
     desde_mes = request.form.get("desde_mes", type=int) or hoy.month
     desde_anio = request.form.get("desde_anio", type=int) or hoy.year
-    desde = date(desde_anio, desde_mes, 1)
-    hasta_mes = request.form.get("hasta_mes", type=int)
-    hasta_anio = request.form.get("hasta_anio", type=int)
-    hasta = date(hasta_anio, hasta_mes, 1) if hasta_mes and hasta_anio else None
-
-    casa.pausado = True
-    db.session.add(Pausa(casa_id=casa.id, desde=desde, hasta=hasta, pausado_por=current_user.username))
-    detalle_audit = f"{casa.nombre_formateado()} — desde {desde}" + (f" hasta {hasta}" if hasta else "")
-    registrar_auditoria(current_user.username, "PAUSAR", detalle_audit)
+    try:
+        p = pausas.pausar(casa, desde_anio, desde_mes, pausas.fecha_form(request.form), current_user.username)
+    except pausas.ErrorPausa as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+        return _volver_pausa(id)
+    registrar_auditoria(current_user.username, "PAUSAR",
+                        f"{casa.nombre_formateado()} — desde {p.desde}" + (f", reanuda {p.hasta}" if p.hasta else ""))
     db.session.commit()
-
     flash("Servicio pausado.", "warning")
-    if request.form.get("_next") == "lista":
-        return redirect(url_for("casas.listar_casas"))
-    return redirect(url_for("casas.perfil", id=id))
+    return _volver_pausa(id)
 
 
 @casa_bp.route("/<int:id>/reanudar", methods=["POST"])
 @login_required
 @admin_required
 def reanudar_casa(id):
-    from app.models.pausa import Pausa
+    from app.services import pausas
     from datetime import date
     casa = Casa.query.get_or_404(id)
-    hoy = date.today()
-    hasta_mes = request.form.get("hasta_mes", type=int)
-    hasta_anio = request.form.get("hasta_anio", type=int)
-    hasta_dia = request.form.get("hasta_dia", type=int)
-    if hasta_mes and hasta_anio:
-        max_dia = calendar.monthrange(hasta_anio, hasta_mes)[1]
-        dia = min(hasta_dia, max_dia) if hasta_dia else 1
-        hasta = date(hasta_anio, hasta_mes, dia)
-        # día 1 = usuario eligió "primer mes activo" → guardar mes anterior
-        if dia == 1:
-            if hasta_mes == 1:
-                hasta = date(hasta_anio - 1, 12, 1)
-            else:
-                hasta = date(hasta_anio, hasta_mes - 1, 1)
-    else:
-        hasta = date(hoy.year, hoy.month, hoy.day)
-    pausa = Pausa.query.filter_by(casa_id=casa.id, hasta=None).order_by(Pausa.desde.desc()).first()
-    if not pausa:
-        pausa = Pausa.query.filter_by(casa_id=casa.id).order_by(Pausa.desde.desc()).first()
-    if pausa:
-        pausa.hasta = hasta
-    casa.pausado = False
-
-    dias_sel = request.form.getlist("dia_visita")
-    if dias_sel:
-        casa.dia_visita = ','.join(sorted(dias_sel, key=int))
-    _now = datetime.now()
-    fecha_reac = datetime(hasta.year, hasta.month, hasta.day, _now.hour, _now.minute)
-    casa.fecha_reactivacion = fecha_reac
-    casa.cobro_alta_inmediato = False
     try:
-        pb = float(casa.precio_base or 0)
-    except Exception:
-        pb = 0.0
-    _prop = _calcular_proporcional(fecha_reac, casa.dia_visita, pb)
-    casa.proporcional_pendiente = _prop if _prop > 0 else None
-
-    hists_cero = AbonoHistorico.query.filter_by(
-        casa_id=casa.id, pagado=False
-    ).filter(
-        AbonoHistorico.monto == 0,
-        AbonoHistorico.monto_pagado == 0
-    ).all()
-    for h in hists_cero:
-        sigue_pausado = fact.pausado_en_mes(casa, h.mes, h.anio)
-        if not sigue_pausado and casa.activo:
-            h.monto = float(casa.precio_base or 0)
-
-    registrar_auditoria(current_user.username, "REANUDAR", f"{casa.nombre_formateado()} — hasta {hasta}")
+        fecha = pausas.fecha_form(request.form) or date.today()
+        p = pausas.reanudar(casa, fecha, request.form.getlist("dia_visita"))
+    except pausas.ErrorPausa as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+        return _volver_pausa(id)
+    registrar_auditoria(current_user.username, "REANUDAR",
+                        f"{casa.nombre_formateado()} — reanuda {fecha.strftime('%d/%m/%Y')} (pausa desde {p.desde})")
     db.session.commit()
     flash("Servicio reanudado.", "success")
-    if request.form.get("_next") == "lista":
-        return redirect(url_for("casas.listar_casas"))
-    return redirect(url_for("casas.perfil", id=id))
+    return _volver_pausa(id)
 
 
 @casa_bp.route("/<int:id>/deshacer-pausa", methods=["POST"])
 @login_required
 @admin_required
 def deshacer_pausa(id):
-    from app.models.pausa import Pausa
+    from app.services import pausas
     from datetime import date
-    import calendar as cal
     casa = Casa.query.get_or_404(id)
-    tipo = request.form.get("tipo", "completa")  # "completa" o "este_mes"
-
+    solo_mes = request.form.get("tipo", "completa") == "este_mes"
+    hoy = date.today()
+    mes = request.form.get("mes", type=int) or hoy.month
+    anio = request.form.get("anio", type=int) or hoy.year
     try:
-        mes_ctx = int(request.form.get("mes", date.today().month))
-        anio_ctx = int(request.form.get("anio", date.today().year))
-    except (TypeError, ValueError):
-        mes_ctx = date.today().month
-        anio_ctx = date.today().year
-
-    # Buscar la pausa que cubre el mes solicitado (activa o con hasta)
-    pausa = None
-    for p in Pausa.query.filter_by(casa_id=casa.id).all():
-        inicio = (p.desde.year, p.desde.month)
-        fin = (p.hasta.year, p.hasta.month) if p.hasta else None
-        if inicio <= (anio_ctx, mes_ctx) and (fin is None or fin >= (anio_ctx, mes_ctx)):
-            pausa = p
-            break
-
-    if tipo == "este_mes":
-        # Avanzar desde al primer día del mes siguiente al mes solicitado
-        if mes_ctx == 12:
-            nuevo_desde = date(anio_ctx + 1, 1, 1)
-        else:
-            nuevo_desde = date(anio_ctx, mes_ctx + 1, 1)
-
-        if pausa:
-            fin = (pausa.hasta.year, pausa.hasta.month) if pausa.hasta else None
-            if fin and fin <= (anio_ctx, mes_ctx):
-                db.session.delete(pausa)
-                casa.pausado = False
-            else:
-                pausa.desde = nuevo_desde
-                if pausa.hasta and pausa.desde > pausa.hasta:
-                    db.session.delete(pausa)
-                    casa.pausado = False
-        registrar_auditoria(current_user.username, "DESHACER_PAUSA_MES",
-                            f"{casa.nombre_formateado()} — mes {mes_ctx}/{anio_ctx}")
+        pausas.deshacer(casa, anio, mes, solo_este_mes=solo_mes)
+    except pausas.ErrorPausa as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+        return redirect(request.referrer or url_for("casas.perfil", id=id))
+    if solo_mes:
+        registrar_auditoria(current_user.username, "DESHACER_PAUSA_MES", f"{casa.nombre_formateado()} — mes {mes}/{anio}")
         flash("Pausa deshecha para este mes.", "info")
     else:
-        if pausa:
-            db.session.delete(pausa)
-        casa.pausado = False
-        registrar_auditoria(current_user.username, "DESHACER_PAUSA_COMPLETA", f"{casa.nombre_formateado()}")
+        registrar_auditoria(current_user.username, "DESHACER_PAUSA_COMPLETA", f"{casa.nombre_formateado()} — mes {mes}/{anio}")
         flash("Pausa eliminada completamente.", "info")
-
-    # Restaurar abonos en $0 que ya no estén pausados
-    db.session.flush()
-    pausas_post = Pausa.query.filter_by(casa_id=casa.id).all()
-    hists_cero = AbonoHistorico.query.filter_by(
-        casa_id=casa.id, pagado=False
-    ).filter(AbonoHistorico.monto == 0, AbonoHistorico.monto_pagado == 0).all()
-    for h in hists_cero:
-        mes_h = (h.anio, h.mes)
-        sigue_pausado = False
-        for p in pausas_post:
-            inicio = (p.desde.year, p.desde.month)
-            if p.hasta:
-                fin = (p.hasta.year, p.hasta.month)
-                cond_fin = fin >= mes_h if p.hasta.day == 1 else fin > mes_h
-            else:
-                cond_fin = True
-            if inicio <= mes_h and cond_fin:
-                sigue_pausado = True
-                break
-        if not sigue_pausado and casa.activo:
-            h.monto = float(casa.precio_base or 0)
-
     db.session.commit()
-    next_url = request.referrer or url_for("casas.perfil", id=id)
-    return redirect(next_url)
+    return redirect(request.referrer or url_for("casas.perfil", id=id))
 
 
 @casa_bp.route("/<int:id>/corregir-hasta-pausa", methods=["POST"])
 @login_required
 @root_required
 def corregir_hasta_pausa(id):
-    from app.models.pausa import Pausa
-    from datetime import date
+    from app.services import pausas
     casa = Casa.query.get_or_404(id)
-    hasta_mes = request.form.get("hasta_mes", type=int)
-    hasta_anio = request.form.get("hasta_anio", type=int)
-    hasta_dia = request.form.get("hasta_dia", type=int)
-    if not (hasta_mes and hasta_anio):
-        flash("Fecha inválida.", "danger")
+    try:
+        fecha = pausas.fecha_form(request.form)
+        if not fecha:
+            raise pausas.ErrorPausa("Fecha inválida.")
+        anterior, nueva = pausas.corregir_reanudacion(casa, fecha)
+    except pausas.ErrorPausa as e:
+        db.session.rollback()
+        flash(str(e), "danger")
         return redirect(url_for("casas.perfil", id=id))
-    max_dia = calendar.monthrange(hasta_anio, hasta_mes)[1]
-    dia = min(hasta_dia, max_dia) if hasta_dia else 1
-    nueva_hasta = date(hasta_anio, hasta_mes, dia)
-    if dia == 1:
-        if hasta_mes == 1:
-            nueva_hasta = date(hasta_anio - 1, 12, 1)
-        else:
-            nueva_hasta = date(hasta_anio, hasta_mes - 1, 1)
-    pausa = Pausa.query.filter_by(casa_id=casa.id).order_by(Pausa.desde.desc()).first()
-    if not pausa:
-        flash("No hay pausas para corregir.", "warning")
-        return redirect(url_for("casas.perfil", id=id))
-    anterior = pausa.hasta
-    pausa.hasta = nueva_hasta
-    # Restaurar abonos en $0 que ya no estén pausados
-    pausas_post = Pausa.query.filter_by(casa_id=casa.id).all()
-    hists_cero = AbonoHistorico.query.filter_by(
-        casa_id=casa.id, pagado=False
-    ).filter(AbonoHistorico.monto == 0, AbonoHistorico.monto_pagado == 0).all()
-    for h in hists_cero:
-        mes_h = (h.anio, h.mes)
-        sigue_pausado = False
-        for p in pausas_post:
-            inicio = (p.desde.year, p.desde.month)
-            if p.hasta:
-                fin = (p.hasta.year, p.hasta.month)
-                cond_fin = fin >= mes_h if p.hasta.day == 1 else fin > mes_h
-            else:
-                cond_fin = True
-            if inicio <= mes_h and cond_fin:
-                sigue_pausado = True
-                break
-        if not sigue_pausado and casa.activo:
-            h.monto = float(casa.precio_base or 0)
     registrar_auditoria(current_user.username, "CORREGIR_HASTA_PAUSA",
-                        f"{casa.nombre_formateado()} — hasta {anterior} → {nueva_hasta}")
+                        f"{casa.nombre_formateado()} — reanuda {anterior} → {nueva}")
     db.session.commit()
-    flash(f"Reanudación corregida a {nueva_hasta.strftime('%d/%m/%Y')}.", "success")
+    flash(f"Reanudación corregida al {fecha.strftime('%d/%m/%Y')}.", "success")
     return redirect(url_for("casas.perfil", id=id))
 
 
@@ -1410,17 +1288,13 @@ def corregir_hasta_pausa(id):
 @login_required
 @root_required
 def eliminar_ultima_pausa(id):
-    from app.models.pausa import Pausa
+    from app.services import pausas
     casa = Casa.query.get_or_404(id)
-    pausa = Pausa.query.filter_by(casa_id=casa.id).order_by(Pausa.desde.desc()).first()
-    if not pausa:
-        flash("No hay pausas para eliminar.", "warning")
+    try:
+        detalle = pausas.eliminar_ultima(casa)
+    except pausas.ErrorPausa as e:
+        flash(str(e), "warning")
         return redirect(url_for("casas.perfil", id=id))
-    detalle = f"desde {pausa.desde}" + (f" hasta {pausa.hasta}" if pausa.hasta else " (abierta)")
-    db.session.delete(pausa)
-    pausas_restantes = Pausa.query.filter_by(casa_id=casa.id).all()
-    if not pausas_restantes:
-        casa.pausado = False
     registrar_auditoria(current_user.username, "ELIMINAR_ULTIMA_PAUSA", f"{casa.nombre_formateado()} — {detalle}")
     db.session.commit()
     flash(f"Última pausa eliminada ({detalle}).", "success")

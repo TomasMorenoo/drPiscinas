@@ -667,5 +667,15 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 {% endif %}
+<script>
+document.addEventListener('submit', function(e) {
+    if (e.defaultPrevented) return;
+    const f = e.target;
+    if (!/\/casas\/\d+\/(pausar|reanudar|deshacer-pausa|corregir-hasta-pausa|eliminar-ultima-pausa)$/.test(f.getAttribute('action') || '')) return;
+    if (f.dataset.enviado) { e.preventDefault(); return; }
+    f.dataset.enviado = '1';
+    f.querySelectorAll('[type=submit]').forEach(b => b.disabled = true);
+});
+</script>
 </body>
 </html>

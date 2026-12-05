@@ -5,6 +5,19 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.10.2",
+        "fecha": "05/12/2026",
+        "items": [
+            {"texto": "Pausas más seguras: no se puede reanudar antes de que empiece la pausa ni pausar dos veces el mismo cliente.", "admin": True},
+            {"texto": "No se puede pausar un mes que ya tiene pagos, ni empezar una pausa en el mes en que el cliente se reanudó.", "admin": True},
+            {"texto": "Deshacer una pausa ya reanudada devuelve todo como estaba, y los meses que dejan de estar pausados se vuelven a cobrar.", "admin": True},
+            {"texto": "Reanudar es siempre un día exacto: si reanuda el día 1, ese mes se cobra completo; si es otro día, se cobra proporcional.", "admin": True},
+            {"texto": "Pausar y reanudar se ven igual en todos lados: \"Pausado desde octubre 2026 · reanuda el 02/11/2026\". Al pausar podés cargar ya el día en que reanuda.", "admin": True},
+            {"texto": "Reanudar desde la lista de clientes ahora deja elegir la fecha.", "admin": True},
+            {"texto": "El calendario de reanudar solo deja elegir fechas posteriores al inicio de la pausa.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.10.1",
         "fecha": "05/12/2026",
         "items": [
@@ -151,7 +164,7 @@ CHANGELOG = [
 
 # Cartel único para quien nunca vio un cartel de novedades (existen desde V2.5.0; producción venía de V2.1.1).
 # Resume todo hasta RESUMEN_HASTA; las versiones posteriores se muestran aparte.
-RESUMEN_HASTA = "V2.10.1"
+RESUMEN_HASTA = "V2.10.2"
 CARTEL_DESDE = "V2.5.0"
 RESUMEN = {
     "version": "Novedades",
@@ -184,6 +197,7 @@ RESUMEN = {
             "Borrar es dar de baja: deja de cobrarse y conserva el historial. Se ve en \"Dados de baja\" y se puede restaurar.",
             "Si volvés a cargar una casa borrada, podés restaurarla con su historial o empezar de cero.",
             "Countries y barrios con historial se ocultan al borrarlos y se pueden restaurar.",
+            "Pausas más claras y seguras: se pausa desde un mes y se reanuda un día exacto (día 1 = mes completo, otro día = proporcional). No deja reanudar antes del inicio, pausar dos veces ni pausar meses ya pagados.",
         ]},
         {"titulo": "Menú y sistema", "admin": True, "items": [
             "Configuración agrupada en pestañas: Catálogo, Ubicaciones, Empleados y Cobros y mensajes. Grupos ahora es una pestaña dentro de Clientes.",

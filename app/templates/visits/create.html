@@ -555,7 +555,7 @@
             if (c.fechaInicio > mesSel) return false;
             for (const p of c.pausas) {
                 const hasta = p.hasta || '9999-12-31';
-                if (fechaVal >= p.desde && fechaVal <= hasta) return false;
+                if (fechaVal >= p.desde && fechaVal < hasta) return false;
             }
             return true;
         });

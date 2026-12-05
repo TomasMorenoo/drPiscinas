@@ -10,4 +10,8 @@ class Pausa(db.Model):
     hasta = db.Column(db.Date, nullable=True)
     pausado_por = db.Column(db.String(100), nullable=True)
 
+    reanudada_en = db.Column(db.DateTime, nullable=True)
+    fecha_reactivacion_previa = db.Column(db.DateTime, nullable=True)
+    proporcional_pendiente_previo = db.Column(db.Numeric(10, 2), nullable=True)
+
     casa = db.relationship("Casa", backref=db.backref("historial_pausas", lazy=True, cascade="all, delete-orphan"))

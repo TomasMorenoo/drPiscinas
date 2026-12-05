@@ -109,21 +109,21 @@
                     </div>
                     {% endif %}
 
-                    {% if casa.fecha_reactivacion %}
+                    {% if pausa_vigente %}
+                    <div class="perfil-field mb-3">
+                        <small class="text-muted d-block text-uppercase fw-bold">Pausado desde</small>
+                        <span class="perfil-val text-muted">{{ MESES_LARGO[pausa_vigente.desde.month - 1] }} {{ pausa_vigente.desde.year }}{% if pausa_vigente.hasta %} · reanuda el {{ pausa_vigente.hasta.strftime('%d/%m/%Y') }}{% endif %}</span>
+                    </div>
+                    {% elif casa.fecha_reactivacion %}
                     <div class="perfil-field mb-3">
                         <small class="text-muted d-block text-uppercase fw-bold">Reactivado desde</small>
                         <span class="perfil-val text-muted">{{ casa.fecha_reactivacion.day }} de {{ MESES_LARGO[casa.fecha_reactivacion.month - 1] }} {{ casa.fecha_reactivacion.year }}</span>
                     </div>
                     {% elif casa.historial_pausas %}
                         {% set ultima_pausa = casa.historial_pausas | sort(attribute='desde') | last %}
-                        {% if not ultima_pausa.hasta %}
+                        {% if ultima_pausa.hasta and ultima_pausa.hasta > ultima_pausa.desde %}
                         <div class="perfil-field mb-3">
-                            <small class="text-muted d-block text-uppercase fw-bold">Pausado desde</small>
-                            <span class="perfil-val text-muted">{{ ultima_pausa.desde.day }} de {{ MESES_LARGO[ultima_pausa.desde.month - 1] }} {{ ultima_pausa.desde.year }}</span>
-                        </div>
-                        {% else %}
-                        <div class="perfil-field mb-3">
-                            <small class="text-muted d-block text-uppercase fw-bold">Despausado desde</small>
+                            <small class="text-muted d-block text-uppercase fw-bold">Reanudado el</small>
                             <span class="perfil-val text-muted">{{ ultima_pausa.hasta.day }} de {{ MESES_LARGO[ultima_pausa.hasta.month - 1] }} {{ ultima_pausa.hasta.year }}</span>
                         </div>
                         {% endif %}
@@ -155,9 +155,8 @@
                     <div class="alert alert-secondary py-2 mb-3 d-flex align-items-center gap-2">
                         <i class="bi bi-pause-circle-fill fs-5"></i>
                         <span class="fw-bold">Servicio Pausado</span>
-                        {% set pausa_activa = casa.historial_pausas | selectattr('hasta', 'none') | list | first %}
-                        {% if pausa_activa %}
-                        <small class="text-muted ms-1">desde {{ MESES_LARGO[pausa_activa.desde.month - 1] }} {{ pausa_activa.desde.year }}</small>
+                        {% if pausa_vigente %}
+                        <small class="text-muted ms-1">desde {{ MESES_LARGO[pausa_vigente.desde.month - 1] | lower }} {{ pausa_vigente.desde.year }}{% if pausa_vigente.hasta %} · reanuda el {{ pausa_vigente.hasta.strftime('%d/%m/%Y') }}{% endif %}</small>
                         {% endif %}
                     </div>
                     {% endif %}
@@ -755,27 +754,14 @@
                     <div>
                         <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="toggleHastaPerfil" onchange="toggleHasta('perfil')" style="width:1.2em;height:1.2em;border:2px solid #2563eb;cursor:pointer;">
-                            <label class="form-check-label fw-bold small text-uppercase" style="color:#495057;" for="toggleHastaPerfil">Definir fecha de fin</label>
+                            <label class="form-check-label fw-bold small text-uppercase" style="color:#495057;" for="toggleHastaPerfil">Ya sé cuándo reanuda</label>
                         </div>
-                        <div id="hastaFieldsPerfil" class="row g-2" style="display:none!important;">
-                            <div class="col-7">
-                                <select name="hasta_mes" id="hastaMesPerfil" class="form-select">
-                                    <option value="">-- Mes --</option>
-                                    {% for m in range(1, 13) %}
-                                    <option value="{{ m }}">{{ MESES_LARGO[m-1] }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-5">
-                                <select name="hasta_anio" id="hastaAnioPerfil" class="form-select">
-                                    <option value="">-- Año --</option>
-                                    {% for y in range(now.year - 1, now.year + 3) %}
-                                    <option value="{{ y }}">{{ y }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
+                        <div id="hastaFieldsPerfil" class="flex-column" style="display:none!important;">
+                            <input type="date" name="reanuda" class="form-control">
+                            <div class="form-text small">Primer día con servicio. Si es el día 1, ese mes se cobra completo; si es otro día, proporcional.</div>
                         </div>
                     </div>
+                    <div class="form-text small text-muted mt-n2">Desde el 1° del mes elegido no se cobra.</div>
                 </div>
                 <div class="modal-footer border-0 px-4 pb-4 pt-0 d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" data-bs-dismiss="modal">Cancelar</button>
@@ -807,9 +793,8 @@
                             <i class="bi bi-calendar-check text-success me-1"></i>
                             Fecha seleccionada: <strong id="labelFechaReanudar" class="text-success"></strong>
                         </div>
-                        <input type="hidden" name="hasta_dia" id="hasta_dia_hidden">
-                        <input type="hidden" name="hasta_mes" id="hasta_mes_hidden">
-                        <input type="hidden" name="hasta_anio" id="hasta_anio_hidden">
+                        {% if pausa_vigente %}<div class="small text-muted mt-1">Pausada desde {{ MESES_LARGO[pausa_vigente.desde.month-1] | lower }} {{ pausa_vigente.desde.year }}. Elegí el primer día con servicio: día 1 = mes completo, otro día = proporcional.</div>{% endif %}
+                        <input type="hidden" name="reanuda" id="reanuda_hidden">
                     </div>
                     <div class="border-top pt-3">
                         <label class="form-label fw-bold small text-uppercase text-muted mb-2">Días de Visita</label>
@@ -891,20 +876,18 @@
             </div>
             <form method="POST" action="{{ url_for('casas.corregir_hasta_pausa', id=casa.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="hasta_dia" id="corregir_hasta_dia">
-                <input type="hidden" name="hasta_mes" id="corregir_hasta_mes">
-                <input type="hidden" name="hasta_anio" id="corregir_hasta_anio">
+                <input type="hidden" name="reanuda" id="corregir_reanuda">
                 <div class="modal-body px-4 py-3">
-                    <p class="text-muted small text-center mb-3">Pisá el <strong>hasta</strong> de la última pausa con una nueva fecha.</p>
+                    <p class="text-muted small text-center mb-3">Cambiá el día en que se reanudó la última pausa.</p>
                     {% set ultima_pausa = casa.historial_pausas | sort(attribute='desde', reverse=True) | first %}
                     {% if ultima_pausa %}
                     <div class="alert alert-secondary py-2 small text-center mb-3">
-                        Última pausa: <strong>{{ ultima_pausa.desde.strftime('%d/%m/%Y') }}</strong>
-                        {% if ultima_pausa.hasta %} → <strong>{{ ultima_pausa.hasta.strftime('%d/%m/%Y') }}</strong>{% else %} → <span class="text-muted">abierta</span>{% endif %}
+                        Última pausa: desde <strong>{{ MESES_LARGO[ultima_pausa.desde.month - 1] | lower }} {{ ultima_pausa.desde.year }}</strong>
+                        {% if ultima_pausa.hasta %} · reanuda el <strong>{{ ultima_pausa.hasta.strftime('%d/%m/%Y') }}</strong>{% else %} · <span class="text-muted">sin reanudar</span>{% endif %}
                     </div>
                     {% endif %}
                     <div id="calendarioCorregir" class="mb-2"></div>
-                    <p class="text-center small text-muted mb-0">Nuevo hasta: <strong id="corregirFechaDisplay">—</strong></p>
+                    <p class="text-center small text-muted mb-0">Reanuda el: <strong id="corregirFechaDisplay">—</strong></p>
                 </div>
                 <div class="modal-footer border-0 px-4 pb-4 pt-0 d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" data-bs-dismiss="modal">Cancelar</button>
@@ -997,17 +980,19 @@ function confirmarEliminarExtra(url, nombre, mes) {
 
     function setFecha(dateStr) {
         const parts = dateStr.split('-');
-        document.getElementById('hasta_anio_hidden').value = parts[0];
-        document.getElementById('hasta_mes_hidden').value = parseInt(parts[1]);
-        document.getElementById('hasta_dia_hidden').value = parseInt(parts[2]);
+        document.getElementById('reanuda_hidden').value = dateStr;
         const label = parseInt(parts[2]) + ' de ' + meses[parseInt(parts[1])-1] + ' de ' + parts[0];
         document.getElementById('labelFechaReanudar').textContent = label;
     }
 
     setFecha(hoy);
+    {% if pausa_vigente %}const minReanudar = '{{ pausa_vigente.desde.strftime("%Y-%m-02") }}';{% else %}const minReanudar = null;{% endif %}
+    const inicial = (minReanudar && hoy < minReanudar) ? minReanudar : hoy;
+    setFecha(inicial);
     flatpickr('#calendarioReanudar', {
         inline: true,
-        defaultDate: hoy,
+        defaultDate: inicial,
+        minDate: minReanudar,
         locale: 'es',
         onChange: function(selectedDates, dateStr) {
             setFecha(dateStr);
@@ -1021,9 +1006,7 @@ function confirmarEliminarExtra(url, nombre, mes) {
 
     function setFechaCorregir(dateStr) {
         const parts = dateStr.split('-');
-        document.getElementById('corregir_hasta_anio').value = parts[0];
-        document.getElementById('corregir_hasta_mes').value = parseInt(parts[1]);
-        document.getElementById('corregir_hasta_dia').value = parseInt(parts[2]);
+        document.getElementById('corregir_reanuda').value = dateStr;
         const label = parseInt(parts[2]) + ' de ' + meses[parseInt(parts[1])-1] + ' de ' + parts[0];
         document.getElementById('corregirFechaDisplay').textContent = label;
     }
@@ -1044,7 +1027,7 @@ function toggleHasta(ctx) {
     var fields = document.getElementById('hastaFields' + (ctx === 'lista' ? 'Lista' : 'Perfil'));
     fields.style.setProperty('display', cb.checked ? 'flex' : 'none', 'important');
     if (!cb.checked) {
-        fields.querySelectorAll('select').forEach(function(s){ s.value = ''; });
+        fields.querySelectorAll('select, input').forEach(function(s){ s.value = ''; });
     }
 }
 document.getElementById('modalPausar').addEventListener('show.bs.modal', function() {

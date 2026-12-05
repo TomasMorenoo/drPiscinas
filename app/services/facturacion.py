@@ -45,17 +45,8 @@ def calcular_proporcional(fecha, dia_visita, precio_base):
 
 
 def pausado_en_mes(casa, mes, anio):
-    actual = (anio, mes)
-    for p in casa.historial_pausas or []:
-        inicio = (p.desde.year, p.desde.month)
-        if p.hasta:
-            fin = (p.hasta.year, p.hasta.month)
-            cond_fin = fin >= actual if p.hasta.day == 1 else fin > actual
-        else:
-            cond_fin = True
-        if inicio <= actual and cond_fin:
-            return True
-    return False
+    from app.services.pausas import pausada_en
+    return any(pausada_en(p, anio, mes) for p in casa.historial_pausas or [])
 
 
 def _tiene_pendiente(casa):

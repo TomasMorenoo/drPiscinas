@@ -233,6 +233,28 @@ def migrar_base_de_datos():
         _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo_perdonado BOOLEAN NOT NULL DEFAULT FALSE;")
         _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recargo_txn VARCHAR(36);")
 
+        print("Pausas: deshacer reanudación y sin duplicados...")
+        _run("ALTER TABLE pausas ADD COLUMN IF NOT EXISTS reanudada_en TIMESTAMP;")
+        _run("ALTER TABLE pausas ADD COLUMN IF NOT EXISTS fecha_reactivacion_previa TIMESTAMP;")
+        _run("ALTER TABLE pausas ADD COLUMN IF NOT EXISTS proporcional_pendiente_previo NUMERIC(10,2);")
+        _run("""
+            DELETE FROM pausas p USING pausas q
+            WHERE p.casa_id = q.casa_id AND p.desde = q.desde
+              AND p.hasta IS NOT DISTINCT FROM q.hasta AND p.id > q.id;
+        """)
+        _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_pausa_abierta ON pausas (casa_id) WHERE hasta IS NULL;")
+
+        print("Pausas: 'hasta' pasa a ser el día de reanudación (una sola vez)...")
+        _run("""
+            WITH f AS (
+                INSERT INTO configuraciones (clave, valor) VALUES ('pausas_hasta_reanuda', 'true')
+                ON CONFLICT (clave) DO NOTHING RETURNING 1
+            )
+            UPDATE pausas SET hasta = (hasta + INTERVAL '1 month')::date
+            WHERE EXISTS (SELECT 1 FROM f) AND hasta IS NOT NULL
+              AND EXTRACT(DAY FROM hasta) = 1 AND hasta >= desde;
+        """)
+
         print("Listo.")
 
 if __name__ == "__main__":
