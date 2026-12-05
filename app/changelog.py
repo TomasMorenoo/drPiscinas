@@ -5,6 +5,14 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.9.1",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Mensajes de WhatsApp: vuelven al formato anterior, con el recordatorio de vencimiento y el total con recargo agregados.", "admin": True},
+            {"texto": "El mensaje de grupo también incluye el recordatorio y el total con recargo.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.9.0",
         "fecha": "04/12/2026",
         "items": [
