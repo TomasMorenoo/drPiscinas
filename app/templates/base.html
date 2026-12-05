@@ -676,6 +676,29 @@ document.addEventListener('submit', function(e) {
     f.dataset.enviado = '1';
     f.querySelectorAll('[type=submit]').forEach(b => b.disabled = true);
 });
+
+function pausaPreview(f) {
+    const url = f.dataset.preview, box = f.querySelector('.pausa-preview');
+    if (!url || !box || f.dataset.enviado) return;
+    const q = new URLSearchParams();
+    ['desde', 'reanuda'].forEach(n => { const i = f.querySelector('[name=' + n + ']'); if (i && i.value) q.append(n, i.value); });
+    f.querySelectorAll('[name=dia_visita]:checked').forEach(i => q.append('dia_visita', i.value));
+    const d = f.querySelector('[name=desde]'), r = f.querySelector('input[type=date][name=reanuda]');
+    if (d && r) r.min = d.value || '';
+    const tok = (f._pvTok || 0) + 1; f._pvTok = tok;
+    fetch(url + (url.includes('?') ? '&' : '?') + q.toString(), {credentials: 'same-origin'})
+        .then(res => res.json()).then(j => {
+            if (f._pvTok !== tok) return;
+            box.innerHTML = '';
+            const div = document.createElement('div');
+            div.className = 'alert py-2 px-3 small mb-0 ' + (j.error ? 'alert-danger' : 'alert-info');
+            (j.error ? [j.error] : j.lineas).forEach((t, k) => { if (k) div.appendChild(document.createElement('br')); div.appendChild(document.createTextNode(t)); });
+            if (j.error || j.lineas.length) box.appendChild(div);
+            f.querySelectorAll('[type=submit]').forEach(b => b.disabled = !!j.error);
+        }).catch(() => {});
+}
+document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('form[data-preview]'); if (f) pausaPreview(f); });
+document.addEventListener('input', e => { const f = e.target.closest && e.target.closest('form[data-preview]'); if (f && e.target.type === 'date') pausaPreview(f); });
 </script>
 </body>
 </html>

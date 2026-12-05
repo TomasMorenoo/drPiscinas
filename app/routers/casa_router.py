@@ -33,7 +33,7 @@ def _parse_dias(dia_visita_str):
 def _calcular_proporcional(fecha_alta, dia_visita_str, precio_base):
     return fact.calcular_proporcional(fecha_alta, dia_visita_str, precio_base)
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from app.models.casa import HistorialAumento
 import os
 
@@ -181,6 +181,7 @@ def actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, preci
 @login_required
 @admin_required
 def listar_casas():
+    _pausas_svc.sincronizar_flags()
     buscar = request.args.get("buscar", "").strip()
     estado = request.args.get("estado", "todo")
     country_id = request.args.get("country_id", "")
@@ -238,6 +239,7 @@ def listar_casas():
         activos_count=activos_count,
         pausados_count=pausados_count,
         inactivos_count=inactivos_count,
+        timedelta=timedelta,
     )
 
 @casa_bp.route("/exportar-excel", methods=["GET"])
@@ -927,7 +929,7 @@ def perfil(id):
     
     tiene_historial = _tiene_historial(casa)
     puede_borrar = casa.activo or not tiene_historial
-    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa))
+    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa), ultima_reanudada=_ultima_reanudada(casa))
 
 @casa_bp.route("/barrios/<int:country_id>")
 @login_required
@@ -1185,6 +1187,52 @@ def form_crear_casa():
     return crear_casa()
 
 
+def _ultima_reanudada(casa):
+    from datetime import date
+    ps = [p for p in _pausas_svc.pausas(casa) if p.hasta and p.hasta <= date.today()]
+    if not ps:
+        return None
+    p = ps[-1]
+    fr = casa.fecha_reactivacion
+    return p if not fr or p.hasta >= fr.date() else None
+
+
+@casa_bp.route("/<int:id>/pausa-preview")
+@login_required
+@admin_required
+def pausa_preview(id):
+    from app.services import pausas
+    casa = Casa.query.get_or_404(id)
+    modo = request.args.get("modo", "pausar")
+    dv = request.args.getlist("dia_visita")
+    if dv:
+        casa.dia_visita = ",".join(sorted(dv, key=int))
+    try:
+        reanuda = pausas.fecha_form(request.args)
+        excluir = None
+        if modo == "pausar":
+            desde = pausas.fecha_form(request.args, "desde")
+            if not desde:
+                return jsonify(ok=False, lineas=[])
+            v = pausas.vigente(casa)
+            if v:
+                raise pausas.ErrorPausa(f"Ya está pausada desde el {v.desde.strftime('%d/%m/%Y')}.")
+        else:
+            ps = [p for p in pausas.pausas(casa) if p.hasta is not None] if modo == "corregir" else []
+            excluir = ps[-1] if ps else pausas.vigente(casa)
+            if not excluir:
+                raise pausas.ErrorPausa("El cliente no está pausado.")
+            desde = excluir.desde
+            if not reanuda:
+                return jsonify(ok=False, lineas=[])
+        lineas = pausas.resumen(casa, desde, reanuda, excluir=excluir)
+    except pausas.ErrorPausa as e:
+        db.session.rollback()
+        return jsonify(ok=False, error=str(e), lineas=[])
+    db.session.rollback()
+    return jsonify(ok=True, lineas=lineas)
+
+
 def _volver_pausa(id):
     if request.form.get("_next") == "lista":
         return redirect(url_for("casas.listar_casas"))
@@ -1198,11 +1246,9 @@ def pausar_casa(id):
     from app.services import pausas
     from datetime import date
     casa = Casa.query.get_or_404(id)
-    hoy = date.today()
-    desde_mes = request.form.get("desde_mes", type=int) or hoy.month
-    desde_anio = request.form.get("desde_anio", type=int) or hoy.year
     try:
-        p = pausas.pausar(casa, desde_anio, desde_mes, pausas.fecha_form(request.form), current_user.username)
+        desde = pausas.fecha_form(request.form, "desde") or date.today()
+        p = pausas.pausar(casa, desde, pausas.fecha_form(request.form), current_user.username)
     except pausas.ErrorPausa as e:
         db.session.rollback()
         flash(str(e), "danger")

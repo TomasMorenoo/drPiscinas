@@ -200,7 +200,7 @@ function toggleFiltros() {
                                   style="font-size: 0.7rem; cursor: help;"
                                   data-bs-toggle="tooltip"
                                   data-bs-placement="top"
-                                  title="Pausado por {{ pausa_activa.obj.pausado_por if pausa_activa.obj and pausa_activa.obj.pausado_por else '—' }} desde {{ MESES_LARGO[pausa_activa.obj.desde.month - 1] | lower ~ ' ' ~ pausa_activa.obj.desde.year if pausa_activa.obj else '' }}{% if pausa_activa.obj and pausa_activa.obj.hasta %} · reanuda el {{ pausa_activa.obj.hasta.strftime('%d/%m/%Y') }}{% endif %}">
+                                  title="Pausado por {{ pausa_activa.obj.pausado_por if pausa_activa.obj and pausa_activa.obj.pausado_por else '—' }} desde el {{ pausa_activa.obj.desde.strftime('%d/%m/%Y') if pausa_activa.obj else '' }}{% if pausa_activa.obj and pausa_activa.obj.hasta %} · reanuda el {{ pausa_activa.obj.hasta.strftime('%d/%m/%Y') }}{% endif %}">
                                 Pausado
                             </span>
                         {% elif casa.activo %}
@@ -231,7 +231,7 @@ function toggleFiltros() {
                                 <li><a class="dropdown-item fw-semibold" href="{{ url_for('casas.editar_casa', id=casa.id) }}"><i class="bi bi-pencil-square me-2 text-primary"></i>Editar</a></li>
                                 {% if casa.activo %}
                                     {% if casa.pausado %}
-                                    <li><button type="button" class="dropdown-item fw-semibold" onclick="abrirModalReanudarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}', '{{ casa.dia_visita or '' }}', '{{ pausa_activa.obj.desde.strftime('%Y-%m-02') if pausa_activa is defined and pausa_activa.obj else '' }}')"><i class="bi bi-play-circle me-2 text-success"></i>Reanudar</button></li>
+                                    <li><button type="button" class="dropdown-item fw-semibold" onclick="abrirModalReanudarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}', '{{ casa.dia_visita or '' }}', '{{ (pausa_activa.obj.desde + timedelta(days=1)).strftime('%Y-%m-%d') if pausa_activa is defined and pausa_activa.obj else '' }}')"><i class="bi bi-play-circle me-2 text-success"></i>Reanudar</button></li>
                                     {% else %}
                                     <li><button type="button" class="dropdown-item fw-semibold" onclick="abrirModalPausarLista({{ casa.id }}, '{{ casa.nombre_formateado() }}')"><i class="bi bi-pause-circle me-2 text-warning"></i>Pausar</button></li>
                                     {% endif %}
@@ -374,36 +374,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="_next" value="lista">
                 <div class="modal-body px-4 py-3 d-flex flex-column gap-3">
-                    <div>
-                        <label class="form-label fw-bold small text-uppercase text-muted mb-2">Desde</label>
-                        <div class="row g-2">
-                            <div class="col-7">
-                                <select name="desde_mes" class="form-select" required>
-                                    {% for m in range(1, 13) %}
-                                    <option value="{{ m }}" {% if m == now.month %}selected{% endif %}>{{ MESES_LARGO[m-1] }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-5">
-                                <select name="desde_anio" class="form-select" required>
-                                    {% for y in range(now.year - 1, now.year + 3) %}
-                                    <option value="{{ y }}" {% if y == now.year %}selected{% endif %}>{{ y }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label fw-bold small text-uppercase text-muted mb-1">Pausa desde</label>
+                            <input type="date" name="desde" class="form-control" required value="{{ now.strftime('%Y-%m-%d') }}">
                         </div>
-                    </div>
-                    <div>
-                        <div class="form-check mb-2">
-                            <input class="form-check-input" type="checkbox" id="toggleHastaLista" onchange="toggleHasta('lista')" style="width:1.2em;height:1.2em;border:2px solid #2563eb;cursor:pointer;">
-                            <label class="form-check-label fw-bold small text-uppercase" style="color:#495057;" for="toggleHastaLista">Ya sé cuándo reanuda</label>
-                        </div>
-                        <div id="hastaFieldsLista" class="flex-column" style="display:none!important;">
+                        <div class="col-6">
+                            <label class="form-label fw-bold small text-uppercase text-muted mb-1">Reanuda el</label>
                             <input type="date" name="reanuda" class="form-control">
-                            <div class="form-text small">Primer día con servicio. Si es el día 1, ese mes se cobra completo; si es otro día, proporcional.</div>
                         </div>
+                        <div class="col-12 form-text small mt-1">Pausa desde = primer día sin servicio. Reanuda el = primer día con servicio (vacío si todavía no se sabe).</div>
                     </div>
-                    <div class="form-text small text-muted mt-n2">Desde el 1° del mes elegido no se cobra.</div>
+                    <div class="pausa-preview"></div>
                 </div>
                 <div class="modal-footer border-0 px-4 pb-4 pt-0 d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" data-bs-dismiss="modal">Cancelar</button>
@@ -433,7 +415,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div>
                         <label class="form-label fw-bold small text-uppercase text-muted mb-2">Reanuda el</label>
                         <input type="date" name="reanuda" id="reanudaLista" class="form-control" required>
-                        <div class="form-text small">Primer día con servicio. Día 1 = mes completo; otro día = proporcional.</div>
+                        <div class="form-text small">Primer día con servicio.</div>
                     </div>
                     <div>
                         <label class="form-label fw-bold small text-uppercase text-muted mb-2">Días de Visita</label>
@@ -447,6 +429,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                         <div class="form-text small text-muted mt-1">Para calcular el proporcional del mes de reactivación.</div>
                     </div>
+                    <div class="pausa-preview"></div>
                 </div>
                 <div class="modal-footer border-0 px-4 pb-3 pt-0 d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" data-bs-dismiss="modal">Cancelar</button>
@@ -460,21 +443,17 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 
 <script>
-function toggleHasta(ctx) {
-    var cb = document.getElementById('toggleHasta' + (ctx === 'lista' ? 'Lista' : 'Perfil'));
-    var fields = document.getElementById('hastaFields' + (ctx === 'lista' ? 'Lista' : 'Perfil'));
-    fields.style.setProperty('display', cb.checked ? 'flex' : 'none', 'important');
-    if (!cb.checked) {
-        fields.querySelectorAll('select, input').forEach(function(s){ s.value = ''; });
-    }
-}
 function abrirModalPausarLista(id, nombre) {
     document.getElementById('pausarListaNombre').textContent = nombre;
     document.getElementById('formPausarLista').action = '/casas/' + id + '/pausar';
-    var cb = document.getElementById('toggleHastaLista');
-    cb.checked = false;
-    toggleHasta('lista');
+    var fp = document.getElementById('formPausarLista');
+    fp.dataset.preview = '/casas/' + id + '/pausa-preview?modo=pausar';
+    delete fp.dataset.enviado;
+    fp.querySelector('[name=desde]').value = '{{ now.strftime("%Y-%m-%d") }}';
+    fp.querySelector('[name=reanuda]').value = '';
+    fp.querySelector('.pausa-preview').innerHTML = '';
     new bootstrap.Modal(document.getElementById('modalPausarLista')).show();
+    pausaPreview(fp);
 }
 function abrirModalReanudarLista(id, nombre, diasActuales, minFecha) {
     document.getElementById('reanudarListaNombre').textContent = nombre;
@@ -488,7 +467,11 @@ function abrirModalReanudarLista(id, nombre, diasActuales, minFecha) {
         var cb = document.getElementById('dv_rl_' + v);
         if (cb) cb.checked = dias.includes(v);
     });
+    var fr = document.getElementById('formReanudarLista');
+    fr.dataset.preview = '/casas/' + id + '/pausa-preview?modo=reanudar';
+    fr.querySelector('.pausa-preview').innerHTML = '';
     new bootstrap.Modal(document.getElementById('modalReanudarLista')).show();
+    pausaPreview(fr);
 }
 </script>
 

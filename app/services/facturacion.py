@@ -7,7 +7,9 @@ Reglas:
 - Alta día 1-14: el mes de alta cobra proporcional + productos.
 - Alta día 15+: el mes de alta cobra 0; el proporcional y los productos de ese
   mes se cobran el mes siguiente.
-- Mes pausado: no cobra abono, sí productos.
+- Mes pausado entero: no cobra abono, sí productos.
+- Mes pausado en parte (pausa o reanudación a mitad de mes): cobra el abono
+  proporcional a la parte con servicio (ver services/pausas.py).
 - Mes cerrado (con AbonoHistorico): el abono sale de hist.monto, que ya incluye
   proporcional anterior y productos diferidos. Los productos del mes usan el
   precio congelado (precio_unitario).
@@ -145,13 +147,16 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
     alta_diferida = es_mes_alta and fref.day > 14
     pm, pa_ = mes_anterior(mes, anio)
     post_alta_diferida = bool(fref and (fref.year, fref.month) == (pa_, pm) and fref.day > 14)
-    pausado = pausado_en_mes(casa, mes, anio)
+    from app.services.pausas import factor_mes
+    factor = factor_mes(casa, anio, mes)
+    pausado = factor <= 0
+    parcial = 0 < factor < 1
 
     productos, detalle = productos_mes(casa, mes, anio, hist is not None)
     servicios, det_serv = servicios_mes(casa, mes, anio)
     d = dict(
         fecha_alta=fref, es_mes_alta=es_mes_alta, alta_diferida=alta_diferida,
-        post_alta_diferida=post_alta_diferida, pausado=pausado,
+        post_alta_diferida=post_alta_diferida, pausado=pausado, factor_pausa=factor,
         abono=0.0, proporcional=0.0, proporcional_ant=0.0,
         productos=productos, detalle_productos=detalle,
         productos_ant=0.0, detalle_productos_ant=[],
@@ -183,6 +188,8 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
             if post_alta_diferida:
                 d['proporcional_ant'] = proporcional_diferido(casa, fref)
             d['abono'] = float(casa.precio_base or 0) if (casa.activo or productos > 0) else 0.0
+            if parcial:
+                d['abono'] = round(d['abono'] * factor, 2)
 
     from app.services.mora import recargo_vigente
     d['recargo'] = recargo_vigente(hist)
