@@ -8,7 +8,7 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app.decorators import root_required
 from app.models.user import User
-from app.models.casa import Casa, HistorialAumento
+from app.models.casa import Casa
 from app.models.abono_historico import AbonoHistorico
 from app.models.configuracion import Configuracion
 from app import db, cache
@@ -19,7 +19,6 @@ ALLOWED_IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp'}
 root_bp = Blueprint("root", __name__, url_prefix="/root")
 
 FLAG_PATH = os.path.join(os.getcwd(), 'mantenimiento.flag')
-LOG_AUMENTOS = os.path.join(os.getcwd(), 'registro_aumentos.txt')
 
 # Estado compartido del restore (single-instance, in-memory)
 _restore_state = {"status": "idle", "message": ""}  # idle | running | ok | error
@@ -145,20 +144,6 @@ def panel():
     # ── Usuarios (sin root) ──────────────────────────────────────────────────
     usuarios = User.query.filter(User.username != 'root').order_by(User.rol, User.username).all()
 
-    # ── Últimos 20 aumentos ──────────────────────────────────────────────────
-    ultimos_aumentos = HistorialAumento.query.order_by(
-        HistorialAumento.fecha.desc()
-    ).limit(20).all()
-
-    # ── Log de aumentos desde archivo ────────────────────────────────────────
-    lineas_log = []
-    if os.path.exists(LOG_AUMENTOS):
-        with open(LOG_AUMENTOS, encoding='utf-8') as f:
-            lineas = f.readlines()
-        # Mostramos las últimas 50 líneas, sin el encabezado repetido
-        lineas_log = [l.strip() for l in lineas if l.strip() and 'CLIENTE' not in l][-50:]
-        lineas_log.reverse()
-
     tipo_dolar = Configuracion.get('tipo_dolar', 'blue')
 
     return render_template(
@@ -170,8 +155,6 @@ def panel():
         total_usuarios=total_usuarios,
         total_admins=total_admins,
         usuarios=usuarios,
-        ultimos_aumentos=ultimos_aumentos,
-        lineas_log=lineas_log,
         tipo_dolar=tipo_dolar,
     )
 
@@ -310,19 +293,6 @@ def eliminar_usuario(id):
     db.session.delete(usuario)
     db.session.commit()
     flash(f"Usuario '{nombre}' eliminado.", "info")
-    return redirect(url_for('root.panel'))
-
-
-# ================================================
-# LIMPIAR LOG DE AUMENTOS
-# ================================================
-@root_bp.route("/limpiar-log", methods=["POST"])
-@login_required
-@root_required
-def limpiar_log():
-    if os.path.exists(LOG_AUMENTOS):
-        os.remove(LOG_AUMENTOS)
-        flash("Log de aumentos limpiado.", "info")
     return redirect(url_for('root.panel'))
 
 

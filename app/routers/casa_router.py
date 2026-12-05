@@ -19,11 +19,9 @@ from app.greenville import (
     codigo_barrio_greenville,
     es_greenville,
     lote_tiene_sector,
-    separar_sector_lote,
 )
 import re
 import calendar
-import string
 
 DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 
@@ -929,125 +927,6 @@ def perfil(id):
     puede_borrar = casa.activo or not tiene_historial
     return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial)
 
-# ==========================================
-# OTRAS RUTAS
-# ==========================================
-@casa_bp.route("/migrar-greenville", methods=["GET"])
-@login_required
-@root_required
-def migrar_greenville():
-    greenville = next(
-        (country for country in Country.query.all() if es_greenville(country.nombre)),
-        None,
-    )
-    filas = []
-    if greenville:
-        casas = Casa.query.filter_by(country_id=greenville.id).all()
-        casas.sort(key=natural_sort_key)
-        for casa in casas:
-            sector_numero, lote_sugerido = separar_sector_lote(casa.numero)
-            sector_barrio = codigo_barrio_greenville(casa.barrio.nombre) if casa.barrio else None
-            barrio_normalizado = bool(
-                casa.barrio
-                and sector_barrio
-                and casa.barrio.nombre.strip().upper() == sector_barrio
-            )
-            if casa.barrio and barrio_normalizado and not sector_numero:
-                continue
-            filas.append({
-                "casa": casa,
-                "sector": sector_barrio or sector_numero or "",
-                "lote": lote_sugerido,
-            })
-
-    return render_template(
-        "casas/migrar_greenville.html",
-        greenville=greenville,
-        filas=filas,
-        sectores=list(string.ascii_uppercase),
-    )
-
-
-@casa_bp.route("/migrar-greenville/<int:id>", methods=["POST"])
-@login_required
-@root_required
-def confirmar_migracion_greenville(id):
-    casa = Casa.query.filter_by(id=id).with_for_update().first_or_404()
-    if not es_greenville(casa.country.nombre):
-        flash("La casa seleccionada no pertenece a Greenville.", "error")
-        return redirect(url_for("casas.migrar_greenville"))
-
-    sector = request.form.get("sector", "").strip().upper()
-    lote = request.form.get("lote", "").strip()
-    if not re.fullmatch(r"[A-Z]", sector):
-        flash("Seleccioná un barrio válido entre A y Z.", "error")
-        return redirect(url_for("casas.migrar_greenville"))
-    if not lote:
-        flash("Ingresá el número de lote.", "error")
-        return redirect(url_for("casas.migrar_greenville"))
-    if lote_tiene_sector(lote):
-        flash("El lote no debe incluir el barrio. Ingresá solo el número.", "error")
-        return redirect(url_for("casas.migrar_greenville"))
-
-    barrios = Barrio.query.filter_by(country_id=casa.country_id).with_for_update().all()
-    barrio = next((b for b in barrios if b.nombre.strip().upper() == sector), None)
-    if not barrio:
-        barrio = next((b for b in barrios if codigo_barrio_greenville(b.nombre) == sector), None)
-        if barrio:
-            nombre_barrio_anterior = barrio.nombre
-            barrio.nombre = sector
-            barrio.activo = True
-            registrar_auditoria(
-                current_user.username,
-                "NORMALIZAR_BARRIO_GREENVILLE",
-                f"Barrio ID {barrio.id}: {nombre_barrio_anterior} → {sector}.",
-            )
-        else:
-            barrio = Barrio(nombre=sector, country_id=casa.country_id, activo=True)
-            db.session.add(barrio)
-            db.session.flush()
-            registrar_auditoria(
-                current_user.username,
-                "CREAR_BARRIO_GREENVILLE",
-                f"Barrio ID {barrio.id}: se creó el sector {sector} en Greenville.",
-            )
-
-    duplicada = Casa.query.filter(
-        Casa.id != casa.id,
-        Casa.eliminada.is_(False),
-        Casa.country_id == casa.country_id,
-        Casa.barrio_id == barrio.id,
-        Casa.numero == lote,
-    ).first()
-    if duplicada:
-        db.session.rollback()
-        flash(f"Ya existe Greenville {sector} {lote}.", "error")
-        return redirect(url_for("casas.migrar_greenville"))
-
-    barrio_anterior = casa.barrio.nombre if casa.barrio else "sin barrio"
-    lote_anterior = casa.numero
-    casa.barrio = barrio
-    casa.numero = lote
-    registrar_auditoria(
-        current_user.username,
-        "MIGRAR_CASA_GREENVILLE",
-        (
-            f"Casa ID {casa.id}: Greenville | barrio {barrio_anterior} | lote {lote_anterior} "
-            f"→ Greenville {sector} {lote}. Se conservaron casa, historial, pagos y visitas."
-        ),
-    )
-
-    try:
-        db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        flash("No se pudo migrar porque la dirección ya existe.", "error")
-        return redirect(url_for("casas.migrar_greenville"))
-
-    flash(f"Casa ID {casa.id} migrada a Greenville {sector} {lote}.", "success")
-    return redirect(url_for("casas.migrar_greenville"))
-
-
 @casa_bp.route("/barrios/<int:country_id>")
 @login_required
 def barrios_por_country(country_id):
@@ -1215,13 +1094,13 @@ def eliminar_casa(id):
             casa = Casa.query.get_or_404(id)
 
     if not casa.activo:
-        flash(f"{nombre_casa} ya estaba eliminado.", "info")
+        flash(f"{nombre_casa} ya estaba dado de baja.", "info")
         return redirect(_volver())
 
     deuda = _deuda_casa(casa)
     _dar_de_baja(casa)
     db.session.commit()
-    msg = f"{nombre_casa} eliminado. Su historial se conserva y se puede restaurar desde Eliminados."
+    msg = f"{nombre_casa} dado de baja. Su historial se conserva y se puede restaurar desde Dados de baja."
     if deuda >= 1:
         msg += f" Quedó con una deuda de ${format_money(deuda)}."
     flash(msg, "warning" if deuda >= 1 else "success")

@@ -5,11 +5,19 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.8.1",
+        "fecha": "04/12/2026",
+        "items": [
+            {"texto": "Clientes: \"Eliminados\" pasa a llamarse \"Dados de baja\".", "admin": True},
+            {"texto": "Arreglado el menú ⋮ de los clientes dados de baja, que quedaba tapado y no se podía tocar.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.8.0",
         "fecha": "04/12/2026",
         "items": [
             {"texto": "Clientes: menú ⋮ en cada fila con Editar, Pausar y Borrar.", "admin": True},
-            {"texto": "Borrar un cliente es lo mismo que darlo de baja: deja de cobrarse y conserva todo su historial. Se ve en \"Eliminados\" y se puede restaurar.", "admin": True},
+            {"texto": "Borrar un cliente es lo mismo que darlo de baja: deja de cobrarse y conserva todo su historial. Se ve en \"Dados de baja\" y se puede restaurar.", "admin": True},
             {"texto": "Si volvés a cargar una casa eliminada, podés restaurarla con su historial o empezar de cero.", "admin": True},
             {"texto": "Countries y barrios: menú ⋮ con Editar y Borrar. Si tienen historial se ocultan y se pueden restaurar.", "admin": True},
             {"texto": "El cobro proporcional aplica siempre, sin configurarlo.", "admin": True},

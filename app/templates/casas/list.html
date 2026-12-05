@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>.fila-baja > td:not(:last-child) { opacity: .75; }</style>
 {% from 'partials/tabs.html' import clientes_tabs with context %}{{ clientes_tabs() }}
 
 {# --- TARJETA DE FILTROS --- #}
@@ -40,7 +41,7 @@
                     <select name="estado" class="form-select border-0 shadow-sm">
                         <option value="todo" {% if estado_actual == 'todo' %}selected{% endif %}>Todos</option>
                         <option value="activos" {% if estado_actual == 'activos' %}selected{% endif %}>Activos</option>
-                        <option value="inactivos" {% if estado_actual == 'inactivos' %}selected{% endif %}>Eliminados</option>
+                        <option value="inactivos" {% if estado_actual == 'inactivos' %}selected{% endif %}>Dados de baja</option>
                         <option value="pausados" {% if estado_actual == 'pausados' %}selected{% endif %}>Pausados</option>
                     </select>
                 </div>
@@ -104,7 +105,7 @@ function toggleFiltros() {
                     <span class="badge bg-success ms-1" style="font-size: 0.85rem;">{{ activos_count }}</span>
                 </span>
                 <a href="{{ url_for('casas.listar_casas', estado='inactivos') }}" class="text-uppercase small fw-bold text-muted text-decoration-none">
-                    <i class="bi bi-archive-fill me-1 text-danger"></i> Eliminados:
+                    <i class="bi bi-archive-fill me-1 text-danger"></i> Dados de baja:
                     <span class="badge bg-danger ms-1" style="font-size: 0.85rem;">{{ inactivos_count }}</span>
                 </a>
                 {% if pausados_count > 0 %}
@@ -137,7 +138,7 @@ function toggleFiltros() {
                 </div>
                 <a href="{{ url_for('casas.listar_casas', estado='inactivos') }}" class="flex-fill text-center rounded-3 py-2 text-decoration-none" style="background:#fef2f2;border:1px solid #fecaca;">
                     <div class="fw-bold" style="font-size:1.15rem;color:#dc2626;">{{ inactivos_count }}</div>
-                    <div style="font-size:0.65rem;color:#ef4444;text-transform:uppercase;letter-spacing:0.5px;">Eliminados</div>
+                    <div style="font-size:0.65rem;color:#ef4444;text-transform:uppercase;letter-spacing:0.5px;">Dados de baja</div>
                 </a>
                 {% if pausados_count > 0 %}
                 <div class="flex-fill text-center rounded-3 py-2" style="background:#fefce8;border:1px solid #fde68a;">
@@ -177,7 +178,7 @@ function toggleFiltros() {
             <tbody>
                 {% for casa in casas %}
                 {% set fila_class = 'table-secondary' if casa.pausado else ('' if casa.activo else 'table-danger') %}
-                <tr class="{{ fila_class }}" style="{{ '' if casa.activo else 'opacity: 0.75;' }}">
+                <tr class="{{ fila_class }}{{ '' if casa.activo else ' fila-baja' }}">
 
                     <td class="fw-bold text-dark">
                         <a href="{{ url_for('casas.perfil', id=casa.id) }}" class="text-reset text-decoration-none d-block" title="Ver Ficha del Cliente">
@@ -212,11 +213,11 @@ function toggleFiltros() {
                                   data-bs-toggle="tooltip"
                                   data-bs-placement="top"
                                   {% if casa.inactivado_por %}
-                                  title="Eliminado por {{ casa.inactivado_por }} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y a las %H:%M') }}"
+                                  title="Dado de baja por {{ casa.inactivado_por }} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y a las %H:%M') }}"
                                   {% else %}
-                                  title="Eliminado antes de la implementación de esta función"
+                                  title="Dado de baja antes de la implementación de esta función"
                                   {% endif %}>
-                                {{ 'Archivado' if casa.eliminada else 'Eliminado' }}
+                                {{ 'Archivado' if casa.eliminada else 'Dado de baja' }}
                             </span>
                         {% endif %}
                     </td>
@@ -236,7 +237,7 @@ function toggleFiltros() {
                                     {% endif %}
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
-                                        <form action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" method="POST" onsubmit="return confirm('¿Borrar {{ casa.nombre_formateado() }}? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Eliminados.');">
+                                        <form action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" method="POST" onsubmit="return confirm('¿Borrar {{ casa.nombre_formateado() }}? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Dados de baja.');">
                                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                             <input type="hidden" name="next" value="{{ request.full_path }}"/>
                                             <button type="submit" class="dropdown-item fw-semibold text-danger"><i class="bi bi-trash3 me-2"></i>Borrar</button>
@@ -350,7 +351,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <div class="modal-footer border-0 px-4 pb-3 pt-0 d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-success btn-sm fw-bold flex-fill">
-                        <i class="bi bi-play-circle me-1"></i>Reactivar
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar
                     </button>
                 </div>
             </form>
