@@ -964,7 +964,7 @@ function confirmarEliminarExtra(url, nombre, mes) {
         document.getElementById('reanuda_hidden').value = dateStr;
         const label = parseInt(parts[2]) + ' de ' + meses[parseInt(parts[1])-1] + ' de ' + parts[0];
         document.getElementById('labelFechaReanudar').textContent = label;
-        pausaPreview(document.getElementById('reanuda_hidden').form);
+        if (window.pausaPreview) pausaPreview(document.getElementById('reanuda_hidden').form);
     }
 
     setFecha(hoy);
@@ -988,11 +988,13 @@ function confirmarEliminarExtra(url, nombre, mes) {
     const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
     function setFechaCorregir(dateStr) {
+        const _fc = document.getElementById('corregir_reanuda');
+        if (!_fc) return;
         const parts = dateStr.split('-');
-        document.getElementById('corregir_reanuda').value = dateStr;
+        _fc.value = dateStr;
         const label = parseInt(parts[2]) + ' de ' + meses[parseInt(parts[1])-1] + ' de ' + parts[0];
         document.getElementById('corregirFechaDisplay').textContent = label;
-        pausaPreview(document.getElementById('corregir_reanuda').form);
+        if (window.pausaPreview) pausaPreview(_fc.form);
     }
 
     setFechaCorregir(hoy);
