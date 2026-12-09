@@ -225,6 +225,29 @@ def create_app():
 
         return render_template('errors/mantenimiento.html'), 503
 
+    from flask_wtf.csrf import CSRFError
+
+    @app.errorhandler(CSRFError)
+    def error_csrf(e):
+        from flask import render_template, request, jsonify, url_for
+        from flask_login import current_user
+        from urllib.parse import urlparse
+        app.logger.info("CSRF %s %s: %s", request.method, request.path, e.description)
+        if request.is_json or 'application/json' in (request.headers.get('Accept') or '') or request.headers.get('X-CSRFToken'):
+            return jsonify(ok=False, error='sesion_vencida',
+                           mensaje='La sesión se venció. Recargá la página y volvé a intentar.'), 400
+        volver = url_for('main.home')
+        ref = urlparse(request.referrer or '')
+        if ref.path.startswith('/') and not ref.path.startswith('//') and (not ref.netloc or ref.netloc == request.host):
+            volver = ref.path + (f"?{ref.query}" if ref.query else '')
+        if current_user.is_authenticated:
+            return render_template('errors/sesion.html', destino=volver, boton='Seguir ahora',
+                                   titulo='La página estaba abierta hace mucho',
+                                   mensaje='La recargamos para que puedas seguir.'), 400
+        return render_template('errors/sesion.html', destino=url_for('auth.login', next=volver), boton='Volver a entrar',
+                               titulo='Tu sesión se cerró',
+                               mensaje='Entrá de nuevo y te dejamos en la misma pantalla.'), 400
+
     @app.errorhandler(404)
     def error_404(e):
         from flask import render_template

@@ -14,6 +14,7 @@ CHANGELOG = [
             {"texto": "Si se reanuda el día 1, ese mes se cobra completo; si es otro día, se cobra proporcional en ese mismo mes.", "admin": True},
             {"texto": "Pausas más seguras: no deja reanudar antes del inicio, pausar dos veces, superponer pausas ni pausar meses ya pagados.", "admin": True},
             {"texto": "Deshacer o corregir una pausa recalcula solo los meses cerrados sin pagos.", "admin": True},
+            {"texto": "Si la sesión se vence con una pantalla abierta, en vez del error \"Bad Request\" aparece un aviso claro y te lleva solo de vuelta (o al login, y después a la misma pantalla)."},
         ],
     },
     {
@@ -203,6 +204,7 @@ RESUMEN = {
             "Productos Extra ahora es el botón \"Extras\" del Panel de Control, con el ícono ⓘ que muestra el detalle.",
             "Auditoría → pestaña Versiones con el historial de cambios.",
             "Cartel de novedades como este en cada versión nueva.",
+            "Si la sesión se vence, aparece un aviso claro y te lleva solo de vuelta a donde estabas.",
         ]},
     ],
 }

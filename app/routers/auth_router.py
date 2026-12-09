@@ -33,7 +33,9 @@ def login():
             flash(f'¡Bienvenido de nuevo, {user.username}!', 'success')
             
             # Redirección inteligente
-            next_page = request.args.get('next')
+            next_page = request.args.get('next') or ''
+            if not next_page.startswith('/') or next_page.startswith('//') or chr(92) in next_page:
+                next_page = None
             return redirect(next_page or url_for('main.home'))
         else:
             flash('Usuario o contraseña incorrectos.', 'danger')
@@ -59,7 +61,9 @@ def acceso_root():
             login_user(user, remember=False)
             session.permanent = False
             flash(f'¡Bienvenido de nuevo, {user.username}!', 'success')
-            next_page = request.args.get('next')
+            next_page = request.args.get('next') or ''
+            if not next_page.startswith('/') or next_page.startswith('//') or chr(92) in next_page:
+                next_page = None
             return redirect(next_page or url_for('main.home'))
         else:
             flash('Usuario o contraseña incorrectos.', 'danger')
