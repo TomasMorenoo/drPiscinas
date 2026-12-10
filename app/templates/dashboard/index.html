@@ -3,6 +3,7 @@
 
 {% block content %}
 {% macro extras_icon(item) %}{% if item.extras > 0 or item.extras_diferidos > 0 %}<i class="bi bi-info-circle ms-1 js-extras-icon" style="font-size:0.8rem;cursor:pointer;color:#0dcaf0;" title="Ver detalle" data-info='{{ item.extras_info | tojson }}'></i>{% endif %}{% endmacro %}
+{% macro monto_abono(item) %}{% if item.pausa_parcial %}<span class="fw-bold" style="background:#fff3cd;color:#8a6100;border-radius:4px;padding:0 4px;cursor:help;" title="{{ item.pausa_parcial.texto }}" data-bs-toggle="tooltip">${{ item.abono | pesos }}<i class="bi bi-pie-chart-fill ms-1" style="font-size:0.7rem;"></i></span>{% else %}${{ item.abono | pesos }}{% endif %}{% endmacro %}
 {% macro btn_cobrar_alta(item, mes, anio, estilo='') %}<button type="button" class="btn btn-sm btn-outline-primary shadow-sm" style="{{ estilo }}" onclick="abrirCobrarAlta(this)" data-id="{{ item.id_historial }}" data-nombre="{{ item.casa.nombre_formateado() }}" data-prop="{{ item.prop_pendiente }}" data-base="{{ item.casa.precio_base|float }}" data-extras="{{ item.extras_alta }}" data-mes="{{ mes }}" data-anio="{{ anio }}" title="Cobrar este mes"><i class="bi bi-cash-coin"></i></button>{% endmacro %}
 <style>
 button[data-sin-accion] { cursor: default; }
@@ -707,7 +708,7 @@ button[data-sin-accion] { cursor: default; }
 
                             {# 2. ABONO #}
                             <td class="text-end font-monospace text-muted">
-                                ${{ item.abono | pesos }}
+                                {{ monto_abono(item) }}
                             </td>
 
                             {# 3. PRODUCTOS #}
@@ -732,7 +733,7 @@ button[data-sin-accion] { cursor: default; }
                                 <div class="td-montos-grid">
                                     <div class="monto-item">
                                         <span class="monto-label">Abono</span>
-                                        <span class="monto-valor">${{ item.abono | pesos }}</span>
+                                        <span class="monto-valor">{{ monto_abono(item) }}</span>
                                     </div>
                                     <div class="monto-item">
                                         <span class="monto-label">Productos</span>
@@ -1182,7 +1183,7 @@ button[data-sin-accion] { cursor: default; }
 
                                 {# Montos desktop #}
                                 <td class="text-end font-monospace text-muted">
-                                    ${{ item.abono | pesos }}
+                                    {{ monto_abono(item) }}
                                 </td>
                                 <td class="text-end font-monospace text-muted text-nowrap">
                                     ${{ item.extras | pesos }}{{ extras_icon(item) }}
@@ -1202,7 +1203,7 @@ button[data-sin-accion] { cursor: default; }
                                     <div class="td-montos-grid">
                                         <div class="monto-item">
                                             <span class="monto-label">Abono</span>
-                                            <span class="monto-valor">${{ item.abono | pesos }}</span>
+                                            <span class="monto-valor">{{ monto_abono(item) }}</span>
                                         </div>
                                         <div class="monto-item">
                                             <span class="monto-label">Productos</span>

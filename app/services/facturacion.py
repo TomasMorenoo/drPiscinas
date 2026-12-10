@@ -147,7 +147,7 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
     alta_diferida = es_mes_alta and fref.day > 14
     pm, pa_ = mes_anterior(mes, anio)
     post_alta_diferida = bool(fref and (fref.year, fref.month) == (pa_, pm) and fref.day > 14)
-    from app.services.pausas import factor_mes
+    from app.services.pausas import factor_mes, detalle_parcial
     factor = factor_mes(casa, anio, mes)
     pausado = factor <= 0
     parcial = 0 < factor < 1
@@ -157,6 +157,7 @@ def desglose(casa, mes, anio, hist=_SIN_HIST, cfg=_SIN_HIST):
     d = dict(
         fecha_alta=fref, es_mes_alta=es_mes_alta, alta_diferida=alta_diferida,
         post_alta_diferida=post_alta_diferida, pausado=pausado, factor_pausa=factor,
+        pausa_parcial=detalle_parcial(casa, anio, mes) if parcial and not es_mes_alta and not alta_diferida else None,
         abono=0.0, proporcional=0.0, proporcional_ant=0.0,
         productos=productos, detalle_productos=detalle,
         productos_ant=0.0, detalle_productos_ant=[],

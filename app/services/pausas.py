@@ -86,6 +86,31 @@ def factor_mes(casa, anio, mes, lista=None):
     return round(min(1.0, max(0.0, f)), 4)
 
 
+def detalle_parcial(casa, anio, mes):
+    """Si el mes se cobra en parte por una pausa: {'tipo', 'pct', 'desde', 'hasta', 'texto'}; si no, None."""
+    f = factor_mes(casa, anio, mes)
+    if not 0 < f < 1:
+        return None
+    ini, sig = _primero(anio, mes), _primero(*_sig(anio, mes))
+    ps = [p for p in pausas(casa) if frac_pausada(p, anio, mes, casa.dia_visita) > 0]
+    if not ps:
+        return None
+    arranca = next((p for p in ps if ini < p.desde < sig), None)
+    termina = next((p for p in ps if p.hasta is not None and ini < p.hasta < sig), None)
+    pct = _pct(f)
+    if arranca and termina:
+        tipo = 'ambos'
+        texto = f"Proporcional trabajado ({pct} del mes): pausa del {arranca.desde.strftime('%d/%m')} al {termina.hasta.strftime('%d/%m')}"
+    elif arranca:
+        tipo = 'trabajado'
+        texto = f"Proporcional trabajado ({pct} del mes): pausa desde el {arranca.desde.strftime('%d/%m')}"
+    else:
+        tipo = 'reanuda'
+        texto = f"Proporcional ({pct} del mes): servicio reanudado el {termina.hasta.strftime('%d/%m')}"
+    return {'tipo': tipo, 'pct': pct, 'factor': f, 'desde': (arranca or termina).desde,
+            'hasta': (termina or arranca).hasta, 'texto': texto}
+
+
 def pausada_en(p, anio, mes):
     """¿El mes entero está pausado por esta pausa?"""
     if not valida(p) or p.desde > _primero(anio, mes):

@@ -76,6 +76,7 @@ _BD_EMPTY = {
     'extras': 0.0, 'detalle_extras': [],
     'servicios': 0.0, 'detalle_servicios': [],
     'recargo': 0.0,
+    'pausa_parcial': None,
 }
 
 def _bd_totals(bd):
@@ -86,6 +87,8 @@ def _bd_totals(bd):
     )
 
 def _bd_label(bd):
+    if bd.get('pausa_parcial') and bd['abono'] > 0:
+        return 'Mantenimiento proporcional del mes'
     if bd['proporcional'] > 0 and bd['abono'] == 0:
         return 'Prop.'
     if bd['proporcional_ant'] > 0 and bd['abono'] > 0:
@@ -109,6 +112,7 @@ def _wa_breakdown(casa, mes, anio, hist, pausado=False, prop_cfg=None):
                 'servicios': d['servicios'], 'detalle_servicios': d['detalle_servicios']}
     return {**_BD_EMPTY,
             'recargo': d['recargo'],
+            'pausa_parcial': d['pausa_parcial'],
             'abono': d['abono'],
             'extras': round(d['productos'] - d['servicios'], 2), 'detalle_extras': d['detalle_productos'],
             'proporcional_ant': d['proporcional_ant'],
@@ -122,7 +126,7 @@ def obtener_detalle_productos(casa, mes, anio):
 def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_visual, pagos_en_este_dashboard,
                           pt=None, proporcional=0.0, extras_proporcional=0.0, detalle_proporcional=None,
                           proporcional_anterior=0.0, extras_proporcional_anterior=0.0, detalle_proporcional_anterior=None,
-                          servicios=None, recargo=0.0, recargo_pct=None):
+                          servicios=None, recargo=0.0, recargo_pct=None, pausa_parcial=None):
     from app.models.plantilla_mensaje import PlantillaMensaje, renderizar_template
     if pt is None:
         pt = PlantillaMensaje.get_activa()
@@ -166,6 +170,12 @@ def generar_wa_individual(casa, mes, anio, abono_mes, extras, saldo_anterior_vis
             extras_display += total_servicios
             prods = prods + [f'{n} ${format_money(m)}' for n, m in servicios]
             detalle_productos = '\n'.join(f'- {p}' for p in prods)
+    if pausa_parcial and abono_mes > 0:
+        lineas = template.split('\n')
+        idx = next((i for i, l in enumerate(lineas) if '{mantenimiento}' in l), None)
+        if idx is not None:
+            lineas[idx] = 'Mantenimiento proporcional del mes: *${mantenimiento}*' + ('\r' if lineas[idx].endswith('\r') else '')
+            template = '\n'.join(lineas)
     texto_servicios = 'Extras:\n' + '\n'.join(f'{n}: *${format_money(m)}*' for n, m in servicios)
 
     variables = {
@@ -638,6 +648,7 @@ def index():
             "casa": casa,
             "abono": abono_mes,
             "proporcional_preview": _prop_preview,
+            "pausa_parcial": _d['pausa_parcial'] if abono_mes > 0 else None,
             "extras": extras,
             "detalle_productos": _d['detalle_productos'] if extras > 0 else [],
             "extras_diferidos": extras_diferidos,
@@ -972,7 +983,8 @@ def toggle_pago(id):
                     extras_proporcional_anterior=bd['extras_prop_ant'],
                     detalle_proporcional_anterior=bd['detalle_extras_prop_ant'],
                     servicios=bd['detalle_servicios'],
-                    recargo=bd['recargo'], recargo_pct=registro.recargo_pct
+                    recargo=bd['recargo'], recargo_pct=registro.recargo_pct,
+                    pausa_parcial=bd['pausa_parcial']
                 )
                 url_wa = f"whatsapp://send?phone={limpiar_telefono(casa.telefono)}&text={urllib.parse.quote(texto_wa)}"
         else:
@@ -1777,7 +1789,8 @@ def api_wa_url(id_historial):
         extras_proporcional_anterior=bd_wa['extras_prop_ant'],
         detalle_proporcional_anterior=bd_wa['detalle_extras_prop_ant'],
         servicios=bd_wa['detalle_servicios'],
-        recargo=bd_wa['recargo'], recargo_pct=hist.recargo_pct
+        recargo=bd_wa['recargo'], recargo_pct=hist.recargo_pct,
+        pausa_parcial=bd_wa['pausa_parcial']
     )
     return jsonify({"url": f"whatsapp://send?phone={num_tel}&text={urllib.parse.quote(texto)}"})
 

@@ -14,6 +14,7 @@ CHANGELOG = [
             {"texto": "Si se reanuda el día 1, ese mes se cobra completo; si es otro día, se cobra proporcional en ese mismo mes.", "admin": True},
             {"texto": "Pausas más seguras: no deja reanudar antes del inicio, pausar dos veces, superponer pausas ni pausar meses ya pagados.", "admin": True},
             {"texto": "Deshacer o corregir una pausa recalcula solo los meses cerrados sin pagos.", "admin": True},
+            {"texto": "Meses con proporcional por pausa: en el panel el abono aparece en amarillo (pasá el mouse para ver el detalle) y el WhatsApp lo muestra como \"Mantenimiento proporcional del mes\".", "admin": True},
             {"texto": "Si la sesión se vence con una pantalla abierta, en vez del error \"Bad Request\" aparece un aviso claro y te lleva solo de vuelta (o al login, y después a la misma pantalla)."},
         ],
     },
