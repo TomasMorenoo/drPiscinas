@@ -15,6 +15,8 @@ CHANGELOG = [
             {"texto": "Pausas más seguras: no deja reanudar antes del inicio, pausar dos veces, superponer pausas ni pausar meses ya pagados.", "admin": True},
             {"texto": "Deshacer o corregir una pausa recalcula solo los meses cerrados sin pagos.", "admin": True},
             {"texto": "Meses con proporcional por pausa: en el panel el abono aparece en amarillo (pasá el mouse para ver el detalle) y el WhatsApp lo muestra como \"Mantenimiento proporcional del mes\".", "admin": True},
+            {"texto": "Nueva pestaña Cobros y mensajes → Comprobantes: cargás los datos del emisor y las formas de pago, y ves un comprobante de ejemplo listo para guardar en PDF.", "admin": True},
+            {"texto": "Los teléfonos se muestran con su característica bien separada, por ejemplo 381 628-3581 o 11 4142-6771."},
             {"texto": "Si la sesión se vence con una pantalla abierta, en vez del error \"Bad Request\" aparece un aviso claro y te lleva solo de vuelta (o al login, y después a la misma pantalla)."},
         ],
     },
@@ -206,6 +208,8 @@ RESUMEN = {
             "Auditoría → pestaña Versiones con el historial de cambios.",
             "Cartel de novedades como este en cada versión nueva.",
             "Si la sesión se vence, aparece un aviso claro y te lleva solo de vuelta a donde estabas.",
+            "Cobros y mensajes → Comprobantes: datos del emisor y comprobante de servicio en PDF.",
+            "Teléfonos con la característica bien separada (ej. 381 628-3581).",
         ]},
     ],
 }

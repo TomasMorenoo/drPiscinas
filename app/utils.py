@@ -91,3 +91,25 @@ def es_entorno_local():
             pass
 
     return False
+
+_AREAS_3 = {'220', '221', '223', '230', '236', '237', '249', '260', '261', '263', '264', '266', '280', '291',
+            '294', '297', '298', '299', '336', '341', '342', '343', '345', '348', '351', '353', '358', '362',
+            '364', '370', '376', '379', '380', '381', '383', '385', '387', '388'}
+
+
+def formatear_telefono(value):
+    """Teléfono argentino legible: 1141426771 → 11 4142-6771, 3816283581 → 381 628-3581."""
+    if not value:
+        return value
+    d = ''.join(c for c in str(value) if c.isdigit())
+    if len(d) in (12, 13) and d.startswith('54'):
+        d = d[2:]
+    if len(d) == 11 and d[0] in '09':
+        d = d[1:]
+    if len(d) != 10:
+        return value
+    if d.startswith('11'):
+        return f"{d[:2]} {d[2:6]}-{d[6:]}"
+    if d[:3] in _AREAS_3:
+        return f"{d[:3]} {d[3:6]}-{d[6:]}"
+    return f"{d[:4]} {d[4:6]}-{d[6:]}"

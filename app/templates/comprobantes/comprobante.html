@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comprobante {{ c.numero }} - {{ c.casa.nombre_formateado() }}</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #e5e7eb; font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; font-size: 12.5px; }
+.hoja { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; position: relative; padding-bottom: 20mm; }
+.banda { background: #0f2a44; color: #fff; padding: 12mm 16mm 9mm; display: flex; justify-content: space-between; align-items: flex-end; }
+.banda img { height: 15mm; }
+.lema { font-size: 11px; color: #9ccfe8; margin-top: 3mm; letter-spacing: .04em; }
+.doc { text-align: right; }
+.doc .tipo { font-size: 18px; font-weight: 700; letter-spacing: .06em; }
+.doc .num { font-size: 13px; color: #9ccfe8; margin-top: 1mm; }
+.ola { height: 4mm; background: #1eaadf; }
+.cont { padding: 8mm 16mm 0; }
+.dos { display: flex; gap: 8mm; margin-bottom: 7mm; }
+.caja { flex: 1; border: 1px solid #dbe4ee; border-radius: 3mm; padding: 4mm 5mm; line-height: 1.6; }
+.caja h3 { margin: 0 0 2mm; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #1eaadf; }
+.caja .fuerte { font-size: 14px; font-weight: 700; color: #0f2a44; }
+.et { color: #6b7280; }
+table { width: 100%; border-collapse: collapse; }
+thead th { background: #eef6fb; color: #0f2a44; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; text-align: left; padding: 2.6mm 3mm; }
+th.n, td.n { text-align: right; white-space: nowrap; }
+td { padding: 2.4mm 3mm; border-bottom: 1px solid #edf1f5; vertical-align: top; }
+tr.sec td { background: #fafcfe; font-weight: 700; color: #0f2a44; font-size: 11px; padding-top: 3mm; }
+.totales { margin-top: 6mm; display: flex; justify-content: flex-end; }
+.totales table { width: 84mm; }
+.totales td { border: none; padding: 1.6mm 3mm; }
+.totales tr.total td { background: #0f2a44; color: #fff; font-size: 15px; font-weight: 700; padding: 3.2mm 3mm; }
+.totales tr.total.ok td { background: #15803d; }
+.totales tr.total td:first-child { border-radius: 2mm 0 0 2mm; }
+.totales tr.total td:last-child { border-radius: 0 2mm 2mm 0; }
+.pago { margin-top: 9mm; border-left: 3px solid #1eaadf; background: #f4fafd; padding: 4mm 5mm; border-radius: 0 3mm 3mm 0; line-height: 1.6; white-space: pre-line; }
+.pago b { color: #0f2a44; }
+.pie { position: absolute; bottom: 8mm; left: 16mm; right: 16mm; border-top: 1px solid #dbe4ee; padding-top: 3mm; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; align-items: center; }
+.sello { border: 1px solid #f59e0b; color: #b45309; border-radius: 2mm; padding: 1mm 3mm; font-weight: 700; letter-spacing: .06em; }
+.barra { position: sticky; top: 0; z-index: 5; background: #0f2a44; padding: 10px; text-align: center; }
+.barra button, .barra a { font: 600 14px "Segoe UI", Arial, sans-serif; border: 0; border-radius: 6px; padding: 8px 16px; margin: 0 4px; cursor: pointer; text-decoration: none; display: inline-block; }
+.barra button { background: #1eaadf; color: #fff; }
+.barra a { background: #fff; color: #0f2a44; }
+@media screen { .hoja { margin: 16px auto; box-shadow: 0 4px 24px rgba(0,0,0,.15); } }
+@media print { body { background: #fff; } .barra { display: none; } .hoja { margin: 0; box-shadow: none; } }
+</style></head>
+<body>
+{% if not sin_barra %}
+<div class="barra">
+  <button type="button" onclick="window.print()">Descargar PDF / Imprimir</button>
+  {% if volver %}<a href="{{ volver }}">Volver</a>{% endif %}
+</div>
+{% endif %}
+{% set e = c.emisor %}
+<div class="hoja">
+  <div class="banda">
+    <div><img src="{{ url_for('static', filename='DRPiscinas2.png') }}" alt="Dr. Piscinas"><div class="lema">TU PILETA EN BUENAS MANOS</div></div>
+    <div class="doc"><div class="tipo">COMPROBANTE DE SERVICIO</div><div class="num">N° {{ c.numero }} · Emitido {{ c.emision.strftime('%d/%m/%Y') }}</div></div>
+  </div>
+  <div class="ola"></div>
+  <div class="cont">
+    <div class="dos">
+      <div class="caja">
+        <h3>Emisor</h3>
+        <div class="fuerte">{{ e.nombre or 'Dr. Piscinas' }}</div>
+        {% if e.cuit or e.condicion_iva %}<div>{% if e.cuit %}CUIT {{ e.cuit }}{% endif %}{% if e.cuit and e.condicion_iva %} · {% endif %}{{ e.condicion_iva }}</div>{% endif %}
+        {% if e.direccion %}<div>{{ e.direccion }}</div>{% endif %}
+        {% if e.telefono or e.email %}<div>{% if e.telefono %}Tel. {{ e.telefono | telefono }}{% endif %}{% if e.telefono and e.email %} · {% endif %}{{ e.email }}</div>{% endif %}
+      </div>
+      <div class="caja">
+        <h3>Cliente</h3>
+        {% if c.cliente %}<div class="fuerte">{{ c.cliente }}</div>{% endif %}
+        <div><span class="et">Casa:</span> {{ c.casa.nombre_formateado() }}</div>
+        {% if c.casa.telefono %}<div><span class="et">Tel.:</span> {{ c.casa.telefono | telefono }}</div>{% endif %}
+        <div><span class="et">Período:</span> <b style="color:#0f2a44">{{ c.periodo }}</b> · <span class="et">Vence:</span> {{ c.vence.strftime('%d/%m/%Y') }}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead><tr><th>Detalle</th><th class="n">Cant.</th><th class="n">Precio unit.</th><th class="n">Importe</th></tr></thead>
+      <tbody>
+        <tr class="sec"><td colspan="4">Servicio</td></tr>
+        <tr><td>{{ c.abono_txt }}</td><td class="n">1</td><td class="n">${{ c.abono | pesos }}</td><td class="n">${{ c.abono | pesos }}</td></tr>
+        {% if c.productos %}<tr class="sec"><td colspan="4">Productos utilizados</td></tr>{% endif %}
+        {% for p in c.productos %}<tr><td>{{ p.nombre }}</td><td class="n">{{ p.cant }}</td><td class="n">${{ p.unit | pesos }}</td><td class="n">${{ p.total | pesos }}</td></tr>{% endfor %}
+        {% if c.servicios %}<tr class="sec"><td colspan="4">Extras</td></tr>{% endif %}
+        {% for n, m in c.servicios %}<tr><td>{{ n }}</td><td class="n">1</td><td class="n">${{ m | pesos }}</td><td class="n">${{ m | pesos }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    <div class="totales"><table>
+      <tr><td>Subtotal del mes</td><td class="n">${{ c.subtotal | pesos }}</td></tr>
+      {% if c.recargo > 0.01 %}<tr><td>Recargo por mora</td><td class="n">${{ c.recargo | pesos }}</td></tr>{% endif %}
+      {% if c.saldo_anterior > 0.01 %}<tr><td>Saldo de meses anteriores</td><td class="n">${{ c.saldo_anterior | pesos }}</td></tr>{% endif %}
+      {% if c.saldo_anterior < -0.01 %}<tr><td>Saldo a favor</td><td class="n">-${{ (-c.saldo_anterior) | pesos }}</td></tr>{% endif %}
+      {% if c.pagado > 0.01 %}<tr><td>Pagos recibidos</td><td class="n">-${{ c.pagado | pesos }}</td></tr>{% endif %}
+      {% if c.saldado %}<tr class="total ok"><td>PAGADO</td><td class="n">✓</td></tr>
+      {% else %}<tr class="total"><td>TOTAL A PAGAR</td><td class="n">${{ c.total | pesos }}</td></tr>{% endif %}
+    </table></div>
+
+    {% if not c.saldado %}
+    <div class="pago">{% if e.formas_pago %}<b>Formas de pago</b>
+{{ e.formas_pago }}
+{% endif %}Plazo: del 1 al {{ c.dia_limite }} de cada mes.{% if c.mora.activa and c.mora.pct > 0 %} Desde el día {{ c.mora.dia }} se aplica un recargo del {{ ('%g' % c.mora.pct) | replace('.', ',') }}% sobre lo adeudado.{% endif %}</div>
+    {% endif %}
+  </div>
+  <div class="pie">
+    <span class="sello">DOCUMENTO NO VÁLIDO COMO FACTURA</span>
+    <span>{{ e.nombre or 'Dr. Piscinas' }} · Gracias por confiar en nosotros</span>
+  </div>
+</div>
+</body></html>

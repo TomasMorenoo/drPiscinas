@@ -93,13 +93,8 @@ def create_app():
     def format_telefono(value):
         if not value:
             return value
-        digits = ''.join(c for c in str(value) if c.isdigit())
-        if len(digits) == 10:
-            return f"{digits[:2]} {digits[2:6]}-{digits[6:]}"
-        if len(digits) == 11 and digits.startswith('0'):
-            digits = digits[1:]
-            return f"{digits[:2]} {digits[2:6]}-{digits[6:]}"
-        return value
+        from app.utils import formatear_telefono
+        return formatear_telefono(value)
 
     # --- FILTRO JINJA2: formato pesos argentinos (punto como separador de miles) ---
     @app.template_filter('pesos')

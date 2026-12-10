@@ -16,6 +16,6 @@
 
 {% macro clientes_tabs() %}{{ _tabs([('Casas', 'bi-house-door', 'casas.listar_casas'), ('Grupos', 'bi-collection-fill', 'grupos.listar_grupos')]) }}{% endmacro %}
 
-{% macro cobros_tabs() %}{{ _tabs([('Mensajes WhatsApp', 'bi-whatsapp', 'config.listar_plantillas'), ('Intereses por mora', 'bi-alarm', 'config.mora')]) }}{% endmacro %}
+{% macro cobros_tabs() %}{{ _tabs([('Mensajes WhatsApp', 'bi-whatsapp', 'config.listar_plantillas'), ('Intereses por mora', 'bi-alarm', 'config.mora'), ('Comprobantes', 'bi-receipt', 'config.comprobante_emisor')]) }}{% endmacro %}
 
 {% macro auditoria_tabs() %}{{ _tabs([('Registro', 'bi-shield-check', 'dashboard.auditoria'), ('Versiones', 'bi-stars', 'dashboard.versiones')]) }}{% endmacro %}

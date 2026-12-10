@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
 from datetime import datetime
 import calendar
@@ -57,6 +57,66 @@ def mora():
     ultimos = (AbonoHistorico.query.filter(AbonoHistorico.recargo.isnot(None))
                .order_by(AbonoHistorico.recargo_fecha.desc()).limit(30).all())
     return render_template("config/mora.html", cfg=cfg, ultimos=ultimos)
+
+
+@config_bp.route("/comprobante", methods=["GET", "POST"])
+@login_required
+@admin_required
+def comprobante_emisor():
+    from app.services import comprobante as comp
+    from app.utils import registrar_auditoria
+    if request.method == "POST":
+        comp.guardar_emisor(request.form)
+        registrar_auditoria(current_user.username, 'CONFIG_EMISOR', request.form.get("nombre", "").strip())
+        db.session.commit()
+        flash("Datos del emisor guardados.", "success")
+        return redirect(url_for("config.comprobante_emisor"))
+    return render_template("config/comprobante.html", e=comp.emisor(), condiciones=comp.CONDICIONES_IVA)
+
+
+def _casa_ejemplo():
+    from app.services import facturacion as fact
+    hoy = datetime.now()
+    mes, anio = (12, hoy.year - 1) if hoy.month == 1 else (hoy.month - 1, hoy.year)
+    mejor = None
+    for c in Casa.query.filter_by(activo=True).all():
+        h = fact.historial(c, mes, anio)
+        if h is None or h.pagado:
+            continue
+        d = fact.desglose(c, mes, anio, hist=h)
+        puntos = len(d['detalle_productos']) + len(d['detalle_servicios'])
+        if mejor is None or puntos > mejor[0]:
+            mejor = (puntos, c)
+    if mejor is None:
+        c = Casa.query.filter_by(activo=True).first()
+        mejor = (0, c) if c else None
+    return (mejor[1], anio, mes) if mejor else (None, anio, mes)
+
+
+@config_bp.route("/comprobante/ejemplo")
+@login_required
+@admin_required
+def comprobante_ejemplo():
+    casa, anio, mes = _casa_ejemplo()
+    if not casa:
+        flash("No hay clientes para armar un ejemplo.", "warning")
+        return redirect(url_for("config.comprobante_emisor"))
+    return redirect(url_for("config.comprobante_ver", casa_id=casa.id, anio=anio, mes=mes,
+                            volver=url_for("config.comprobante_emisor")))
+
+
+@config_bp.route("/comprobante/<int:casa_id>/<int:anio>/<int:mes>")
+@login_required
+@admin_required
+def comprobante_ver(casa_id, anio, mes):
+    from app.services import comprobante as comp
+    if not 1 <= mes <= 12:
+        abort(404)
+    casa = Casa.query.get_or_404(casa_id)
+    volver = request.args.get("volver") or ""
+    if not volver.startswith("/") or volver.startswith("//"):
+        volver = None
+    return render_template("comprobantes/comprobante.html", c=comp.datos(casa, anio, mes), volver=volver)
 
 
 @config_bp.route("/mensajes/nueva", methods=["GET", "POST"])
