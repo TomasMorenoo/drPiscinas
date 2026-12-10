@@ -13,7 +13,7 @@ from app.models.abono_historico import AbonoHistorico
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_, and_, case
 from sqlalchemy.orm import joinedload, selectinload
-from app.utils import nombre_mes, registrar_auditoria, mover_stock, natural_sort_key
+from app.utils import nombre_mes, registrar_auditoria, mover_stock, natural_sort_key, nombre_propio
 from app.services import facturacion as fact
 from app.greenville import (
     codigo_barrio_greenville,
@@ -488,7 +488,7 @@ def editar_casa(id):
         else:
             numero = request.form.get("numero", "").strip()
             
-        nombre_cliente = request.form.get("nombre_cliente", "").strip()
+        nombre_cliente = nombre_propio(request.form.get("nombre_cliente", "").strip())
         telefono = request.form.get("telefono", "").strip()
         email = request.form.get("email", "").strip()
         fecha_creacion_str = request.form.get("fecha_creacion", "").strip()
@@ -618,7 +618,7 @@ def crear_casa():
         precio_base = request.form.get("precio_base", "").strip()
         country_id = request.form.get("country_id")
         barrio_id = request.form.get("barrio_id") or None
-        nombre_cliente = request.form.get("nombre_cliente", "").strip()
+        nombre_cliente = nombre_propio(request.form.get("nombre_cliente", "").strip())
         telefono = request.form.get("telefono", "").strip()
         email = request.form.get("email", "").strip()
         fecha_creacion_str = request.form.get("fecha_creacion", "").strip()
@@ -820,7 +820,7 @@ def agregar_extra(id):
         db.session.commit()
         flash("Producto extra cargado exitosamente.", "success")
         
-    return redirect(url_for('casas.perfil', id=casa.id))
+    return redirect(url_for('casas.perfil', id=casa.id, _anchor='extras'))
 
 @casa_bp.route("/eliminar_extra/<int:visit_id>", methods=["POST"])
 @login_required
@@ -838,7 +838,7 @@ def eliminar_extra(visit_id):
         db.session.delete(visita)
         db.session.commit()
         flash("Producto extra eliminado.", "info")
-    return redirect(url_for('casas.perfil', id=casa_id))
+    return redirect(url_for('casas.perfil', id=casa_id, _anchor='extras'))
 
 # ==========================================
 # PERFIL DEL CLIENTE
@@ -858,6 +858,16 @@ def perfil(id):
     ).get_or_404(id)
 
     visitas = sorted(casa.visitas, key=lambda v: v.fecha, reverse=True)
+    visitas_mes = []
+    for v in visitas:
+        if v.observaciones == '[EXTRA_MANUAL]':
+            continue
+        if not visitas_mes or (visitas_mes[-1]['anio'], visitas_mes[-1]['mes']) != (v.fecha.year, v.fecha.month):
+            visitas_mes.append({'anio': v.fecha.year, 'mes': v.fecha.month, 'items': [], 'total': 0.0})
+        t = v.calcular_total()
+        visitas_mes[-1]['items'].append((v, t))
+        visitas_mes[-1]['total'] += t
+    extras = [(v, vp) for v in visitas if v.observaciones == '[EXTRA_MANUAL]' for vp in v.productos]
     historial_asc = sorted(casa.historial_abonos, key=lambda h: (h.anio, h.mes))
 
     q_prod = Product.query.filter_by(activo=True)
@@ -929,7 +939,7 @@ def perfil(id):
     
     tiene_historial = _tiene_historial(casa)
     puede_borrar = casa.activo or not tiene_historial
-    return render_template("casas/perfil.html", casa=casa, visitas=visitas, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa), ultima_reanudada=_ultima_reanudada(casa))
+    return render_template("casas/perfil.html", casa=casa, visitas=visitas, visitas_mes=visitas_mes, extras=extras, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa), ultima_reanudada=_ultima_reanudada(casa))
 
 @casa_bp.route("/barrios/<int:country_id>")
 @login_required

@@ -113,3 +113,12 @@ def formatear_telefono(value):
     if d[:3] in _AREAS_3:
         return f"{d[:3]} {d[3:6]}-{d[6:]}"
     return f"{d[:4]} {d[4:6]}-{d[6:]}"
+
+
+def nombre_propio(valor):
+    """Mayúscula al inicio de cada palabra y el resto en minúscula: "MARU perez" → "Maru Perez"."""
+    import re
+    if not valor:
+        return valor
+    s = ' '.join(str(valor).split()).lower()
+    return re.sub(r"(^|[\s\-'’(])(\w)", lambda m: m.group(1) + m.group(2).upper(), s)

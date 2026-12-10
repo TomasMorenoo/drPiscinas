@@ -1,10 +1,14 @@
 FROM python:3.9-slim
 
-# Instalamos dependencias para conectar con Postgres
+# Dependencias para Postgres y para generar los comprobantes en PDF (WeasyPrint)
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     gcc \
     postgresql-client \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libharfbuzz-subset0 \
+    fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /sistema

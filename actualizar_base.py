@@ -255,6 +255,19 @@ def migrar_base_de_datos():
               AND EXTRACT(DAY FROM hasta) = 1 AND hasta >= desde;
         """)
 
+        print("Nombres de clientes con mayúscula en cada palabra...")
+        try:
+            from app.utils import nombre_propio
+            filas = db.session.execute(text("SELECT id, nombre_cliente FROM casas WHERE nombre_cliente IS NOT NULL")).fetchall()
+            cambios = [{"id": i, "n": nombre_propio(n)} for i, n in filas if nombre_propio(n) != n]
+            if cambios:
+                db.session.execute(text("UPDATE casas SET nombre_cliente = :n WHERE id = :id"), cambios)
+            db.session.commit()
+            print(f"  {len(cambios)} nombres corregidos.")
+        except Exception as e:
+            db.session.rollback()
+            print(f"  WARN: {e}")
+
         print("Listo.")
 
 if __name__ == "__main__":

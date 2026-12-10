@@ -88,3 +88,20 @@ def datos(casa, anio, mes):
         'mora': cfg,
         'dia_limite': dia_limite,
     }
+
+
+def nombre_archivo(casa, anio, mes):
+    from app.utils import MESES_LARGO
+    base = ''.join(ch if ch.isalnum() or ch in ' -_' else ' ' for ch in casa.nombre_formateado())
+    return ' '.join(f"Comprobante {base} {MESES_LARGO[mes - 1]} {anio}".split()) + '.pdf'
+
+
+def pdf(casa, anio, mes):
+    import base64
+    import os
+    from flask import current_app, render_template
+    from weasyprint import HTML
+    with open(os.path.join(current_app.static_folder, 'DRPiscinas2.png'), 'rb') as f:
+        logo = 'data:image/png;base64,' + base64.b64encode(f.read()).decode()
+    html = render_template('comprobantes/comprobante.html', c=datos(casa, anio, mes), sin_barra=True, logo_src=logo)
+    return HTML(string=html).write_pdf()

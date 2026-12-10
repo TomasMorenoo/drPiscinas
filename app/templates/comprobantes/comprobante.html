@@ -14,7 +14,8 @@ body { margin: 0; background: #e5e7eb; font-family: "Segoe UI", Arial, sans-seri
 .doc .num { font-size: 13px; color: #9ccfe8; margin-top: 1mm; }
 .ola { height: 4mm; background: #1eaadf; }
 .cont { padding: 8mm 16mm 0; }
-.dos { display: flex; gap: 8mm; margin-bottom: 7mm; }
+.dos { display: flex; margin-bottom: 7mm; }
+.dos .caja + .caja { margin-left: 8mm; }
 .caja { flex: 1; border: 1px solid #dbe4ee; border-radius: 3mm; padding: 4mm 5mm; line-height: 1.6; }
 .caja h3 { margin: 0 0 2mm; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #1eaadf; }
 .caja .fuerte { font-size: 14px; font-weight: 700; color: #0f2a44; }
@@ -25,7 +26,7 @@ th.n, td.n { text-align: right; white-space: nowrap; }
 td { padding: 2.4mm 3mm; border-bottom: 1px solid #edf1f5; vertical-align: top; }
 tr.sec td { background: #fafcfe; font-weight: 700; color: #0f2a44; font-size: 11px; padding-top: 3mm; }
 .totales { margin-top: 6mm; display: flex; justify-content: flex-end; }
-.totales table { width: 84mm; }
+.totales table { width: 84mm; margin-left: auto; }
 .totales td { border: none; padding: 1.6mm 3mm; }
 .totales tr.total td { background: #0f2a44; color: #fff; font-size: 15px; font-weight: 700; padding: 3.2mm 3mm; }
 .totales tr.total.ok td { background: #15803d; }
@@ -39,20 +40,22 @@ tr.sec td { background: #fafcfe; font-weight: 700; color: #0f2a44; font-size: 11
 .barra button, .barra a { font: 600 14px "Segoe UI", Arial, sans-serif; border: 0; border-radius: 6px; padding: 8px 16px; margin: 0 4px; cursor: pointer; text-decoration: none; display: inline-block; }
 .barra button { background: #1eaadf; color: #fff; }
 .barra a { background: #fff; color: #0f2a44; }
+.barra a.pdf { background: #1eaadf; color: #fff; }
 @media screen { .hoja { margin: 16px auto; box-shadow: 0 4px 24px rgba(0,0,0,.15); } }
-@media print { body { background: #fff; } .barra { display: none; } .hoja { margin: 0; box-shadow: none; } }
+@media print { body { background: #fff; } .barra { display: none; } .hoja { margin: 0; box-shadow: none; } .pie { position: fixed; } }
 </style></head>
 <body>
 {% if not sin_barra %}
 <div class="barra">
-  <button type="button" onclick="window.print()">Descargar PDF / Imprimir</button>
+  {% if pdf_url %}<a href="{{ pdf_url }}" class="pdf">Descargar PDF</a>{% endif %}
+  <button type="button" onclick="window.print()">Imprimir</button>
   {% if volver %}<a href="{{ volver }}">Volver</a>{% endif %}
 </div>
 {% endif %}
 {% set e = c.emisor %}
 <div class="hoja">
   <div class="banda">
-    <div><img src="{{ url_for('static', filename='DRPiscinas2.png') }}" alt="Dr. Piscinas"><div class="lema">TU PILETA EN BUENAS MANOS</div></div>
+    <div><img src="{{ logo_src or url_for('static', filename='DRPiscinas2.png') }}" alt="Dr. Piscinas"><div class="lema">TU PILETA EN BUENAS MANOS</div></div>
     <div class="doc"><div class="tipo">COMPROBANTE DE SERVICIO</div><div class="num">N° {{ c.numero }} · Emitido {{ c.emision.strftime('%d/%m/%Y') }}</div></div>
   </div>
   <div class="ola"></div>
@@ -92,7 +95,7 @@ tr.sec td { background: #fafcfe; font-weight: 700; color: #0f2a44; font-size: 11
       {% if c.saldo_anterior > 0.01 %}<tr><td>Saldo de meses anteriores</td><td class="n">${{ c.saldo_anterior | pesos }}</td></tr>{% endif %}
       {% if c.saldo_anterior < -0.01 %}<tr><td>Saldo a favor</td><td class="n">-${{ (-c.saldo_anterior) | pesos }}</td></tr>{% endif %}
       {% if c.pagado > 0.01 %}<tr><td>Pagos recibidos</td><td class="n">-${{ c.pagado | pesos }}</td></tr>{% endif %}
-      {% if c.saldado %}<tr class="total ok"><td>PAGADO</td><td class="n">✓</td></tr>
+      {% if c.saldado %}<tr class="total ok"><td>PAGADO</td><td class="n">$0</td></tr>
       {% else %}<tr class="total"><td>TOTAL A PAGAR</td><td class="n">${{ c.total | pesos }}</td></tr>{% endif %}
     </table></div>
 

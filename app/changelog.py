@@ -5,6 +5,17 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.10.3",
+        "fecha": "10/12/2026",
+        "items": [
+            {"texto": "Perfil del cliente renovado: estado de cuenta, visitas agrupadas por mes y productos manuales en pestañas. Los botones ya no se salen de la tarjeta y las demás acciones están en el menú Acciones."},
+            {"texto": "En el estado de cuenta del perfil, el botón PDF de cada mes descarga el comprobante directo.", "admin": True},
+            {"texto": "Los nombres de los clientes se guardan con mayúscula en cada palabra (por ejemplo, MARU queda Maru). Los que ya estaban cargados se corrigieron solos."},
+            {"texto": "Si te perdiste varias actualizaciones, este cartel te las muestra todas juntas."},
+            {"texto": "El cartel de novedades ahora se puede deslizar desde el celular."},
+        ],
+    },
+    {
         "version": "V2.10.2",
         "fecha": "05/12/2026",
         "items": [
@@ -235,6 +246,7 @@ def _resumen(ve):
 def pendientes(user):
     from app.models.configuracion import Configuracion
     visto = Configuracion.get(_clave(user))
+    visto = str(visto).partition('#')[0] if visto else None
     if visto and _v(visto) >= _v(version_actual()):
         return []
     ve = user.ve_montos()
@@ -243,7 +255,7 @@ def pendientes(user):
         entradas = [e for e in CHANGELOG if _v(e["version"]) > _v(RESUMEN_HASTA)]
     else:
         r = None
-        entradas = CHANGELOG[:1]
+        entradas = [e for e in CHANGELOG if _v(e["version"]) > _v(visto)]
     out = []
     for e in entradas:
         items = [i["texto"] for i in e["items"] if ve or not i.get("admin")]

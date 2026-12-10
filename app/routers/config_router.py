@@ -116,7 +116,28 @@ def comprobante_ver(casa_id, anio, mes):
     volver = request.args.get("volver") or ""
     if not volver.startswith("/") or volver.startswith("//"):
         volver = None
-    return render_template("comprobantes/comprobante.html", c=comp.datos(casa, anio, mes), volver=volver)
+    return render_template("comprobantes/comprobante.html", c=comp.datos(casa, anio, mes), volver=volver,
+                           pdf_url=url_for("config.comprobante_pdf", casa_id=casa.id, anio=anio, mes=mes))
+
+
+@config_bp.route("/comprobante/<int:casa_id>/<int:anio>/<int:mes>/pdf")
+@login_required
+@admin_required
+def comprobante_pdf(casa_id, anio, mes):
+    from app.services import comprobante as comp
+    if not 1 <= mes <= 12:
+        abort(404)
+    casa = Casa.query.get_or_404(casa_id)
+    try:
+        pdf = comp.pdf(casa, anio, mes)
+    except ImportError:
+        flash("No se pudo generar el PDF en este servidor.", "error")
+        return redirect(url_for("config.comprobante_ver", casa_id=casa_id, anio=anio, mes=mes))
+    from flask import Response
+    from urllib.parse import quote
+    nombre = comp.nombre_archivo(casa, anio, mes)
+    return Response(pdf, mimetype="application/pdf", headers={
+        "Content-Disposition": f"attachment; filename=\"comprobante.pdf\"; filename*=UTF-8''{quote(nombre)}"})
 
 
 @config_bp.route("/mensajes/nueva", methods=["GET", "POST"])

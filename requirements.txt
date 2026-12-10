@@ -9,3 +9,4 @@ email_validator
 flask-caching
 openpyxl
 pywebpush
+weasyprint==62.3

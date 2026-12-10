@@ -3,52 +3,43 @@
 
 {% block content %}
 <div class="container-fluid py-4">
-    <div class="mb-4">
-        {# Desktop #}
-        <div class="d-none d-md-flex justify-content-between align-items-center gap-2">
-            <h1 class="h3 mb-0 text-gray-800 fw-bold d-flex align-items-center gap-2">
-                <a href="javascript:void(0);" onclick="if(document.referrer) { window.history.back(); } else { window.location.href='{{ url_for('casas.listar_casas') }}'; }" class="btn btn-sm btn-outline-secondary px-2">
-                    <i class="bi bi-arrow-left"></i>
-                </a>
-                <i class="bi bi-house-door me-1"></i>{{ casa.nombre_formateado() }}
-            </h1>
-            <div class="d-flex gap-2">
-                {% if puede_borrar and (not request.referrer or '/dashboard' not in request.referrer) %}
-                <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('{% if tiene_historial %}¿Borrar este cliente? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Dados de baja.{% else %}¿Borrar este cliente? No tiene historial, se borra definitivamente.{% endif %}');" class="d-contents">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-sm btn-danger fw-semibold" style="width:110px;"><i class="bi bi-trash me-1"></i>Borrar</button>
-                </form>
+    <div class="d-flex align-items-center gap-2 mb-4">
+        <a href="javascript:void(0);" onclick="if(document.referrer) { window.history.back(); } else { window.location.href='{{ url_for('casas.listar_casas') }}'; }" class="btn btn-sm btn-outline-secondary px-2 flex-shrink-0" title="Volver">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <h1 class="h3 mb-0 text-gray-800 fw-bold d-flex align-items-center gap-2 min-w-0">
+            <i class="bi bi-house-door flex-shrink-0"></i><span class="text-truncate">{{ casa.nombre_formateado() }}</span>
+        </h1>
+        <div class="dropdown ms-auto flex-shrink-0">
+            <button class="btn btn-sm btn-light border fw-semibold px-2 px-md-3" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Más acciones">
+                <i class="bi bi-three-dots-vertical"></i><span class="d-none d-md-inline ms-1">Acciones</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow border-0">
+                <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAumentoIndividual"><i class="bi bi-graph-up-arrow me-2 text-info"></i>Aumento individual</button></li>
+                <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalExtra"><i class="bi bi-box-seam me-2 text-warning"></i>Cargar producto manual</button></li>
+                {% if casa.pausado %}
+                <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalDeshacerPausa"><i class="bi bi-x-circle me-2 text-danger"></i>Deshacer pausa</button></li>
                 {% endif %}
-                <button type="button" class="btn btn-sm btn-info text-white fw-semibold" style="width:110px;" data-bs-toggle="modal" data-bs-target="#modalAumentoIndividual"><i class="bi bi-graph-up-arrow me-1"></i>Aumento</button>
-                <button type="button" class="btn btn-sm btn-warning fw-semibold" style="width:110px;" data-bs-toggle="modal" data-bs-target="#modalExtra"><i class="bi bi-box-seam me-1"></i>Producto</button>
-            </div>
-        </div>
-        {# Mobile #}
-        <div class="d-flex d-md-none align-items-center gap-1">
-            <a href="javascript:void(0);" onclick="if(document.referrer) { window.history.back(); } else { window.location.href='{{ url_for('casas.listar_casas') }}'; }" class="text-secondary text-decoration-none d-flex align-items-center" style="font-size:1.3rem;">
-                <i class="bi bi-arrow-left-short"></i>
-            </a>
-            <h1 class="h4 mb-0 text-gray-800 fw-bold d-flex align-items-center gap-1">
-                <i class="bi bi-house-door me-1"></i>{{ casa.nombre_formateado() }}
-            </h1>
-            <div class="dropdown d-flex align-items-center ms-1">
-                <button class="text-secondary bg-transparent border-0 p-0 d-flex align-items-center" type="button" data-bs-toggle="dropdown" style="font-size:1rem;">
-                    <i class="bi bi-three-dots-vertical"></i>
-                </button>
-                <ul class="dropdown-menu shadow border-0">
-                    <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAumentoIndividual"><i class="bi bi-graph-up-arrow me-2 text-info"></i>Aumento individual</button></li>
-                    <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalExtra"><i class="bi bi-box-seam me-2 text-warning"></i>Cargar producto extra</button></li>
-                    {% if puede_borrar and (not request.referrer or '/dashboard' not in request.referrer) %}
-                    <li><hr class="dropdown-divider"></li>
-                    <li>
-                        <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('{% if tiene_historial %}¿Borrar este cliente? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Dados de baja.{% else %}¿Borrar este cliente? No tiene historial, se borra definitivamente.{% endif %}');">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="dropdown-item fw-semibold text-danger"><i class="bi bi-trash me-2"></i>Eliminar cliente</button>
-                        </form>
-                    </li>
-                    {% endif %}
-                </ul>
-            </div>
+                {% if current_user.username == 'root' and casa.historial_pausas %}
+                <li><hr class="dropdown-divider"></li>
+                <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCorregirHasta"><i class="bi bi-pencil-square me-2 text-warning"></i>Corregir reanudación</button></li>
+                <li>
+                    <form method="POST" action="{{ url_for('casas.eliminar_ultima_pausa', id=casa.id) }}" onsubmit="return confirm('¿Eliminar la última pausa de esta casa?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="dropdown-item fw-semibold"><i class="bi bi-trash me-2 text-danger"></i>Borrar última pausa</button>
+                    </form>
+                </li>
+                {% endif %}
+                {% if puede_borrar and (not request.referrer or '/dashboard' not in request.referrer) %}
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form method="POST" action="{{ url_for('casas.eliminar_casa', id=casa.id) }}" onsubmit="return confirm('{% if tiene_historial %}¿Borrar este cliente? Deja de cobrarse y conserva todo su historial. Se puede restaurar desde Dados de baja.{% else %}¿Borrar este cliente? No tiene historial, se borra definitivamente.{% endif %}');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="dropdown-item fw-semibold text-danger"><i class="bi bi-trash me-2"></i>Eliminar cliente</button>
+                    </form>
+                </li>
+                {% endif %}
+            </ul>
         </div>
     </div>
 
@@ -159,36 +150,16 @@
                     {% endif %}
 
                     <div class="mt-4 d-flex gap-2">
-                        <a href="{{ url_for('casas.editar_casa', id=casa.id) }}" class="btn btn-sm btn-warning fw-semibold d-flex align-items-center justify-content-center" style="width:90px;">
+                        <a href="{{ url_for('casas.editar_casa', id=casa.id) }}" class="btn btn-warning fw-semibold flex-fill">
                             <i class="bi bi-pencil me-1"></i>Editar
                         </a>
-
                         {% if not casa.pausado %}
-                        <button type="button" class="btn btn-sm btn-secondary fw-semibold" style="width:90px;"
-                                data-bs-toggle="modal" data-bs-target="#modalPausar">
+                        <button type="button" class="btn btn-outline-secondary fw-semibold flex-fill" data-bs-toggle="modal" data-bs-target="#modalPausar">
                             <i class="bi bi-pause-circle me-1"></i>Pausar
                         </button>
                         {% else %}
-                        <button type="button" class="btn btn-sm btn-success fw-semibold" style="width:90px;"
-                                data-bs-toggle="modal" data-bs-target="#modalReanudar">
+                        <button type="button" class="btn btn-success fw-semibold flex-fill" data-bs-toggle="modal" data-bs-target="#modalReanudar">
                             <i class="bi bi-play-circle me-1"></i>Reanudar
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger" style="width:90px;"
-                                data-bs-toggle="modal" data-bs-target="#modalDeshacerPausa">
-                            <i class="bi bi-x-circle me-1"></i>Deshacer
-                        </button>
-                        {% endif %}
-                        {% if current_user.username == 'root' and casa.historial_pausas %}
-                        <form method="POST" action="{{ url_for('casas.eliminar_ultima_pausa', id=casa.id) }}"
-                              onsubmit="return confirm('¿Eliminar la última pausa de esta casa?')">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
-                                <i class="bi bi-trash me-1"></i>Borrar última pausa
-                            </button>
-                        </form>
-                        <button type="button" class="btn btn-sm btn-outline-warning"
-                                data-bs-toggle="modal" data-bs-target="#modalCorregirHasta">
-                            <i class="bi bi-pencil-square me-1"></i>Corregir reanudación
                         </button>
                         {% endif %}
                     </div>
@@ -197,106 +168,35 @@
         </div>
 
         <div class="col-md-8">
-            
-            <div class="card border-0 shadow-sm border-start border-4 border-warning mb-4">
-                <div class="card-header bg-white pt-3 border-0">
-                    <h5 class="fw-bold text-warning mb-0"><i class="bi bi-stars me-2"></i>Productos Cargados Manualmente</h5>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th class="ps-4">Período</th>
-                                    <th>Producto</th>
-                                    <th>Cantidad</th>
-                                    <th>Subtotal</th>
-                                    <th class="text-end pe-4">Acción</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% set has_extras = false %}
-                                {% for v in visitas %}
-                                    {% if v.observaciones == '[EXTRA_MANUAL]' %}
-                                        {% set has_extras = true %}
-                                        {% for vp in v.productos %}
-                                        <tr>
-                                            <td class="ps-4 fw-bold text-muted">{{ v.fecha.strftime('%m/%Y') }}</td>
-                                            <td class="fw-bold text-dark">{{ vp.product.nombre }}</td>
-                                            <td class="font-monospace">{{ vp.cantidad | num }} {{ vp.product.unidad }}</td>
-                                            <td class="font-monospace text-success fw-bold">${{ (vp.cantidad * (vp.precio_unitario or vp.product.precio)) | pesos }}</td>
-                                            <td class="text-end pe-4">
-                                                <button type="button" class="btn btn-sm btn-outline-danger"
-                                                    onclick="confirmarEliminarExtra('{{ url_for('casas.eliminar_extra', visit_id=v.id) }}', '{{ vp.product.nombre }}', '{{ v.fecha.strftime('%m/%Y') }}')">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    {% endif %}
-                                {% endfor %}
-                                {% if not has_extras %}
-                                <tr><td colspan="5" class="text-center py-3 text-muted fst-italic">No hay productos extras cargados.</td></tr>
-                                {% endif %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white pt-3 pb-0" style="border-bottom: 2px solid #dee2e6;">
                     <ul class="nav nav-tabs nav-justified border-0" id="perfilTabs" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link fw-bold border-0 text-muted" id="visitas-tab" data-bs-toggle="tab" data-bs-target="#visitas" type="button" role="tab"><i class="bi bi-calendar-check me-1"></i> <span class="d-none d-sm-inline">Historial de </span>Visitas</button>
+                            <button class="nav-link active fw-bold border-0" id="pagos-tab" data-bs-toggle="tab" data-bs-target="#pagos" type="button" role="tab"><i class="bi bi-receipt me-1"></i><span class="d-sm-none">Cuenta</span><span class="d-none d-sm-inline">Estado de cuenta</span></button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active fw-bold border-0 text-dark" id="pagos-tab" data-bs-toggle="tab" data-bs-target="#pagos" type="button" role="tab"><i class="bi bi-receipt me-1"></i> <span class="d-none d-sm-inline">Estado de </span>Cuenta</button>
+                            <button class="nav-link fw-bold border-0" id="visitas-tab" data-bs-toggle="tab" data-bs-target="#visitas" type="button" role="tab"><i class="bi bi-calendar-check me-1"></i>Visitas{% if visitas_mes %} <span class="badge rounded-pill bg-light text-secondary border ms-1">{{ visitas_mes | map(attribute='items') | map('length') | sum }}</span>{% endif %}</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link fw-bold border-0" id="extras-tab" data-bs-toggle="tab" data-bs-target="#extras" type="button" role="tab"><i class="bi bi-stars me-1"></i>Productos<span class="d-none d-sm-inline"> manuales</span>{% if extras %} <span class="badge rounded-pill bg-warning text-dark ms-1">{{ extras | length }}</span>{% endif %}</button>
                         </li>
                     </ul>
                 </div>
-                <div class="card-body bg-light rounded-bottom p-0">
+                <div class="card-body p-0">
                     <div class="tab-content" id="perfilTabsContent">
-                        
-                        <div class="tab-pane fade p-3" id="visitas" role="tabpanel">
-                            <ul class="list-group list-group-flush rounded shadow-sm">
-                                {% set ns = namespace(count=0) %}
-                                {% for visit in visitas %}
-                                    {% if visit.observaciones != '[EXTRA_MANUAL]' %}
-                                        {% set ns.count = ns.count + 1 %}
-                                        <li class="list-group-item d-flex justify-content-between align-items-center p-3 gap-2 visita-item">
-                                            <div class="min-w-0">
-                                                <h6 class="mb-0 fw-bold">{{ visit.fecha.strftime('%d/%m/%Y') }}</h6>
-                                                <small class="text-muted d-block text-truncate" style="max-width: 220px;">
-                                                    {% for vp in visit.productos %}{{ vp.product.nombre }} ({{ vp.cantidad | num }}) {% endfor %}
-                                                </small>
-                                            </div>
-                                            <span class="badge bg-primary rounded-pill fs-6 flex-shrink-0">${{ visit.calcular_total() | pesos }}</span>
-                                        </li>
-                                    {% endif %}
-                                {% endfor %}
-                                {% if ns.count == 0 %}
-                                    <li class="list-group-item text-center text-muted p-4">No hay visitas de mantenimiento registradas.</li>
-                                {% endif %}
-                            </ul>
-                            <div id="visitasPager" class="d-flex justify-content-between align-items-center px-1 pt-2 pb-1" style="display:none!important;">
-                                <button id="visitasPrev" style="border:none;background:none;color:#444;font-size:1.4rem;line-height:1;padding:0 6px;">&#8249;</button>
-                                <span id="visitasInfo" style="font-size:0.9rem;font-weight:600;margin:0 4px;"></span>
-                                <button id="visitasNext" style="border:none;background:none;color:#444;font-size:1.4rem;line-height:1;padding:0 6px;">&#8250;</button>
-                            </div>
-                        </div>
 
                         <div class="tab-pane fade show active" id="pagos" role="tabpanel">
                             <div class="table-responsive">
-                                <table class="table table-hover mb-0 align-middle bg-white text-center" style="font-size: 0.95rem;">
-                                    <thead class="table-dark">
+                                <table class="table table-hover mb-0 align-middle bg-white text-center tabla-cuenta">
+                                    <thead>
                                         <tr>
-                                            <th class="py-3 text-white text-uppercase small fw-bold text-nowrap">Período</th>
-                                            <th class="py-3 text-white text-uppercase small fw-bold text-nowrap">Abono</th>
-                                            <th class="py-3 text-white text-uppercase small fw-bold text-nowrap">Producto</th>
-                                            <th class="py-3 text-white text-uppercase small fw-bold text-nowrap">Saldo</th>
-                                            <th class="py-3 text-white text-uppercase small fw-bold text-nowrap">Recibido</th>
-                                            <th class="py-3 text-white text-uppercase small fw-bold text-nowrap">Estado</th>
+                                            <th class="text-nowrap">Período</th>
+                                            <th class="text-nowrap">Abono</th>
+                                            <th class="text-nowrap">Productos</th>
+                                            <th class="text-nowrap">Saldo ant.</th>
+                                            <th class="text-nowrap">Recibido</th>
+                                            <th class="text-nowrap">Estado</th>
+                                            {% if current_user.is_admin() %}<th class="text-nowrap" style="width:1%;"><span class="visually-hidden">Comprobante</span></th>{% endif %}
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -336,13 +236,13 @@
                                                 {% endif %}>${{ d.pagado | pesos }}</td>
                                             <td>
                                                 {% if d.pausada %}
-                                                    <span class="badge bg-secondary fs-6 w-100 py-2 text-uppercase shadow-sm">
+                                                    <span class="badge bg-secondary w-100 py-2 text-uppercase shadow-sm">
                                                         <i class="bi bi-pause-circle me-1"></i>PAUSADA
                                                     </span>
                                                 {% elif d.saldo > 0.1 %}
-                                                    <span class="badge bg-danger fs-6 w-100 py-2 shadow-sm" style="white-space: nowrap;">+${{ d.saldo | pesos }}</span>
+                                                    <span class="badge bg-danger w-100 py-2 shadow-sm" style="white-space: nowrap;">+${{ d.saldo | pesos }}</span>
                                                 {% elif d.saldo < -0.1 %}
-                                                    <span class="badge bg-info fs-6 w-100 py-2 shadow-sm"
+                                                    <span class="badge bg-info w-100 py-2 shadow-sm"
                                                         style="cursor: help; white-space: nowrap;"
                                                         data-bs-toggle="tooltip"
                                                         data-bs-placement="top"
@@ -354,15 +254,15 @@
                                                         -${{ d.saldo | abs | pesos }}
                                                     </span>
                                                 {% elif d.baja %}
-                                                    <span class="badge bg-dark fs-6 w-100 py-2 text-uppercase shadow-sm">
+                                                    <span class="badge bg-dark w-100 py-2 text-uppercase shadow-sm">
                                                         <i class="bi bi-x-circle me-1"></i>BAJA
                                                     </span>
                                                 {% elif d.pausada %}
-                                                    <span class="badge bg-secondary fs-6 w-100 py-2 text-uppercase shadow-sm">
+                                                    <span class="badge bg-secondary w-100 py-2 text-uppercase shadow-sm">
                                                         <i class="bi bi-pause-circle me-1"></i>PAUSADA
                                                     </span>
                                                 {% elif d.es_prop_diferido or d.prop_pendiente > 0 %}
-                                                    <span class="badge bg-warning text-dark fs-6 w-100 py-2 text-uppercase shadow-sm"
+                                                    <span class="badge bg-warning text-dark w-100 py-2 text-uppercase shadow-sm"
                                                         style="cursor: help;"
                                                         data-bs-toggle="tooltip"
                                                         data-bs-placement="top"
@@ -370,7 +270,7 @@
                                                         <i class="bi bi-arrow-right me-1"></i>PROPORCIONAL
                                                     </span>
                                                 {% else %}
-                                                    <span class="badge bg-success fs-6 w-100 py-2 text-uppercase shadow-sm"
+                                                    <span class="badge bg-success w-100 py-2 text-uppercase shadow-sm"
                                                         style="cursor: help;"
                                                         data-bs-toggle="tooltip"
                                                         data-bs-placement="top"
@@ -383,18 +283,107 @@
                                                     </span>
                                                 {% endif %}
                                             </td>
+                                            {% if current_user.is_admin() %}
+                                            <td class="pe-2">
+                                                <a href="{{ url_for('config.comprobante_pdf', casa_id=casa.id, anio=d.anio, mes=d.mes) }}" download class="btn btn-sm btn-outline-danger btn-pdf" title="Descargar comprobante de {{ d.periodo }}"><i class="bi bi-file-earmark-pdf"></i></a>
+                                            </td>
+                                            {% endif %}
                                         </tr>
                                         {% endfor %}
                                         {% endfor %}
+                                    {% if not detalles_pagos %}
+                                        <tr><td colspan="7" class="text-muted fst-italic py-4">Todavía no hay meses cerrados.</td></tr>
+                                    {% endif %}
                                     </tbody>
                                 </table>
                             </div>
-                            <div id="cuentaAnioNav" class="d-flex justify-content-between align-items-center px-1 pt-2 pb-1"></div>
+                            <div id="cuentaAnioNav" class="d-flex justify-content-between align-items-center px-2 py-2 border-top"></div>
+                        </div>
+
+                        <div class="tab-pane fade p-3 bg-light" id="visitas" role="tabpanel">
+                            {% set dias_cortos = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'] %}
+                            {% for g in visitas_mes %}
+                            <div class="visita-mes mb-3">
+                                <div class="d-flex justify-content-between align-items-baseline px-1 mb-2">
+                                    <span class="fw-bold text-uppercase small text-secondary">{{ MESES_LARGO[g.mes - 1] }} {{ g.anio }}</span>
+                                    <span class="small text-muted">{{ g['items'] | length }} visita{{ 's' if g['items'] | length != 1 }}{% if g.total > 0 %} · <b class="text-dark">${{ g.total | pesos }}</b>{% endif %}</span>
+                                </div>
+                                <div class="list-group shadow-sm">
+                                    {% for v, t in g['items'] %}
+                                    <a href="{{ url_for('visits.detalle_visit', id=v.id) }}" class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-2">
+                                        <div class="visita-dia text-center flex-shrink-0">
+                                            <div class="fw-bold fs-5 lh-1">{{ v.fecha.day }}</div>
+                                            <div class="text-muted text-uppercase" style="font-size:.7rem;">{{ dias_cortos[v.fecha.weekday()] }}</div>
+                                        </div>
+                                        <div class="flex-grow-1 min-w-0 d-flex flex-wrap gap-1">
+                                            {% if v.promo %}<span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-semibold"><i class="bi bi-tag-fill me-1"></i>{{ v.promo.nombre }}{% if (v.promo_cantidad or 1) > 1 %} × {{ v.promo_cantidad }}{% endif %}</span>{% endif %}
+                                            {% for vp in v.productos %}<span class="badge rounded-pill bg-light text-dark border fw-normal">{{ vp.product.nombre }} × {{ vp.cantidad | num }}</span>{% endfor %}
+                                            {% for s in v.servicios %}<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-normal"><i class="bi bi-tools me-1"></i>{{ s.descripcion }}</span>{% endfor %}
+                                            {% if not v.promo and not v.productos and not v.servicios %}<span class="text-muted small fst-italic">Sin productos</span>{% endif %}
+                                        </div>
+                                        <span class="fw-bold font-monospace text-nowrap flex-shrink-0 {{ 'text-muted fw-normal' if t <= 0 else 'text-dark' }}">${{ t | pesos }}</span>
+                                    </a>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <div class="text-center text-muted py-5">
+                                <i class="bi bi-calendar-x fs-1 d-block mb-2 opacity-50"></i>No hay visitas registradas.
+                            </div>
+                            {% endfor %}
+                            <div id="visitasPager" class="d-flex justify-content-between align-items-center px-1" style="display:none!important;">
+                                <button id="visitasPrev" class="btn btn-sm btn-light border"><i class="bi bi-chevron-left"></i></button>
+                                <span id="visitasInfo" class="small fw-semibold text-muted"></span>
+                                <button id="visitasNext" class="btn btn-sm btn-light border"><i class="bi bi-chevron-right"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="tab-pane fade" id="extras" role="tabpanel">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-bottom">
+                                <span class="small text-muted">Productos que se cobran sin una visita.</span>
+                                <button type="button" class="btn btn-sm btn-warning fw-semibold" data-bs-toggle="modal" data-bs-target="#modalExtra"><i class="bi bi-plus-lg me-1"></i>Cargar producto</button>
+                            </div>
+                            {% if extras %}
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0 tabla-cuenta">
+                                    <thead>
+                                        <tr>
+                                            <th class="ps-3">Período</th>
+                                            <th>Producto</th>
+                                            <th class="text-end">Cantidad</th>
+                                            <th class="text-end">Subtotal</th>
+                                            <th class="text-end pe-3" style="width:1%;"><span class="visually-hidden">Acción</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    {% for v, vp in extras %}
+                                        <tr>
+                                            <td class="ps-3 text-nowrap text-muted fw-semibold">{{ MESES_LARGO[v.fecha.month - 1] }} {{ v.fecha.year }}</td>
+                                            <td class="fw-semibold">{{ vp.product.nombre }}</td>
+                                            <td class="text-end text-nowrap font-monospace">{{ vp.cantidad | num }} {{ vp.product.unidad }}</td>
+                                            <td class="text-end text-nowrap font-monospace fw-bold">${{ (vp.cantidad * (vp.precio_unitario or vp.product.precio)) | pesos }}</td>
+                                            <td class="text-end pe-3">
+                                                <button type="button" class="btn btn-sm btn-outline-danger" title="Eliminar"
+                                                    onclick="confirmarEliminarExtra('{{ url_for('casas.eliminar_extra', visit_id=v.id) }}', '{{ vp.product.nombre }}', '{{ MESES_LARGO[v.fecha.month - 1] }} {{ v.fecha.year }}')">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-center text-muted py-5">
+                                <i class="bi bi-box-seam fs-1 d-block mb-2 opacity-50"></i>No hay productos cargados a mano.
+                            </div>
+                            {% endif %}
                         </div>
 
                     </div>
                 </div>
             </div>
+        </div>
         </div>
     </div>
 </div>
@@ -625,6 +614,14 @@
         color: #343a40;
         border-bottom: 3px solid #dee2e6 !important;
     }
+    #perfilTabs .nav-link { white-space: nowrap; }
+    .tabla-cuenta { font-size: .92rem; }
+    .tabla-cuenta thead th { background: #f8fafc; color: #64748b; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; padding-top: .7rem; padding-bottom: .7rem; border-bottom: 1px solid #e2e8f0; }
+    .tabla-cuenta td { font-variant-numeric: tabular-nums; }
+    .tabla-cuenta .badge { font-size: .8rem; }
+    .btn-pdf { padding: .15rem .45rem; }
+    .visita-dia { width: 2.6rem; }
+    #visitas .list-group-item { border-color: #eef2f6; }
     .fila-mes-clickable {
         cursor: pointer;
         transition: background-color 0.15s ease-in-out;
@@ -641,14 +638,13 @@
 </style>
 
 <script>
-// --- Paginación Visitas ---
+// --- Paginación Visitas (por mes) ---
 (function initVisitas() {
-    var POR_PAG = 12;
+    var POR_PAG = 4;
     var pagina = 0;
-    var items = Array.from(document.querySelectorAll('.visita-item'));
-    var total = items.length;
-    var totalPags = Math.ceil(total / POR_PAG);
-    if (total <= POR_PAG) return;
+    var grupos = Array.from(document.querySelectorAll('.visita-mes'));
+    var totalPags = Math.ceil(grupos.length / POR_PAG);
+    if (grupos.length <= POR_PAG) return;
 
     var pager = document.getElementById('visitasPager');
     var info  = document.getElementById('visitasInfo');
@@ -656,22 +652,35 @@
     var next  = document.getElementById('visitasNext');
 
     function mostrar() {
-        for (var i = 0; i < items.length; i++) {
-            items[i].style.cssText = (i >= pagina * POR_PAG && i < (pagina + 1) * POR_PAG)
-                ? '' : 'display:none !important';
-        }
-        info.textContent = (pagina + 1) + '/' + totalPags;
-        prev.style.opacity = pagina === 0 ? '0.3' : '1';
-        next.style.opacity = pagina >= totalPags - 1 ? '0.3' : '1';
+        grupos.forEach(function(g, i) {
+            g.style.display = (i >= pagina * POR_PAG && i < (pagina + 1) * POR_PAG) ? '' : 'none';
+        });
+        info.textContent = 'Página ' + (pagina + 1) + ' de ' + totalPags;
         prev.disabled = pagina === 0;
         next.disabled = pagina >= totalPags - 1;
     }
+    function ir(n) {
+        pagina = n; mostrar();
+        document.getElementById('perfilTabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
     pager.style.cssText = 'display:flex!important;';
-    prev.addEventListener('click', function() { if (pagina > 0) { pagina--; mostrar(); } });
-    next.addEventListener('click', function() { if (pagina < totalPags - 1) { pagina++; mostrar(); } });
+    prev.addEventListener('click', function() { if (pagina > 0) ir(pagina - 1); });
+    next.addEventListener('click', function() { if (pagina < totalPags - 1) ir(pagina + 1); });
     mostrar();
 })();
+
+// --- Pestaña según #hash ---
+document.addEventListener('DOMContentLoaded', function initTabHash() {
+    var tabs = { pagos: 'pagos-tab', visitas: 'visitas-tab', extras: 'extras-tab' };
+    var h = location.hash.replace('#', '');
+    if (tabs[h]) bootstrap.Tab.getOrCreateInstance(document.getElementById(tabs[h])).show();
+    document.querySelectorAll('#perfilTabs [data-bs-toggle="tab"]').forEach(function(b) {
+        b.addEventListener('shown.bs.tab', function() {
+            history.replaceState(null, '', location.href.split('#')[0] + b.dataset.bsTarget);
+        });
+    });
+});
 
 // --- Navegación por año en Cuenta ---
 (function initCuenta() {
@@ -704,7 +713,7 @@
     // Navegación al dashboard al hacer clic en cualquier parte de la fila del mes
     document.querySelectorAll('.fila-mes-clickable').forEach(function(row) {
         row.addEventListener('click', function(e) {
-            if (e.target.closest('button')) return;
+            if (e.target.closest('button, a')) return;
             var href = this.getAttribute('data-href');
             if (href) {
                 window.location.href = href;
