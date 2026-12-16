@@ -22,6 +22,7 @@ from app.greenville import (
 )
 import re
 import calendar
+import math
 
 DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 
@@ -96,14 +97,9 @@ def log_aumento_txt(cliente, p_i, aumento, p_f, mes_num):
 # MAGIA DE REDONDEO Y LINEA DE TIEMPO
 # ==========================================
 def aplicar_redondeo(valor):
-    entero = int(round(valor))
-    resto = entero % 1000
-    if resto < 500:
-        return float(entero - resto)       
-    elif resto == 500:
-        return float(entero)               
-    else:
-        return float(entero + (1000 - resto)) 
+    """Redondea siempre hacia arriba al próximo múltiplo de 500."""
+    # round(…, 2) evita que 115500.00000000001 salte a 116000
+    return float(math.ceil(round(valor, 2) / 500) * 500)
 
 def asegurar_historial_pasado(casa, precio_viejo, mes_desde, anio_desde):
     from datetime import datetime

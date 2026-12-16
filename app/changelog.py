@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.11.1",
+        "fecha": "16/12/2026",
+        "items": [
+            {"texto": "Los aumentos ahora redondean siempre hacia arriba, al próximo múltiplo de $500.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.11.0",
         "fecha": "16/12/2026",
         "items": [
