@@ -34,7 +34,7 @@ def _calcular_proporcional(fecha_alta, dia_visita_str, precio_base):
     return fact.calcular_proporcional(fecha_alta, dia_visita_str, precio_base)
 
 from datetime import datetime, timedelta
-from app.models.casa import HistorialAumento
+from app.models.casa import HistorialAumento, HistorialAumentoDetalle
 import os
 
 from app.services import pausas as _pausas_svc
@@ -359,6 +359,7 @@ def herramienta_aumento():
                 query = query.filter_by(country_id=country_id)
             casas_afectadas = query.all()
         count = 0
+        detalles = []
 
         db.session.query(Casa).update({Casa.precio_anterior: None})
 
@@ -377,6 +378,7 @@ def herramienta_aumento():
                 asegurar_historial_pasado(casa, precio_actual, mes_desde, anio_desde)
                 actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, precio_viejo=precio_actual)
                 count += 1
+                detalles.append(HistorialAumentoDetalle.de_casa(casa, precio_actual, nuevo_precio))
 
                 # --- GUARDAR EN EL TXT DE AUDITORÍA ---
                 diferencia = nuevo_precio - precio_actual
@@ -399,7 +401,7 @@ def herramienta_aumento():
                 texto_valor = f"${format_money(valor)}"
             desc = f"Aumento Global ({texto_valor}) a {target}"
 
-            log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=count, mes_desde=mes_desde, anio_desde=anio_desde)
+            log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=count, mes_desde=mes_desde, anio_desde=anio_desde, detalles=detalles)
             db.session.add(log)
 
             # --- AUDITORÍA: un resumen por operación ---
@@ -412,6 +414,8 @@ def herramienta_aumento():
             db.session.commit()
 
             flash(f"✅ Precios actualizados en {count} propiedades a partir de {mes_desde}/{anio_desde}.", "success")
+            if country_id == "personalizado":
+                return redirect(url_for("casas.detalle_aumento", id=log.id))
         else:
             flash("⚠️ No se encontraron propiedades con abono mayor a $0 para aumentar.", "warning")
             
@@ -423,6 +427,19 @@ def herramienta_aumento():
     casas = sorted(Casa.query.filter_by(activo=True).all(), key=natural_sort_key)
 
     return render_template("casas/aumento.html", countries=countries, hay_backup=hay_backup, ultimos_aumentos=ultimos_aumentos, casas=casas)
+
+# ==========================================
+# DETALLE DE UN AUMENTO
+# ==========================================
+@casa_bp.route("/aumento/<int:id>")
+@login_required
+@admin_required
+def detalle_aumento(id):
+    aumento = HistorialAumento.query.get_or_404(id)
+    detalles = sorted(aumento.detalles, key=lambda d: [
+        int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", d.casa_nombre)
+    ])
+    return render_template("casas/aumento_detalle.html", aumento=aumento, detalles=detalles)
 
 # ==========================================
 # DESHACER EL ÚLTIMO AUMENTO
@@ -438,6 +455,7 @@ def deshacer_aumento():
         return redirect(url_for("casas.listar_casas"))
     
     count = 0
+    detalles = []
     for casa in casas_modificadas:
         precio_malo = float(casa.precio_base)
         precio_bueno = float(casa.precio_anterior)
@@ -450,13 +468,14 @@ def deshacer_aumento():
         casa.precio_base = precio_bueno
         casa.precio_anterior = None 
         count += 1
+        detalles.append(HistorialAumentoDetalle.de_casa(casa, precio_malo, precio_bueno))
         
     db.session.commit()
     
     # --- REGISTRO DEL DESHACER ---
     if count > 0:
         desc = "Reversión (Deshacer) del último aumento"
-        log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=count)
+        log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=count, detalles=detalles)
         db.session.add(log)
 
         # --- AUDITORÍA ---
@@ -1171,7 +1190,8 @@ def aumento_individual(id):
         else:
             texto_valor = f"${format_money(valor)}"
         desc = f"Aumento Indiv. ({texto_valor}) a {casa.nombre_formateado()}"
-        log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=1, mes_desde=mes_desde, anio_desde=anio_desde)
+        log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=1, mes_desde=mes_desde, anio_desde=anio_desde,
+                               detalles=[HistorialAumentoDetalle.de_casa(casa, precio_actual, nuevo_precio)])
         db.session.add(log)
 
         # --- AUDITORÍA ---

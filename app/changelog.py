@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.11.0",
+        "fecha": "16/12/2026",
+        "items": [
+            {"texto": "Detalle de aumentos: al aplicar un aumento personalizado ves cada casa con su precio viejo y nuevo. También se abre desde el historial con \"Ver detalle\".", "admin": True},
+        ],
+    },
+    {
         "version": "V2.10.3",
         "fecha": "10/12/2026",
         "items": [

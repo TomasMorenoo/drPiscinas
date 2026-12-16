@@ -83,3 +83,22 @@ class HistorialAumento(db.Model):
     casas_afectadas = db.Column(db.Integer, nullable=False)
     mes_desde = db.Column(db.Integer, nullable=True)
     anio_desde = db.Column(db.Integer, nullable=True)
+
+
+class HistorialAumentoDetalle(db.Model):
+    """Precio viejo y nuevo de cada casa en un aumento (foto del momento)."""
+    __tablename__ = "historial_aumentos_detalle"
+    id = db.Column(db.Integer, primary_key=True)
+    aumento_id = db.Column(db.Integer, db.ForeignKey("historial_aumentos.id", ondelete="CASCADE"), nullable=False, index=True)
+    casa_id = db.Column(db.Integer, nullable=False)
+    casa_nombre = db.Column(db.String(200), nullable=False)
+    cliente = db.Column(db.String(100), nullable=True)
+    precio_viejo = db.Column(db.Numeric(10, 2), nullable=False)
+    precio_nuevo = db.Column(db.Numeric(10, 2), nullable=False)
+
+    aumento = db.relationship("HistorialAumento", backref=db.backref("detalles", cascade="all, delete-orphan"))
+
+    @classmethod
+    def de_casa(cls, casa, precio_viejo, precio_nuevo):
+        return cls(casa_id=casa.id, casa_nombre=casa.nombre_formateado(), cliente=casa.nombre_cliente,
+                   precio_viejo=precio_viejo, precio_nuevo=precio_nuevo)

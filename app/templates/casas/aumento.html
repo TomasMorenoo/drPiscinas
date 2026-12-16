@@ -126,7 +126,12 @@
                             {% for log in ultimos_aumentos %}
                             <tr>
                                 <td class="ps-3 text-muted">{{ log.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
-                                <td class="fw-bold">{{ log.descripcion }}</td>
+                                <td class="fw-bold">
+                                    {{ log.descripcion }}
+                                    {% if log.detalles %}
+                                    <a href="{{ url_for('casas.detalle_aumento', id=log.id) }}" class="d-block fw-normal">Ver detalle</a>
+                                    {% endif %}
+                                </td>
                                 <td class="text-center">
                                     {% if log.mes_desde and log.anio_desde %}
                                         <span class="badge bg-primary">{{ log.mes_desde }}/{{ log.anio_desde }}</span>

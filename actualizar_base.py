@@ -40,6 +40,20 @@ def migrar_base_de_datos():
             );
         """)
 
+        print("Creando tabla historial_aumentos_detalle...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS historial_aumentos_detalle (
+                id SERIAL PRIMARY KEY,
+                aumento_id INTEGER NOT NULL REFERENCES historial_aumentos(id) ON DELETE CASCADE,
+                casa_id INTEGER NOT NULL,
+                casa_nombre VARCHAR(200) NOT NULL,
+                cliente VARCHAR(100),
+                precio_viejo NUMERIC(10,2) NOT NULL,
+                precio_nuevo NUMERIC(10,2) NOT NULL
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS ix_historial_aumentos_detalle_aumento_id ON historial_aumentos_detalle (aumento_id);")
+
         print("Columnas abonos_historicos...")
         _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS transaccion_id VARCHAR(100);")
         _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS detalle_pagos TEXT;")

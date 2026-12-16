@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card shadow border-0">
+            <div class="card-header bg-dark text-white py-3">
+                <h5 class="mb-1 fw-bold">{{ aumento.descripcion }}</h5>
+                <div class="small">
+                    {{ aumento.fecha.strftime('%d/%m/%Y %H:%M') }}
+                    {% if aumento.mes_desde %}, rige desde {{ aumento.mes_desde }}/{{ aumento.anio_desde }}{% endif %}
+                    ({{ detalles|length }} {{ 'casa' if detalles|length == 1 else 'casas' }})
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Casa</th>
+                            <th class="text-end">Precio viejo</th>
+                            <th class="text-end">Precio nuevo</th>
+                            <th class="text-end pe-3">Diferencia</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in detalles %}
+                        {% set dif = d.precio_nuevo - d.precio_viejo %}
+                        <tr>
+                            <td class="ps-3">
+                                <a href="{{ url_for('casas.perfil', id=d.casa_id) }}" class="fw-semibold text-decoration-none">{{ d.casa_nombre }}</a>
+                                {% if d.cliente %}<div class="small text-muted">{{ d.cliente }}</div>{% endif %}
+                            </td>
+                            <td class="text-end text-muted text-nowrap">${{ d.precio_viejo|pesos }}</td>
+                            <td class="text-end fw-bold text-nowrap">${{ d.precio_nuevo|pesos }}</td>
+                            <td class="text-end pe-3 text-nowrap">{{ '+' if dif >= 0 else '−' }}${{ dif|abs|pesos }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="text-center py-4 text-muted">Este aumento se aplicó antes de que se guardara el detalle.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <a href="{{ url_for('casas.herramienta_aumento') }}" class="btn btn-link text-muted mt-2">Volver a aumentos</a>
+    </div>
+</div>
+{% endblock %}
