@@ -19,7 +19,8 @@
                             <th class="ps-3">Casa</th>
                             <th class="text-end">Precio viejo</th>
                             <th class="text-end">Precio nuevo</th>
-                            <th class="text-end pe-3">Diferencia</th>
+                            <th class="text-end">Diferencia</th>
+                            <th class="text-end pe-3">%</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -32,10 +33,11 @@
                             </td>
                             <td class="text-end text-muted text-nowrap">${{ d.precio_viejo|pesos }}</td>
                             <td class="text-end fw-bold text-nowrap">${{ d.precio_nuevo|pesos }}</td>
-                            <td class="text-end pe-3 text-nowrap">{{ '+' if dif >= 0 else '−' }}${{ dif|abs|pesos }}</td>
+                            <td class="text-end text-nowrap">{{ '+' if dif >= 0 else '−' }}${{ dif|abs|pesos }}</td>
+                            <td class="text-end pe-3 text-nowrap">{{ ('%+.2f'|format(dif / d.precio_viejo * 100)).replace('.', ',') ~ '%' if d.precio_viejo else '-' }}</td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="4" class="text-center py-4 text-muted">Este aumento se aplicó antes de que se guardara el detalle.</td></tr>
+                        <tr><td colspan="5" class="text-center py-4 text-muted">Este aumento se aplicó antes de que se guardara el detalle.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

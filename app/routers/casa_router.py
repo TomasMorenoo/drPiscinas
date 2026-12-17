@@ -438,6 +438,54 @@ def detalle_aumento(id):
     return render_template("casas/aumento_detalle.html", aumento=aumento, detalles=detalles)
 
 # ==========================================
+# REVERTIR UNO O VARIOS AUMENTOS ELEGIDOS
+# ==========================================
+@casa_bp.route("/aumento/revertir", methods=["POST"])
+@login_required
+@admin_required
+def revertir_aumentos():
+    ids = request.form.getlist("aumento_ids", type=int)
+    # Del más nuevo al más viejo, para desarmarlos en orden inverso
+    aumentos = HistorialAumento.query.filter(HistorialAumento.id.in_(ids)).order_by(HistorialAumento.id.desc()).all()
+    if not aumentos:
+        flash("Marcá al menos un aumento para revertir.", "warning")
+        return redirect(url_for("casas.herramienta_aumento"))
+
+    casas_tocadas = set()
+    error = None
+    for aumento in aumentos:
+        if not aumento.detalles or not aumento.mes_desde:
+            error = f"'{aumento.descripcion}' no se puede revertir porque no tiene detalle."
+            break
+        for d in aumento.detalles:
+            casa = db.session.get(Casa, d.casa_id)
+            viejo, nuevo = float(d.precio_viejo), float(d.precio_nuevo)
+            if casa is None or float(casa.precio_base) != nuevo:
+                error = (f"El precio de {d.casa_nombre} cambió después de '{aumento.descripcion}'. "
+                         "Incluí también los aumentos posteriores.")
+                break
+            actualizar_historial_futuro(casa, viejo, aumento.mes_desde, aumento.anio_desde, precio_viejo=nuevo)
+            casa.precio_base = viejo
+            casa.precio_anterior = None
+            casas_tocadas.add(casa.id)
+        if error:
+            break
+
+    if error:
+        db.session.rollback()  # todo o nada
+        flash(f"No se revirtió nada. {error}", "error")
+        return redirect(url_for("casas.herramienta_aumento"))
+
+    resumen = " / ".join(f"{a.descripcion} ({a.fecha.strftime('%d/%m/%Y %H:%M')})" for a in aumentos)
+    for aumento in aumentos:
+        db.session.delete(aumento)
+    registrar_auditoria(current_user.username, "DESHACER_AUMENTO",
+                        f"Revertidos {len(aumentos)} aumentos en {len(casas_tocadas)} casas: {resumen}")
+    db.session.commit()
+    flash(f"Se revirtieron {len(aumentos)} aumentos en {len(casas_tocadas)} casas.", "success")
+    return redirect(url_for("casas.herramienta_aumento"))
+
+# ==========================================
 # DESHACER EL ÚLTIMO AUMENTO
 # ==========================================
 @casa_bp.route("/deshacer_aumento")

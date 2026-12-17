@@ -116,7 +116,8 @@
                     <table class="table table-hover mb-0 align-middle small">
                         <thead class="table-light">
                             <tr>
-                                <th class="ps-3">Fecha</th>
+                                <th class="ps-3">Revertir</th>
+                                <th>Fecha</th>
                                 <th>Descripción</th>
                                 <th class="text-center">Desde</th>
                                 <th class="text-center pe-3">Afectados</th>
@@ -125,7 +126,12 @@
                         <tbody>
                             {% for log in ultimos_aumentos %}
                             <tr>
-                                <td class="ps-3 text-muted">{{ log.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
+                                <td class="ps-3">
+                                    {% if log.detalles and log.mes_desde %}
+                                    <input type="checkbox" class="form-check-input" name="aumento_ids" value="{{ log.id }}" form="form-revertir" aria-label="Revertir este aumento">
+                                    {% endif %}
+                                </td>
+                                <td class="text-muted">{{ log.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
                                 <td class="fw-bold">
                                     {{ log.descripcion }}
                                     {% if log.detalles %}
@@ -143,12 +149,17 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="4" class="text-center py-4 text-muted fst-italic">No hay registros de aumentos en el sistema.</td>
+                                <td colspan="5" class="text-center py-4 text-muted fst-italic">No hay registros de aumentos en el sistema.</td>
                             </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
+                <form id="form-revertir" method="POST" action="{{ url_for('casas.revertir_aumentos') }}" class="p-3 border-top text-end"
+                      onsubmit="return confirm('¿Revertir los aumentos marcados? Se vuelve a los precios anteriores.')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm fw-bold">Revertir marcados</button>
+                </form>
             </div>
         </div>
 

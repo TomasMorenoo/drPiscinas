@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.12.0",
+        "fecha": "17/12/2026",
+        "items": [
+            {"texto": "En el historial de aumentos podés marcar uno o varios y revertirlos juntos.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.11.1",
         "fecha": "16/12/2026",
         "items": [
