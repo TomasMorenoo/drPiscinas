@@ -59,12 +59,32 @@ END $$;
 """
 
 
+# La tabla de detalle depende de historial_aumentos: si no se borra antes, un backup
+# que no la incluye no puede reemplazar el historial. Se vuelve a crear al terminar.
+_DROP_DETALLE_SQL = b"DROP TABLE IF EXISTS public.historial_aumentos_detalle;"
+_CREAR_DETALLE_SQL = b"""
+CREATE TABLE IF NOT EXISTS public.historial_aumentos_detalle (
+    id SERIAL PRIMARY KEY,
+    aumento_id INTEGER NOT NULL REFERENCES public.historial_aumentos(id) ON DELETE CASCADE,
+    casa_id INTEGER NOT NULL,
+    casa_nombre VARCHAR(200) NOT NULL,
+    cliente VARCHAR(100),
+    precio_viejo NUMERIC(10,2) NOT NULL,
+    precio_nuevo NUMERIC(10,2) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_historial_aumentos_detalle_aumento_id
+    ON public.historial_aumentos_detalle (aumento_id);
+"""
+
+
 def _run_restore_bg(sql_path, cmd, env):
     """Ejecuta psql en background y actualiza _restore_state."""
     global _restore_state
     try:
         with open(sql_path, "rb") as f:
             sql_content = f.read()
+
+        subprocess.run(cmd, input=_DROP_DETALLE_SQL, capture_output=True, env=env, timeout=30)
 
         # Si el backup no trae DROP TABLE (backup viejo o de GDrive sin --clean),
         # vaciamos todas las tablas primero para que los INSERTs no fallen en duplicados.
@@ -91,6 +111,7 @@ def _run_restore_bg(sql_path, cmd, env):
         resultado = subprocess.run(
             cmd, input=sql_wrapped, capture_output=True, env=env, timeout=600
         )
+        subprocess.run(cmd, input=_CREAR_DETALLE_SQL, capture_output=True, env=env, timeout=30)
         if resultado.returncode != 0:
             error_msg = resultado.stderr.decode("utf-8", errors="replace")
             with _restore_lock:
