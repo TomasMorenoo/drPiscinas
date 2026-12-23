@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user, login_required
 from app import db
+from app.decorators import admin_required
 from app.services import semana as svc
 from app.utils import registrar_auditoria
 
@@ -21,28 +22,56 @@ def index():
     admin = current_user.is_admin()
     dias = svc.semana(lunes, None if admin else current_user.id)
     dia = dias[sel]
-    gente = svc.personas() if admin else []
-    grupos = []
+    gente = svc.personas()
     if admin:
-        nombres = {p.id: p.username for p in gente}
-        por_user = {}
-        for i in dia['items']:
-            por_user.setdefault(i['user_id'] if i['user_id'] in nombres else None, []).append(i)
-        orden = [None] + [p.id for p in gente]
-        grupos = [{'id': u, 'nombre': nombres.get(u, 'Sin asignar'), 'items': por_user[u],
-                   'pendientes': sum(not i['hecha'] for i in por_user[u])} for u in orden if u in por_user]
+        grupos = _grupos(dia, gente)
     else:
-        nombres = {p.id: p.username for p in svc.personas()}
-        if dia['items']:
-            grupos = [{'id': current_user.id, 'nombre': 'Tus casas', 'items': dia['items'], 'pendientes': 0}]
+        grupos = [{'id': current_user.id, 'nombre': 'Tus casas', 'items': dia['items']}] if dia['items'] else []
 
     return render_template(
         "semana/index.html", dias=dias, dia=dia, sel=sel, prox=prox, hoy=hoy, lunes=lunes,
-        domingo=lunes + timedelta(days=6), admin=admin, gente=gente, grupos=grupos, nombres=nombres,
-        sin_dia=[c for c in svc.casas_vigentes() if not svc.dias_de(c)] if admin else [],
-        dias_nombres=svc.DIAS,
-        mias_hoy=dia['fecha'] == hoy and any(i['user_id'] == current_user.id and not i['hecha'] for i in dia['items']),
+        domingo=lunes + timedelta(days=6), admin=admin, grupos=grupos, nombres={p.id: p.username for p in gente},
     )
+
+
+def _grupos(dia, gente):
+    nombres = {p.id: p.username for p in gente}
+    por_user = {}
+    for i in dia['items']:
+        por_user.setdefault(i['user_id'] if i['user_id'] in nombres else None, []).append(i)
+    return [{'id': u, 'nombre': nombres.get(u, 'Sin asignar'), 'items': por_user[u],
+             'pendientes': sum(not i['hecha'] for i in por_user[u])}
+            for u in [None] + [p.id for p in gente] if u in por_user]
+
+
+@semana_bp.route("/casas")
+@login_required
+@admin_required
+def casas():
+    hoy = date.today()
+    gente = svc.personas()
+    nombres = {p.id: p.username for p in gente}
+    sel = request.args.get("dia", type=int)
+    ctx = dict(gente=gente, nombres=nombres, hoy=hoy, dias_nombres=svc.DIAS, sel=None, dia=None)
+    if sel in range(7):
+        fecha = hoy + timedelta(days=(sel - hoy.weekday()) % 7)
+        dia = svc.semana(svc.lunes_de(fecha))[sel]
+        return render_template("semana/asignar.html", **{**ctx, 'sel': sel, 'dia': dia, 'grupos': _grupos(dia, gente)})
+
+    fijas = svc.quien_va()
+    zonas, total, sin_dia, sin_persona = {}, 0, 0, 0
+    for casa in svc.casas_vigentes():
+        dias = [(d, u if u in nombres else None) for d in svc.dias_de(casa) for u in [fijas.get((casa.id, d))]]
+        falta = any(u is None for _, u in dias)
+        estado = ['sindia'] if not dias else sorted({str(u) for _, u in dias if u}) + (['falta'] if falta else [])
+        total += 1
+        sin_dia += not dias
+        sin_persona += falta
+        zonas.setdefault(casa.country.nombre, []).append({
+            'id': casa.id, 'nombre': casa.nombre_formateado(), 'dias': dias,
+            'quien': {str(d): u for d, u in dias}, 'estado': ' '.join(estado)})
+    return render_template("semana/asignar.html", zonas=[{'nombre': n, 'casas': cs} for n, cs in zonas.items()],
+                           total=total, sin_dia=sin_dia, sin_persona=sin_persona, **ctx)
 
 
 def _accion(f):
@@ -90,15 +119,32 @@ def orden():
     return _accion(f)
 
 
-@semana_bp.route("/dias", methods=["POST"])
+@semana_bp.route("/casa", methods=["POST"])
 @login_required
-def dias():
+def casa():
     def f(d):
-        casa, persona = svc.poner_dias(int(d['casa']), [int(x) for x in d['dias']],
-                                       int(d['user_id']) if d.get('user_id') else None)
-        txt = ', '.join(svc.DIAS[x] for x in svc.dias_de(casa)) + (f" ({persona.username})" if persona else '')
-        registrar_auditoria(current_user.username, 'DIAS_VISITA', f"{casa.nombre_formateado()}: {txt}")
-        return f"{casa.nombre_formateado()}: {txt}."
+        quien = {int(k): int(u) if u else None for k, u in d['dias'].items()}
+        c = svc.editar_casa(int(d['casa']), quien)
+        nombres = {p.id: p.username for p in svc.personas()}
+        txt = ', '.join(f"{svc.DIAS[x]} ({nombres.get(quien[x], 'sin asignar')})" for x in sorted(quien)) or 'sin día'
+        registrar_auditoria(current_user.username, 'DIAS_VISITA', f"{c.nombre_formateado()}: {txt}")
+        return f"{c.nombre_formateado()}: {txt}."
+    return _accion(f)
+
+
+@semana_bp.route("/varias", methods=["POST"])
+@login_required
+def varias():
+    def f(d):
+        u = d.get('user_id')
+        dias = [int(x) for x in d['dias']]
+        cs, persona = svc.editar_varias([int(i) for i in d['casas']], dias, u if u == 'igual' else int(u) if u else None)
+        partes = [', '.join(svc.DIAS[x] for x in sorted(set(dias)))] if dias else []
+        if u != 'igual':
+            partes.append(persona.username if persona else 'sin asignar')
+        txt = ' → '.join(partes)
+        registrar_auditoria(current_user.username, 'ASIGNAR_CASAS', f"{txt}: {', '.join(c.nombre_formateado() for c in cs)}")
+        return f"{_plural(len(cs))}: {txt}."
     return _accion(f)
 
 

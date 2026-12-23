@@ -129,6 +129,13 @@
                     </div>
                     {% endif %}
 
+                    {% if casa.no_usa_producto %}
+                    <div class="perfil-field mb-3">
+                        <small class="text-muted d-block text-uppercase fw-bold">Productos</small>
+                        <div class="perfil-val"><span class="badge bg-secondary">No usa producto</span></div>
+                    </div>
+                    {% endif %}
+
                     {% if casa.activo and casa.proporcional_pendiente and casa.proporcional_pendiente > 0 %}
                     <div class="perfil-field mb-3">
                         <small class="text-muted d-block text-uppercase fw-bold">Prop. Pendiente</small>

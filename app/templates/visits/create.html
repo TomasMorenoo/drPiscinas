@@ -539,6 +539,7 @@
         {
             id: "{{ casa.id }}",
             nombre: "{{ casa.nombre_formateado() | escape }}",
+            sinProducto: {{ casa.no_usa_producto | tojson }},
             fechaInicio: "{{ casa.fecha_creacion.strftime('%Y-%m') if casa.fecha_creacion else '0000-01' }}",
             pausas: [{% for p in casa.historial_pausas %}{"desde":"{{ p.desde.strftime('%Y-%m-%d') }}","hasta":"{{ p.hasta.strftime('%Y-%m-%d') if p.hasta else '' }}"}{% if not loop.last %},{% endif %}{% endfor %}]
         }{% if not loop.last %},{% endif %}
@@ -546,6 +547,7 @@
     ];
 
     let casasFiltradas = [...casasData];
+    let verSinProducto = false;
 
     function actualizarCasasFiltradas() {
         const fechaVal = fechaInput.value;
@@ -586,7 +588,9 @@
         hiddenInput.value = '';
         casaOkIcon.classList.add('d-none');
         if (!val) { autocompleteList.style.display = 'none'; return; }
-        let matches = casasFiltradas.filter(c => c.nombre.toLowerCase().includes(val));
+        const todas = casasFiltradas.filter(c => c.nombre.toLowerCase().includes(val));
+        let matches = verSinProducto ? todas : todas.filter(c => !c.sinProducto);
+        const ocultas = todas.length - matches.length;
         if (matches.length > 0) {
             autocompleteList.style.display = 'block';
             matches.forEach(match => {
@@ -607,6 +611,21 @@
         } else {
             autocompleteList.style.display = 'block';
             autocompleteList.innerHTML = '<div class="px-3 py-2 text-muted small"><i class="bi bi-emoji-frown me-1"></i> No se encontraron propiedades para esta fecha...</div>';
+        }
+        if (ocultas) {
+            if (!matches.length) autocompleteList.innerHTML = '';
+            const mas = document.createElement('a');
+            mas.className = 'dropdown-item py-2 text-wrap text-primary fw-semibold';
+            mas.href = 'javascript:void(0)';
+            mas.textContent = `Ver ${ocultas} que no usa${ocultas === 1 ? '' : 'n'} producto`;
+            mas.addEventListener('click', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                verSinProducto = true;
+                searchInput.dispatchEvent(new Event('input'));
+                searchInput.focus();
+            });
+            autocompleteList.appendChild(mas);
         }
     });
 

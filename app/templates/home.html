@@ -25,26 +25,26 @@
             <div class="card-body p-4 p-md-5 position-relative">
                 <div class="d-flex align-items-center gap-4">
                     <div>
-                        <h2 class="fw-bold text-uppercase mb-2">Registrar Visita</h2>
+                        <h2 class="fw-bold text-uppercase mb-2">Mi recorrido</h2>
                         <p class="text-light opacity-75 mb-3" style="font-size:1rem;">
-                            Cargá el trabajo de hoy: productos, observaciones y fotos.
+                            {% if not hoy_dia.total %}No tenés casas asignadas para hoy.
+                            {% elif hoy_faltan %}Tenés {{ hoy_dia.total }} casa{{ 's' if hoy_dia.total != 1 }} para hoy{% if hoy_dia.hechas %} · {{ hoy_dia.hechas }} hecha{{ 's' if hoy_dia.hechas != 1 }}{% endif %}.
+                            {% else %}Terminaste las casas de hoy.{% endif %}
                         </p>
-                        <a href="{{ url_for('visits.crear_visit') }}" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm">
-                            <i class="bi bi-plus-lg me-2"></i> Nueva Visita
+                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm {{ 'd-none' if not hoy_dia.total }}">
+                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy_dia.total and not hoy_faltan else 'Seguir recorrido' if hoy_empezado or not hoy_dia.total else 'Empezar recorrido' }}</span>
                         </a>
+                        {% if not hoy_dia.total %}
+                        <button type="button" id="recNo" class="btn btn-secondary fw-bold px-4 py-2 rounded-1 text-uppercase" disabled>
+                            <i class="bi bi-lock-fill me-1"></i> Empezar recorrido
+                        </button>
+                        {% if current_user.is_admin() %}<a href="{{ url_for('semana.casas') }}" class="btn btn-link text-white">Asignar casas</a>{% endif %}
+                        {% endif %}
                     </div>
-                    <i class="bi bi-file-earmark-text-fill text-white ms-auto" style="font-size:4rem;flex-shrink:0;opacity:0.6;"></i>
+                    <i class="bi bi-signpost-split-fill text-white ms-auto" style="font-size:4rem;flex-shrink:0;opacity:0.6;"></i>
                 </div>
             </div>
         </div>
-
-        {% if hoy_dia.total %}
-        <a href="{{ url_for('recorrido.index') }}" class="d-flex align-items-center gap-3 bg-white rounded-2 border shadow-sm text-dark p-3 mt-2">
-            <i class="bi bi-play-circle-fill fs-3 text-primary"></i>
-            <span class="flex-grow-1"><strong>Recorrido del día</strong><small class="d-block text-muted">Tenés {{ hoy_dia.total }} casa{{ 's' if hoy_dia.total != 1 }} para hoy · {{ hoy_dia.hechas }} de {{ hoy_dia.total }} hechas</small></span>
-            <i class="bi bi-chevron-right text-muted"></i>
-        </a>
-        {% endif %}
 
         {# Alertas de stock estilo D con ticker #}
         {% if sin_stock or stock_bajo %}
@@ -227,6 +227,19 @@
 </div>
 
 </div>{# /home-wrap #}
+
+{% if not hoy_dia.total %}
+<script>
+window.addEventListener('load', async () => {
+    try {
+        const c = window.RecorridoCola;
+        if (!c || !((await c.lista()).length || await c.actual())) return;
+        document.getElementById('recIr').classList.remove('d-none');
+        document.getElementById('recNo').classList.add('d-none');
+    } catch (e) {}
+});
+</script>
+{% endif %}
 
 <style>
     .hover-card {

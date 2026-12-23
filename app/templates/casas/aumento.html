@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>
+    .au-check { border: 2px solid #adb5bd; cursor: pointer; width: 1.2em; height: 1.2em; }
+    .au-casa { cursor: pointer; }
+    .au-abrir[aria-expanded="true"] .bi { transform: rotate(180deg); }
+</style>
 <div class="row justify-content-center">
     <div class="col-md-8 col-lg-7">
         
@@ -27,7 +32,7 @@
                 <div class="alert alert-warning border-0 shadow-sm d-flex align-items-center" role="alert">
                     <i class="bi bi-exclamation-triangle-fill fs-4 text-warning me-3"></i>
                     <div>
-                        <strong>Atención:</strong> Esta acción modificará los precios base de todos los clientes activos. Use el botón "Deshacer" si comete un error.
+                        <strong>Atención:</strong> Esta acción modificará los precios base de los clientes que elijas. Use el botón "Deshacer" si comete un error.
                     </div>
                 </div>
 
@@ -37,29 +42,47 @@
                     <div class="mb-4">
                         <label class="form-label fw-bold text-uppercase small text-muted">A qué clientes aplicar</label>
                         <select name="country_id" class="form-select border-primary" id="countrySelect">
-                            <option value="">A TODOS los Countries y Barrios</option>
-                            {% for country in countries %}
-                                <option value="{{ country.id }}">Solo a: {{ country.nombre }}</option>
-                            {% endfor %}
-                            <option value="personalizado">Personalizado (elegir casas)</option>
+                            <option value="">A TODOS los clientes activos</option>
+                            <option value="personalizado">Elegir barrios y casas</option>
                         </select>
                     </div>
 
                     <div id="panelPersonalizado" class="mb-4 d-none">
-                        <label class="form-label fw-bold text-uppercase small text-muted">Seleccionar casas</label>
-                        <div class="d-flex gap-2 mb-2">
-                            <input type="text" id="buscarCasaAumento" class="form-control form-control-sm" placeholder="Buscar..." style="max-width:200px">
-                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleCasas(true)">Todas</button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleCasas(false)">Ninguna</button>
-                        </div>
-                        <div class="border rounded" style="max-height:280px;overflow-y:auto;">
-                            {% for casa in casas %}
-                            <label class="d-flex align-items-center gap-2 px-3 py-2 border-bottom item-casa-aumento" style="cursor:pointer;">
-                                <input type="checkbox" name="casa_ids" value="{{ casa.id }}" class="form-check-input flex-shrink-0" style="cursor:pointer;border:2px solid #adb5bd;">
-                                <span class="small fw-semibold">{{ casa.nombre_formateado() }}</span>
-                            </label>
+                        <p class="small text-muted mb-2">Marcá uno o varios barrios: quedan todas sus casas tildadas. Tocá el nombre para abrirlo y destildar las que no aumentan.</p>
+                        <input type="search" id="buscarCasaAumento" class="form-control mb-2" placeholder="Buscar casa..." autocomplete="off" aria-label="Buscar casa">
+                        <div class="border rounded bg-white" style="max-height:420px;overflow-y:auto;">
+                            {% for country, barrios in zonas %}
+                            <div class="au-zona border-bottom" data-zona="{{ country }}">
+                                <div class="d-flex align-items-center gap-2 px-3">
+                                    <input type="checkbox" class="form-check-input au-check au-toda flex-shrink-0" aria-label="Todo {{ country }}">
+                                    <button type="button" class="au-abrir btn border-0 px-0 py-3 flex-grow-1 d-flex align-items-center text-start" aria-expanded="false">
+                                        <span class="fw-bold flex-grow-1">{{ country }}</span>
+                                        <span class="badge bg-secondary au-cuenta me-2"></span>
+                                        <i class="bi bi-chevron-down"></i>
+                                    </button>
+                                </div>
+                                <div class="au-casas d-none pb-2">
+                                    {% for barrio, casas in barrios.items() %}
+                                    <div class="au-barrio">
+                                        {% if barrios | length > 1 %}
+                                        <label class="d-flex align-items-center gap-2 ps-4 pe-3 py-2 bg-light">
+                                            <input type="checkbox" class="form-check-input au-check au-sub flex-shrink-0 mt-0">
+                                            <span class="small fw-bold text-muted">{{ barrio or 'Sin barrio' }}</span>
+                                        </label>
+                                        {% endif %}
+                                        {% for casa in casas %}
+                                        <label class="au-casa d-flex align-items-center gap-2 ps-5 pe-3 py-2">
+                                            <input type="checkbox" name="casa_ids" value="{{ casa.id }}" class="form-check-input au-check flex-shrink-0 mt-0">
+                                            <span class="small fw-semibold">{{ casa.nombre_formateado() }}</span>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
                             {% endfor %}
                         </div>
+                        <div class="alert alert-info py-2 px-3 mt-2 mb-0 small" id="auResumen"></div>
                     </div>
 
                     <div class="row g-2 mb-4">
@@ -94,7 +117,7 @@
                     </p>
 
                     <div class="d-grid gap-2">
-                        <button type="submit" class="btn btn-dark btn-lg" onclick="return confirm('¿Confirma que desea actualizar los precios?')">
+                        <button type="submit" class="btn btn-dark btn-lg">
                             APLICAR AUMENTO
                         </button>
                         <a href="{{ url_for('casas.listar_casas') }}" class="btn btn-link text-decoration-none text-muted">
@@ -183,25 +206,102 @@
     document.getElementById('anioDesde').value = d.getFullYear();
 
     const countrySelect = document.getElementById('countrySelect');
-    const panelPersonalizado = document.getElementById('panelPersonalizado');
+    const panel = document.getElementById('panelPersonalizado');
+    const buscador = document.getElementById('buscarCasaAumento');
+    const casasDe = el => [...el.querySelectorAll('[name=casa_ids]')];
+    const nombre = c => c.nextElementSibling.textContent.trim();
+    const limpio = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-    countrySelect.addEventListener('change', function() {
-        panelPersonalizado.classList.toggle('d-none', this.value !== 'personalizado');
-    });
-
-    function toggleCasas(checked) {
-        document.querySelectorAll('.item-casa-aumento').forEach(el => {
-            if (!el.classList.contains('d-none')) {
-                el.querySelector('input[type=checkbox]').checked = checked;
-            }
-        });
+    function zonasElegidas() {
+        return [...panel.querySelectorAll('.au-zona')].map(z => {
+            const cs = casasDe(z), si = cs.filter(c => c.checked);
+            return { nombre: z.dataset.zona, total: cs.length, si: si.length, no: cs.filter(c => !c.checked).map(nombre) };
+        }).filter(z => z.si);
     }
 
-    document.getElementById('buscarCasaAumento').addEventListener('input', function() {
-        const q = this.value.toLowerCase().trim();
-        document.querySelectorAll('.item-casa-aumento').forEach(el => {
-            el.classList.toggle('d-none', !el.querySelector('span').textContent.toLowerCase().includes(q));
+    const textoZona = z => z.nombre + (z.si < z.total ? ` (${z.si} de ${z.total})` : ' (todas)');
+
+    function estado(check, cs) {
+        const n = cs.filter(c => c.checked).length;
+        check.checked = n === cs.length;
+        check.indeterminate = n > 0 && n < cs.length;
+        return n;
+    }
+
+    function resumir() {
+        panel.querySelectorAll('.au-sub').forEach(s => estado(s, casasDe(s.closest('.au-barrio'))));
+        panel.querySelectorAll('.au-zona').forEach(z => {
+            const cs = casasDe(z), n = estado(z.querySelector('.au-toda'), cs), b = z.querySelector('.au-cuenta');
+            b.textContent = n ? `${n} de ${cs.length}` : cs.length;
+            b.className = `badge au-cuenta me-2 ${n ? 'bg-primary' : 'bg-secondary'}`;
+        });
+        const zs = zonasElegidas(), total = zs.reduce((t, z) => t + z.si, 0);
+        const fuera = zs.filter(z => z.no.length && z.no.length <= 15).map(z => `${z.nombre}: ${z.no.join(', ')}`);
+        const caja = document.getElementById('auResumen');
+        caja.replaceChildren();
+        const linea = (t, negrita) => {
+            const d = document.createElement('div');
+            d.textContent = t;
+            if (negrita) d.className = 'fw-bold';
+            caja.append(d);
+        };
+        linea(total ? `Aumentan ${total} casa${total === 1 ? '' : 's'}: ${zs.map(textoZona).join(', ')}` : 'Todavía no elegiste ninguna casa.', true);
+        if (fuera.length) linea(`Quedan sin aumento → ${fuera.join(' · ')}`);
+    }
+
+    function abrir(z, si) {
+        z.querySelector('.au-casas').classList.toggle('d-none', !si);
+        z.querySelector('.au-abrir').setAttribute('aria-expanded', si);
+    }
+
+    countrySelect.addEventListener('change', () => panel.classList.toggle('d-none', countrySelect.value !== 'personalizado'));
+
+    panel.addEventListener('change', ev => {
+        const t = ev.target, grupo = t.matches('.au-toda') ? t.closest('.au-zona') : t.matches('.au-sub') ? t.closest('.au-barrio') : null;
+        if (grupo) casasDe(grupo).forEach(c => { c.checked = t.checked; });
+        if (grupo || t.name === 'casa_ids') resumir();
+    });
+
+    panel.addEventListener('click', ev => {
+        const b = ev.target.closest('.au-abrir');
+        if (b) abrir(b.closest('.au-zona'), b.getAttribute('aria-expanded') !== 'true');
+    });
+
+    buscador.addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.preventDefault(); });
+    buscador.addEventListener('input', () => {
+        const q = limpio(buscador.value.trim());
+        panel.querySelectorAll('.au-zona').forEach(z => {
+            let hay = 0;
+            z.querySelectorAll('.au-casa').forEach(l => {
+                const ve = limpio(l.textContent).includes(q);
+                l.classList.toggle('d-none', !ve);
+                l.classList.toggle('d-flex', ve);
+                hay += ve;
+            });
+            z.querySelectorAll('.au-sub').forEach(s => {
+                s.parentElement.classList.toggle('d-none', !!q);
+                s.parentElement.classList.toggle('d-flex', !q);
+            });
+            z.querySelector('.au-toda').classList.toggle('invisible', !!q);
+            z.classList.toggle('d-none', !hay);
+            abrir(z, !!q);
         });
     });
+
+    document.getElementById('formAumento').addEventListener('submit', ev => {
+        let quienes = 'TODOS los clientes activos';
+        if (countrySelect.value === 'personalizado') {
+            const zs = zonasElegidas(), total = zs.reduce((t, z) => t + z.si, 0);
+            if (!total) { ev.preventDefault(); ev.stopImmediatePropagation(); alert('Elegí al menos un barrio o una casa.'); return; }
+            quienes = `${total} casa${total === 1 ? '' : 's'}: ${zs.map(textoZona).join(', ')}`;
+        }
+        const valor = ev.target.elements.valor.value;
+        if (!confirm(`¿Aplicar ${selector.value === 'porcentaje' ? valor + '%' : '$' + valor} a ${quienes}?`)) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation(); // si no, base.html desformatea el valor y al reintentar 12,5 pasa a 125
+        }
+    });
+
+    resumir();
 </script>
 {% endblock %}

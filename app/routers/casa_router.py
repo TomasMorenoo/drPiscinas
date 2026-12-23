@@ -6,6 +6,7 @@ from flask_login import login_required, current_user
 from app.decorators import admin_required, root_required
 from app import db
 from app.models import Casa, Country, Barrio
+from app.models.casa_guia import CasaGuia
 from app.models.visit import Visit
 from app.models.visit_product import VisitProduct
 from app.models.products import Product
@@ -320,6 +321,19 @@ def exportar_casas_csv():
     )
 
 
+def _resumen_seleccion(casas):
+    """Ej: ABRIL, FINCAS (9 de 10)."""
+    totales = dict(db.session.query(Casa.country_id, db.func.count(Casa.id)).filter(Casa.activo.is_(True)).group_by(Casa.country_id))
+    elegidas = {}
+    for casa in casas:
+        elegidas.setdefault(casa.country, []).append(casa)
+    partes = []
+    for country, cs in sorted(elegidas.items(), key=lambda x: x[0].nombre):
+        total = totales[country.id]
+        partes.append(country.nombre.upper() + (f" ({len(cs)} de {total})" if len(cs) < total else ""))
+    return ", ".join(partes)
+
+
 # ==========================================
 # HERRAMIENTA DE AUMENTOS GLOBALES
 # ==========================================
@@ -386,7 +400,7 @@ def herramienta_aumento():
         if count > 0:
             target = "TODOS LOS CLIENTES"
             if country_id == "personalizado":
-                target = "SELECCIÓN PERSONALIZADA"
+                target = _resumen_seleccion(casas_afectadas)
             elif country_id:
                 c_obj = Country.query.get(country_id)
                 if c_obj: target = f"COUNTRY {c_obj.nombre.upper()}"
@@ -396,6 +410,8 @@ def herramienta_aumento():
             else:
                 texto_valor = f"${format_money(valor)}"
             desc = f"Aumento Global ({texto_valor}) a {target}"
+            if len(desc) > 255:
+                desc = desc[:254] + "…"
 
             log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=count, mes_desde=mes_desde, anio_desde=anio_desde, detalles=detalles)
             db.session.add(log)
@@ -417,12 +433,15 @@ def herramienta_aumento():
             
         return redirect(url_for("casas.listar_casas"))
 
-    countries = Country.query.filter_by(activo=True).order_by(Country.nombre).all()
     hay_backup = Casa.query.filter(Casa.precio_anterior.isnot(None), Casa.precio_anterior > 0).first() is not None
     ultimos_aumentos = HistorialAumento.query.order_by(HistorialAumento.fecha.desc()).limit(15).all()
-    casas = sorted(Casa.query.filter_by(activo=True).all(), key=natural_sort_key)
+    zonas = {}
+    for casa in sorted(Casa.query.filter_by(activo=True).options(joinedload(Casa.country), joinedload(Casa.barrio)).all(), key=natural_sort_key):
+        barrio = casa.barrio.nombre if casa.barrio else ''
+        zonas.setdefault(casa.country.nombre, {}).setdefault(barrio, []).append(casa)
+    zonas = sorted(zonas.items(), key=lambda z: z[0].lower())
 
-    return render_template("casas/aumento.html", countries=countries, hay_backup=hay_backup, ultimos_aumentos=ultimos_aumentos, casas=casas)
+    return render_template("casas/aumento.html", hay_backup=hay_backup, ultimos_aumentos=ultimos_aumentos, zonas=zonas)
 
 # ==========================================
 # DETALLE DE UN AUMENTO
@@ -632,6 +651,7 @@ def editar_casa(id):
         casa.fecha_creacion = nueva_fecha_creacion
         dias_edit = request.form.getlist("dia_visita")
         casa.dia_visita = ','.join(sorted(dias_edit, key=int)) if dias_edit else None
+        casa.no_usa_producto = "no_usa_producto" in request.form
         casa.notas_empleado = request.form.get("notas_empleado", "").strip() or None
 
         if ubicacion_cambio:
@@ -658,6 +678,7 @@ def editar_casa(id):
 
     return render_template(
         "casas/edit.html",
+        guias=[g.como_dict() for g in CasaGuia.query.filter_by(casa_id=casa.id).order_by(CasaGuia.id)],
         casa=casa,
         countries=countries,
         barrios=barrios,
@@ -732,6 +753,7 @@ def crear_casa():
                     c.nombre_cliente = nombre_cliente
                 if email:
                     c.email = email
+                c.no_usa_producto = "no_usa_producto" in request.form
                 _reactivar(c, dias_sel)
                 restauradas.append(c.numero)
             db.session.flush()
@@ -769,6 +791,7 @@ def crear_casa():
                 email=email if email else None,
                 fecha_creacion=fecha_creacion_obj,
                 dia_visita=dia_visita,
+                no_usa_producto="no_usa_producto" in request.form,
                 proporcional_pendiente=proporcional,
             )
             db.session.add(nueva_casa)

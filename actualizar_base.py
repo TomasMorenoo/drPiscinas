@@ -332,6 +332,23 @@ def migrar_base_de_datos():
         _run("CREATE INDEX IF NOT EXISTS idx_parada_fecha ON paradas(fecha);")
         _run("CREATE INDEX IF NOT EXISTS idx_parada_casa ON paradas(casa_id);")
 
+        print("Casas que no usan producto...")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS no_usa_producto BOOLEAN NOT NULL DEFAULT FALSE;")
+
+        print("Guía de cada casa...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS casa_guias (
+                id SERIAL PRIMARY KEY,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                filename VARCHAR(255) NOT NULL,
+                tipo VARCHAR(10) NOT NULL,
+                nombre VARCHAR(150) NOT NULL,
+                subido_por VARCHAR(100),
+                fecha TIMESTAMP
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS idx_casa_guia_casa ON casa_guias(casa_id);")
+
         print("Listo.")
 
 if __name__ == "__main__":

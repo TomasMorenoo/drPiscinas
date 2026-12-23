@@ -5,6 +5,23 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.15.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "En el inicio, \"Registrar visita\" ahora es \"Mi recorrido\": desde ahí empezás o seguís las casas de hoy. Si no tenés casas asignadas, el botón aparece bloqueado."},
+            {"texto": "En el recorrido, el botón de información muestra la guía de cada casa: comentarios, fotos, videos y PDF."},
+            {"texto": "Al cargar una visita, la lista muestra las casas que usan producto. Las otras se ven tocando el aviso de abajo."},
+            {"texto": "Para cargar una visita suelta, entrá a Visitas y tocá Nueva visita."},
+            {"texto": "Nueva página Asignar casas: están todas las casas, con buscador y filtros. Marcás una o varias y elegís los días y quién va.", "admin": True},
+            {"texto": "En Asignar casas, entrando a un día, ordenás el recorrido de cada empleado y repartís las casas si alguien falta.", "admin": True},
+            {"texto": "Al editar un cliente podés cargar una guía para el empleado con fotos, videos o PDF.", "admin": True},
+            {"texto": "Al crear o editar un cliente podés marcar \"No usa producto\". Las casas que ya estaban cargadas quedan como que sí usan.", "admin": True},
+            {"texto": "Aumentos: marcás uno o varios barrios en la misma operación y destildás las casas que no aumentan. Antes de aplicar ves cuántas aumentan y cuáles quedan afuera.", "admin": True},
+            {"texto": "Semana ahora es solo para ver.", "admin": True},
+            {"texto": "El menú de arriba quedó más liviano: Estadísticas y Stock pasaron a \"Más\", junto con lo que estaba en Configuración.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.14.0",
         "fecha": "23/12/2026",
         "items": [

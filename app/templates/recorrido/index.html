@@ -2,9 +2,13 @@
 {% block content %}
 <style>
     #rec { max-width: 560px; margin: 0 auto 70px; padding-top: 12px; }
-    #rec .cab { background: #212529; color: #fff; border-radius: 12px; padding: 18px 20px; }
+    #rec .cab { position: relative; background: #212529; color: #fff; border-radius: 12px; padding: 18px 20px; }
     #rec .cab h1 { font-size: 1.6rem; font-weight: 800; margin: 2px 0; overflow-wrap: anywhere; }
     #rec .cab small { opacity: .75; }
+    #rec .cab.coninfo { padding-right: 78px; }
+    #recInfo { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); width: 50px; height: 50px; border-radius: 50%; border: 0; background: #ffc107; color: #212529; font-size: 1.6rem; line-height: 1; }
+    #guiaCuerpo img, #guiaCuerpo video { width: 100%; max-height: 70vh; object-fit: contain; background: #000; border-radius: 10px; }
+    #guiaCuerpo .notas { background: #fff3cd; border-radius: 10px; padding: 12px 16px; white-space: pre-line; overflow-wrap: anywhere; }
     #rec .grande { width: 100%; padding: 14px; font-weight: 700; font-size: 1.05rem; border-radius: 10px; }
     #rec .casa { display: flex; align-items: center; background: #fff; border: 1px solid #dee2e6; border-radius: 10px; margin-bottom: 8px; user-select: none; -webkit-user-select: none; }
     #rec .casa .abrir { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 14px 4px 14px 16px; font-weight: 600; color: #212529; }
@@ -29,9 +33,18 @@
         <small id="recSobre"></small>
         <h1 id="recTit"></h1>
         <small id="recSub"></small>
+        <button type="button" id="recInfo" class="d-none" data-a="info" aria-label="Ver información de la casa"><i class="bi bi-info-lg"></i></button>
     </div>
     <div id="recAviso"></div>
     <div id="recCuerpo"></div>
+</div>
+
+<div class="modal fade" id="modalGuia" tabindex="-1">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title fw-bold" id="guiaTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body" id="guiaCuerpo"></div>
+        <div class="modal-footer"><button type="button" class="btn btn-dark w-100 py-2" data-bs-dismiss="modal">Volver</button></div>
+    </div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" crossorigin="anonymous"></script>
@@ -52,6 +65,46 @@ document.addEventListener('DOMContentLoaded', () => {
     const nuevoId = () => crypto.randomUUID ? crypto.randomUUID()
         : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 
+    function infoActual() {
+        const c = paso === 'lista' ? null : ['casa', 'motivo'].includes(paso) ? casa : act;
+        if (!c) return null;
+        const id = c.casa_id || c.id, d = datos.casas.find(x => x.id === id) || c;
+        const i = { nombre: c.nombre, notas: d.notas || '', guia: d.guia || [] };
+        return i.notas || i.guia.length ? i : null;
+    }
+
+    const conLinks = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+
+    function verInfo() {
+        const i = infoActual();
+        if (!i) return;
+        $('guiaTit').textContent = i.nombre;
+        const VER = {
+            foto: g => `<img src="${esc(g.url)}" alt="${esc(g.nombre)}">`,
+            video: g => `<video src="${esc(g.url)}" controls playsinline preload="metadata"></video>`,
+            pdf: g => `<a class="btn btn-outline-dark w-100 py-2" href="${esc(g.url)}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>Abrir PDF</a>`
+        };
+        $('guiaCuerpo').innerHTML = (i.notas ? `<div class="notas mb-3">${conLinks(i.notas)}</div>` : '') +
+            i.guia.map(g => `<div class="mb-4"><p class="fw-bold mb-2">${esc(g.nombre)}</p>${VER[g.tipo](g)}</div>`).join('');
+        $('guiaCuerpo').querySelectorAll('img, video').forEach(m => m.addEventListener('error', () => {
+            const p = document.createElement('p');
+            p.className = 'text-muted';
+            p.textContent = navigator.onLine ? 'Este celular no pudo abrir el archivo.' : 'Necesitás señal para ver esto.';
+            m.replaceWith(p);
+        }));
+        bootstrap.Modal.getOrCreateInstance($('modalGuia')).show();
+    }
+    $('modalGuia').addEventListener('hide.bs.modal', () => $('guiaCuerpo').querySelectorAll('video').forEach(v => v.pause()));
+
+    const bajadas = new Set();
+    function bajarFotos() {
+        if (!navigator.onLine) return;
+        datos.casas.forEach(c => (c.guia || []).filter(g => g.tipo === 'foto' && !bajadas.has(g.url)).forEach(g => {
+            bajadas.add(g.url);
+            fetch(g.url).catch(() => bajadas.delete(g.url));
+        }));
+    }
+
     function casasOrdenadas() {
         let guardado = [];
         try { guardado = JSON.parse(localStorage.getItem(claveOrden())) || []; } catch (e) {}
@@ -68,6 +121,9 @@ document.addEventListener('DOMContentLoaded', () => {
         $('recSobre').textContent = sobre;
         $('recTit').textContent = tit;
         $('recSub').textContent = sub;
+        const info = infoActual();
+        $('recInfo').classList.toggle('d-none', !info);
+        $('recSobre').parentElement.classList.toggle('coninfo', !!info);
     }
 
     function avisoCola() {
@@ -112,6 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function verCasa() {
         cab('Próxima casa', casa.nombre, 'Cuando llegues, tocá Empezar');
         cuerpo.innerHTML = `${casa.notas ? `<div class="info mb-3"><strong>Info de la casa</strong><br>${esc(casa.notas)}</div>` : ''}
+            ${(casa.guia || []).length ? `<button type="button" class="btn btn-warning grande mb-3" data-a="info"><i class="bi bi-info-circle me-1"></i>Ver guía de la casa (${casa.guia.length})</button>` : ''}
             <p>Te vamos a pedir una foto de cómo encontraste la pileta.</p>
             <button type="button" class="btn btn-dark grande mb-2" data-a="empezar">Empezar</button>
             <button type="button" class="btn btn-outline-danger grande mb-2" data-a="nosepudo">No se pudo hacer</button>
@@ -252,6 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!j.ok) return;
             if (j.user_id !== datos.user_id) { location.reload(); return; }
             datos = j.datos;
+            bajarFotos();
             if (paso === 'lista') ver();
         } catch (e) {}
     }
@@ -260,6 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
         lista: () => { casa = null; ir('lista'); },
         casa: b => { casa = casasOrdenadas().find(c => c.id === +b.dataset.id) || casa; ir('casa'); },
         subir: () => Cola.subir(),
+        info: verInfo,
         actualizar,
         original: () => { localStorage.removeItem(claveOrden()); ver(); },
         descartar: b => { if (confirm('¿Descartar esta visita? Se pierden las fotos y los productos cargados.')) Cola.descartar(b.dataset.id); },
@@ -271,8 +330,8 @@ document.addEventListener('DOMContentLoaded', () => {
             acciones.lista();
         },
         empezar: () => {
-            act = { uuid: nuevoId(), casa_id: casa.id, nombre: casa.nombre, notas: casa.notas, fecha: datos.fecha,
-                    llegada: Date.now(), inicio: null, fin: null, fotos: {}, observaciones: '', usa: null, cant: {} };
+            act = { uuid: nuevoId(), casa_id: casa.id, nombre: casa.nombre, notas: casa.notas, guia: casa.guia, fecha: datos.fecha,
+                    llegada: Date.now(), inicio: null, fin: null, fotos: {}, observaciones: '', usa: casa.sin_producto ? false : null, cant: {} };
             ir('camara');
         },
         sacar,

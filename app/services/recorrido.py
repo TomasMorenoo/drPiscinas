@@ -6,6 +6,7 @@ from flask import current_app
 from sqlalchemy.exc import IntegrityError
 from app import db
 from app.models.casa import Casa
+from app.models.casa_guia import CasaGuia
 from app.models.configuracion import Configuracion
 from app.models.parada import Parada
 from app.models.visit import Visit
@@ -26,11 +27,14 @@ def datos(user):
     from app.routers.visit_router import productos_ordenados
     hoy = date.today()
     items = semana.del_dia(hoy, user.id)['items']
+    guias = {}
+    for g in CasaGuia.query.filter(CasaGuia.casa_id.in_([i['casa'].id for i in items])).order_by(CasaGuia.id):
+        guias.setdefault(g.casa_id, []).append(g.como_dict())
     return {
         'fecha': hoy.isoformat(),
         'user_id': user.id,
         'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(),
-                   'notas': i['casa'].notas_empleado or '', 'hecha': i['hecha'],
+                   'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
                    'motivo': i['motivo'], 'minutos': i['minutos']} for i in items],
         'productos': [{'id': p.id, 'nombre': p.nombre, 'unidad': p.unidad or ''} for p in productos_ordenados(user)],
     }

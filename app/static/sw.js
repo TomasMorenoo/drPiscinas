@@ -1,5 +1,5 @@
-const CACHE_STATIC = 'drp-static-v7';
-const CACHE_PAGES  = 'drp-pages-v7';
+const CACHE_STATIC = 'drp-static-v8';
+const CACHE_PAGES  = 'drp-pages-v8';
 
 const STATIC_ASSETS = [
   '/static/offline-visits.js',
@@ -55,6 +55,9 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
+
+  // Videos: directo a la red, para no llenar el celular ni romper la reproducción por partes
+  if (/^\/static\/uploads\/.*\.(mp4|mov|webm|avi|mkv)$/i.test(url.pathname)) return;
 
   // CDN y assets estáticos → cache-first
   if (url.hostname.includes('jsdelivr') || url.pathname.startsWith('/static/')) {

@@ -468,8 +468,8 @@ def backup_completo():
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
             zf.writestr(f"backup_{timestamp}.sql", resultado.stdout.decode('utf-8', errors='replace'))
-            uploads_dir = os.path.join(current_app.static_folder, 'uploads', 'visits')
-            if os.path.exists(uploads_dir):
+            for carpeta in ('visits', 'casas'):
+                uploads_dir = os.path.join(current_app.static_folder, 'uploads', carpeta)
                 for root_dir, _, files in os.walk(uploads_dir):
                     for file in files:
                         filepath = os.path.join(root_dir, file)
