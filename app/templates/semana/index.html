@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .sem-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+    .sem-dia { background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 12px 6px; text-align: center; color: #212529; }
+    .sem-dia .n { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+    .sem-dia .lbl { font-size: .78rem; font-weight: 700; text-transform: uppercase; }
+    .sem-dia small { display: block; font-size: .72rem; color: #6c757d; }
+    .sem-dia.hoy { border-color: #0d6efd; }
+    .sem-dia.vacio .n { color: #adb5bd; }
+    .sem-dia.sel, .sem-dia.sel small, .sem-dia.sel .n { background: #212529; color: #fff; }
+    .sem-dia.sel { border-color: #212529; }
+    .sem-casa { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid #eee; margin: 0; }
+    .sem-casa .form-check-input { width: 1.3em; height: 1.3em; margin: 0; flex-shrink: 0; }
+    .sem-casa .nom { flex: 1; min-width: 0; }
+    .sem-barra { position: sticky; bottom: 12px; z-index: 900; }
+    #sinDiaLista { max-height: 62vh; overflow-y: auto; }
+    .corto { display: none; }
+    @media (max-width: 991px) {
+        .sem-barra { bottom: 76px; }
+        #sinDiaLista { max-height: 45vh; }
+    }
+    @media (max-width: 575px) {
+        .sem-dias { gap: 4px; }
+        .sem-dia { padding: 8px 0; border-radius: 8px; }
+        .sem-dia .n { font-size: 1.25rem; }
+        .sem-dia .lbl { font-size: .68rem; }
+        .sem-dia small.extra, .largo { display: none; }
+        .corto { display: inline; }
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0">{{ 'Semana' if admin else 'Tu semana' }}</h2>
+        <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ domingo.strftime('%d/%m') }}</span>
+    </div>
+    <div class="btn-group">
+        <a href="{{ url_for('semana.index') }}" class="btn btn-sm {{ 'btn-outline-dark' if prox else 'btn-dark' }}">Esta semana</a>
+        <a href="{{ url_for('semana.index', prox=1) }}" class="btn btn-sm {{ 'btn-dark' if prox else 'btn-outline-dark' }}">Próxima</a>
+    </div>
+</div>
+
+{% if admin and sin_dia %}
+<button type="button" class="btn btn-outline-danger w-100 mb-3 d-lg-none" onclick="document.getElementById('sinDia').scrollIntoView({behavior:'smooth'})">Ver casas sin día cargado <i class="bi bi-arrow-down"></i></button>
+{% endif %}
+<div class="row g-4">
+    <div class="{{ 'col-lg-8' if admin else 'col-12' }}">
+        <div id="semMain" data-dia="{{ sel }}" data-fecha="{{ dia.fecha.isoformat() }}">
+            <div class="sem-dias mb-3">
+                {% for d in dias %}
+                <a href="{{ url_for('semana.index', dia=d.dia, prox=1 if prox else None) }}" data-ir
+                   class="sem-dia {{ 'sel' if d.dia == sel }} {{ 'hoy' if d.fecha == hoy }} {{ 'vacio' if not d.total }}">
+                    <div class="lbl"><span class="largo">{{ d.nombre }}</span><span class="corto">{{ d.nombre[:3] }}</span></div>
+                    <small>{{ 'Hoy' if d.fecha == hoy else d.fecha.strftime('%d/%m') }}</small>
+                    <div class="n">{{ d.total }}</div>
+                    <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif admin and d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
+                </a>
+                {% endfor %}
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="fw-bold mb-0">{{ dia.nombre }} {{ dia.fecha.strftime('%d/%m') }}</h5>
+                <span class="text-muted small">{{ dia.hechas }} de {{ dia.total }} hechas</span>
+            </div>
+
+            {% if admin %}
+            {% for uid in dia.faltaron if uid in nombres %}
+            <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
+                <span><strong>{{ nombres[uid] }}</strong> faltó. Sus casas se repartieron solo por este día.</span>
+                {% if dia.fecha >= hoy %}
+                <button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-deshacer="{{ uid }}">Deshacer</button>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% endif %}
+
+            {% for g in grupos %}
+            <div class="card border-0 shadow-sm mb-3 grupo">
+                <div class="card-header bg-white border-0 py-3 d-flex align-items-center gap-2">
+                    {% if admin %}<input type="checkbox" class="form-check-input m-0" style="width:1.3em;height:1.3em;" data-todas aria-label="Marcar todas las de {{ g.nombre }}">{% endif %}
+                    <span class="fw-bold {{ 'text-danger' if g.id is none }}">{{ g.nombre }}</span>
+                    <span class="badge bg-secondary">{{ g['items'] | length }}</span>
+                    {% if admin and g.id is not none and g.pendientes and dia.fecha >= hoy %}
+                    <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}">Faltó{{ ' hoy' if dia.fecha == hoy }}</button>
+                    {% endif %}
+                </div>
+                {% for i in g['items'] %}
+                <label class="sem-casa">
+                    {% if admin %}<input type="checkbox" class="form-check-input" data-casa="{{ i.casa.id }}">{% endif %}
+                    <span class="nom">
+                        <span class="fw-semibold d-block text-truncate">{{ i.casa.nombre_formateado() }}</span>
+                        {% if i.de_user_id %}<small class="text-muted">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
+                    </span>
+                    {% if i.hecha %}
+                    <span class="badge bg-success">Hecha</span>
+                    {% elif dia.fecha == hoy %}
+                    <a href="{{ url_for('visits.crear_visit', casa_id=i.casa.id) }}" class="btn btn-sm {{ 'btn-outline-secondary' if admin else 'btn-dark' }} text-nowrap">Cargar visita</a>
+                    {% endif %}
+                </label>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5">
+                {{ 'No hay casas para este día.' if admin else 'No tenés casas asignadas este día.' }}
+            </div></div>
+            {% endfor %}
+
+            {% if admin %}
+            <div class="sem-barra card border-dark shadow d-none" id="barra">
+                <div class="card-body p-2 d-flex align-items-center gap-2">
+                    <span class="fw-bold text-nowrap ps-1"><span id="barraN">0</span> <span class="largo">marcadas</span></span>
+                    <select class="form-select" id="barraUser" aria-label="Asignar a">
+                        <option value="">¿Quién va los {{ dia.nombre | lower }}?</option>
+                        {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
+                        <option value="0">Dejar sin asignar</option>
+                    </select>
+                    <button type="button" class="btn btn-dark" id="barraOk">Asignar</button>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if admin %}
+    <div class="col-lg-4" id="sinDia" style="scroll-margin-top:70px;">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white border-0 pt-3">
+                <h5 class="fw-bold mb-2">Casas sin día <span class="badge bg-danger" id="sinDiaN">{{ sin_dia | length }}</span></h5>
+                <input type="search" class="form-control" id="sinDiaBuscar" placeholder="Buscar casa..." autocomplete="off">
+            </div>
+            <div id="sinDiaLista" class="list-group list-group-flush mt-2">
+                {% for c in sin_dia %}
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" data-sindia="{{ c.id }}" data-nombre="{{ c.nombre_formateado() }}">
+                    <span class="text-truncate">{{ c.nombre_formateado() }}</span><i class="bi bi-calendar-plus text-muted"></i>
+                </button>
+                {% else %}
+                <div class="text-center text-muted py-4">Todas las casas tienen día.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% if admin %}
+<div class="modal fade" id="modalDias" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formDias">
+        <div class="modal-header"><h5 class="modal-title fw-bold" id="diasCasa"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+            <p class="fw-bold mb-2">¿Qué días se visita?</p>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                {% for n in dias_nombres %}
+                <input type="checkbox" class="btn-check" name="dias" value="{{ loop.index0 }}" id="sd{{ loop.index0 }}" autocomplete="off">
+                <label class="btn btn-outline-primary px-3 py-2" for="sd{{ loop.index0 }}">{{ n[:3] }}</label>
+                {% endfor %}
+            </div>
+            <label class="fw-bold mb-2" for="diasUser">¿Quién va? <span class="fw-normal text-muted">(opcional)</span></label>
+            <select class="form-select" id="diasUser">
+                <option value="">Sin asignar</option>
+                {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2">Guardar</button></div>
+    </form></div>
+</div>
+
+<div class="modal fade" id="modalFalto" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formFalto">
+        <div class="modal-header"><h5 class="modal-title fw-bold" id="faltoTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+            <p class="mb-2" id="faltoTxt"></p>
+            {% for p in gente %}
+            <div class="form-check py-1" data-persona="{{ p.id }}">
+                <input class="form-check-input" type="checkbox" name="van" value="{{ p.id }}" id="van{{ p.id }}">
+                <label class="form-check-label w-100" for="van{{ p.id }}">{{ p.username }}</label>
+            </div>
+            {% endfor %}
+            <small class="text-muted">Si marcás a más de uno, se reparten en partes iguales. La semana que viene vuelve todo a la normalidad.</small>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2">Repartir casas</button></div>
+    </form></div>
+</div>
+{% endif %}
+
+<div class="position-fixed top-0 start-50 translate-middle-x p-3" style="z-index:2000;"><div class="toast border-0 text-white" id="semToast" role="status"><div class="toast-body fw-semibold"></div></div></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const $ = id => document.getElementById(id);
+    const admin = {{ admin | tojson }};
+    const main = () => $('semMain');
+    const marcadas = () => [...main().querySelectorAll('[data-casa]:checked')].map(c => +c.dataset.casa);
+
+    function avisar(msg, ok) {
+        const t = $('semToast');
+        t.classList.toggle('bg-success', ok);
+        t.classList.toggle('bg-danger', !ok);
+        t.querySelector('.toast-body').textContent = msg;
+        bootstrap.Toast.getOrCreateInstance(t, { delay: ok ? 2500 : 5000 }).show();
+    }
+
+    function filtrar() {
+        const q = $('sinDiaBuscar').value.trim().toLowerCase();
+        document.querySelectorAll('[data-sindia]').forEach(b => {
+            const ve = b.dataset.nombre.toLowerCase().includes(q);
+            b.classList.toggle('d-none', !ve);
+            b.classList.toggle('d-flex', ve);
+        });
+    }
+
+    let pedido = 0;
+    async function refrescar(url) {
+        const n = ++pedido;
+        const r = await fetch(url || location.href);
+        const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+        if (n !== pedido) return;
+        const nuevo = doc.getElementById('semMain');
+        if (!r.ok || !nuevo) { location.href = url || location.href; return; }
+        main().replaceWith(nuevo);
+        if (url) history.replaceState(null, '', url);
+        if (admin) {
+            const top = $('sinDiaLista').scrollTop;
+            $('sinDiaLista').innerHTML = doc.getElementById('sinDiaLista').innerHTML;
+            $('sinDiaN').textContent = doc.getElementById('sinDiaN').textContent;
+            filtrar();
+            $('sinDiaLista').scrollTop = top;
+        }
+    }
+
+    async function enviar(accion, datos, boton) {
+        if (boton) boton.disabled = true;
+        try {
+            const r = await fetch('/semana/' + accion, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+                body: JSON.stringify(datos)
+            });
+            const j = await r.json();
+            avisar(j.mensaje, j.ok);
+            if (j.ok) await refrescar();
+            return j.ok;
+        } catch (e) {
+            avisar('No se pudo guardar. Revisá la conexión y probá de nuevo.', false);
+            return false;
+        } finally {
+            if (boton) boton.disabled = false;
+        }
+    }
+
+    document.addEventListener('click', ev => {
+        const ir = ev.target.closest('[data-ir]');
+        if (ir && !ev.ctrlKey && !ev.metaKey) {
+            ev.preventDefault();
+            refrescar(ir.href).catch(() => { location.href = ir.href; });
+        }
+    });
+    if (!admin) return;
+
+    let casaDias = null, ausente = null;
+    const mDias = bootstrap.Modal.getOrCreateInstance($('modalDias'));
+    const mFalto = bootstrap.Modal.getOrCreateInstance($('modalFalto'));
+
+    document.addEventListener('change', ev => {
+        if (ev.target.matches('[data-todas]'))
+            ev.target.closest('.grupo').querySelectorAll('[data-casa]').forEach(c => { c.checked = ev.target.checked; });
+        if (ev.target.matches('[data-todas],[data-casa]')) {
+            const n = marcadas().length;
+            $('barraN').textContent = n;
+            $('barra').classList.toggle('d-none', !n);
+        }
+    });
+
+    document.addEventListener('click', ev => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.id === 'barraOk') {
+            const u = $('barraUser').value;
+            if (u === '') { avisar('Elegí quién va.', false); return; }
+            enviar('asignar', { casas: marcadas(), dia: +main().dataset.dia, user_id: +u || null }, b);
+        } else if (b.dataset.sindia) {
+            casaDias = +b.dataset.sindia;
+            const quien = $('diasUser').value;
+            $('formDias').reset();
+            $('diasUser').value = quien;
+            $('diasCasa').textContent = b.dataset.nombre;
+            mDias.show();
+        } else if (b.dataset.falto) {
+            ausente = +b.dataset.falto;
+            const fuera = [ausente, ...[...main().querySelectorAll('[data-deshacer]')].map(x => +x.dataset.deshacer)];
+            $('formFalto').reset();
+            document.querySelectorAll('[data-persona]').forEach(p => p.classList.toggle('d-none', fuera.includes(+p.dataset.persona)));
+            $('faltoTit').textContent = 'Faltó ' + b.dataset.nombre;
+            $('faltoTxt').textContent = `Tiene ${b.dataset.n} casa${b.dataset.n === '1' ? '' : 's'} sin hacer. ¿Quién va?`;
+            mFalto.show();
+        } else if (b.dataset.deshacer) {
+            enviar('deshacer-falta', { fecha: main().dataset.fecha, user_id: +b.dataset.deshacer }, b);
+        }
+    });
+
+    $('formDias').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const dias = [...ev.target.querySelectorAll('[name=dias]:checked')].map(i => +i.value);
+        if (!dias.length) { avisar('Elegí al menos un día.', false); return; }
+        if (await enviar('dias', { casa: casaDias, dias, user_id: +$('diasUser').value || null }, ev.submitter)) mDias.hide();
+    });
+
+    $('formFalto').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const van = [...ev.target.querySelectorAll('[name=van]:checked')].map(i => +i.value);
+        if (!van.length) { avisar('Elegí quién va.', false); return; }
+        if (await enviar('falto', { fecha: main().dataset.fecha, user_id: ausente, van }, ev.submitter)) mFalto.hide();
+    });
+
+    $('sinDiaBuscar').addEventListener('input', filtrar);
+});
+</script>
+{% endblock %}

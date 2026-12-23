@@ -5,6 +5,17 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.13.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "Nueva página Semana: ves de lunes a domingo qué casas tenés asignadas cada día y cuáles ya están hechas."},
+            {"texto": "El inicio te avisa cuántas casas tenés asignadas para hoy."},
+            {"texto": "En Semana marcás las casas de un día y elegís quién va. Queda así todas las semanas hasta que lo cambies.", "admin": True},
+            {"texto": "Si alguien falta, con el botón \"Faltó hoy\" repartís sus casas entre los demás solo por ese día.", "admin": True},
+            {"texto": "Al costado de Semana aparecen las casas activas sin día cargado: tocás una, elegís los días y listo.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.12.0",
         "fecha": "17/12/2026",
         "items": [

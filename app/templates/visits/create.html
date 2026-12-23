@@ -570,6 +570,15 @@
 
     actualizarCasasFiltradas();
 
+    const casaInicial = casasFiltradas.find(c => c.id === new URLSearchParams(location.search).get('casa_id'));
+    if (casaInicial) {
+        const dec = document.createElement('textarea');
+        dec.innerHTML = casaInicial.nombre;
+        searchInput.value = dec.value;
+        hiddenInput.value = casaInicial.id;
+        casaOkIcon.classList.remove('d-none');
+    }
+
     searchInput.addEventListener('input', function() {
         bypassDuplicateCheck = false;
         const val = this.value.toLowerCase();

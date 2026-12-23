@@ -282,6 +282,28 @@ def migrar_base_de_datos():
             db.session.rollback()
             print(f"  WARN: {e}")
 
+        print("Semana: asignaciones por día y reemplazos por fecha...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS asignaciones (
+                id SERIAL PRIMARY KEY,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                dia INTEGER NOT NULL,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                CONSTRAINT uq_asignacion_casa_dia UNIQUE (casa_id, dia)
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS idx_asignacion_user ON asignaciones(user_id);")
+        _run("""
+            CREATE TABLE IF NOT EXISTS reemplazos (
+                id SERIAL PRIMARY KEY,
+                fecha DATE NOT NULL,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                de_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                CONSTRAINT uq_reemplazo_fecha_casa UNIQUE (fecha, casa_id)
+            );
+        """)
+
         print("Listo.")
 
 if __name__ == "__main__":

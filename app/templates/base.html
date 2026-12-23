@@ -269,6 +269,11 @@
                     <a class="nav-link" href="{{ url_for('visits.listar_visits') }}"><i class="bi bi-calendar-check"></i> Visitas</a>
                 </li>
                 
+                {% if current_user.is_authenticated %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i> Semana</a>
+                </li>
+                {% endif %}
                 {% if current_user.is_authenticated and current_user.is_admin() %}
                 <li class="nav-item">
                     <a class="nav-link" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i> Panel de Control</a>
@@ -386,6 +391,7 @@
 
     <div class="drawer-grid">
         {% if current_user.is_admin() %}
+        <a class="drawer-cell" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i>Semana</a>
         <a class="drawer-cell" href="{{ url_for('estadisticas.index') }}"><i class="bi bi-bar-chart"></i>Estadísticas</a>
         <a class="drawer-cell" href="{{ url_for('stock.index') }}"><i class="bi bi-boxes"></i>Stock</a>
         <a class="drawer-cell" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill"></i>Catálogo</a>
@@ -415,6 +421,14 @@
        href="{{ url_for('dashboard.index') }}">
         <i class="bi bi-speedometer2"></i>
         <span>Panel</span>
+    </a>
+    {% endif %}
+
+    {% if not current_user.is_admin() %}
+    <a class="tab-item {% if request.endpoint and request.endpoint.startswith('semana.') %}active{% endif %}"
+       href="{{ url_for('semana.index') }}">
+        <i class="bi bi-calendar-week"></i>
+        <span>Semana</span>
     </a>
     {% endif %}
 

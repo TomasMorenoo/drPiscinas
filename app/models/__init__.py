@@ -15,3 +15,4 @@ from app.models.movimiento_stock import MovimientoStock
 from app.models.push_subscription import PushSubscription
 from app.models.visit_media import VisitMedia
 from app.models.servicio import Servicio, VisitServicio
+from app.models.asignacion import Asignacion, Reemplazo

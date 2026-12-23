@@ -66,6 +66,7 @@ def create_app():
     from app.routers.config_router import config_bp
     from app.routers.stock_router import stock_bp
     from app.routers.servicio_router import servicio_bp
+    from app.routers.semana_router import semana_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -83,6 +84,7 @@ def create_app():
     app.register_blueprint(config_bp)
     app.register_blueprint(stock_bp)
     app.register_blueprint(servicio_bp)
+    app.register_blueprint(semana_bp)
 
     # --- GLOBALES JINJA2 ---
     from app.utils import MESES_CORTO, MESES_LARGO, nombre_mes
@@ -135,7 +137,7 @@ def create_app():
 
                 app_name        = Configuracion.get('app_name', 'Dr. Piscinas')
                 app_description = Configuracion.get('app_description', 'Sistema de gestión de piletas')
-                app_version     = Configuracion.get('app_version', 'V2.12.0')
+                app_version     = Configuracion.get('app_version', 'V2.13.0')
                 footer_texto    = Configuracion.get('footer_texto', '')
                 footer_contacto = Configuracion.get('footer_contacto', '')
                 wa_numero_error = Configuracion.get('wa_numero_error', '')
@@ -145,7 +147,7 @@ def create_app():
                 login_image     = False
                 app_name        = 'Dr. Piscinas'
                 app_description = 'Sistema de gestión de piletas'
-                app_version     = 'V2.12.0'
+                app_version     = 'V2.13.0'
                 footer_texto    = ''
                 footer_contacto = ''
                 wa_numero_error = ''
