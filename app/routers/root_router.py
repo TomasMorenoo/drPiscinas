@@ -1,6 +1,8 @@
 import io
 import os
+import re
 import subprocess
+import sys
 import threading
 import tempfile
 from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify, Response, send_file, abort, current_app
@@ -59,72 +61,87 @@ END $$;
 """
 
 
-# La tabla de detalle depende de historial_aumentos: si no se borra antes, un backup
-# que no la incluye no puede reemplazar el historial. Se vuelve a crear al terminar.
-_DROP_DETALLE_SQL = b"DROP TABLE IF EXISTS public.historial_aumentos_detalle;"
-_CREAR_DETALLE_SQL = b"""
-CREATE TABLE IF NOT EXISTS public.historial_aumentos_detalle (
-    id SERIAL PRIMARY KEY,
-    aumento_id INTEGER NOT NULL REFERENCES public.historial_aumentos(id) ON DELETE CASCADE,
-    casa_id INTEGER NOT NULL,
-    casa_nombre VARCHAR(200) NOT NULL,
-    cliente VARCHAR(100),
-    precio_viejo NUMERIC(10,2) NOT NULL,
-    precio_nuevo NUMERIC(10,2) NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_historial_aumentos_detalle_aumento_id
-    ON public.historial_aumentos_detalle (aumento_id);
+# Borra todas las tablas, también las que el backup no conoce (creadas en versiones más nuevas):
+# si quedan, sus claves foráneas impiden reemplazar casas, users, etc.
+_DROP_ALL_SQL = b"""
+DO $$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+    LOOP
+        EXECUTE format('DROP TABLE IF EXISTS public.%I CASCADE', r.tablename);
+    END LOOP;
+    FOR r IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'
+    LOOP
+        EXECUTE format('DROP SEQUENCE IF EXISTS public.%I CASCADE', r.sequencename);
+    END LOOP;
+END $$;
 """
+
+# Líneas del encabezado que fallan entre versiones de Postgres o con otro usuario de base, y no aportan datos.
+_LINEAS_OMITIDAS = re.compile(
+    rb"^(SET transaction_timeout = .*;|ALTER [^\n]* OWNER TO [^\n]*;|(CREATE|DROP) SCHEMA (IF EXISTS |IF NOT EXISTS )?public;)[ \t\r]*$",
+    re.MULTILINE)
+
+
+def _sin_datos(sql):
+    """Separa los bloques COPY para no tocar los datos al omitir líneas."""
+    partes = re.split(rb"(^COPY [^\n]* FROM stdin;\r?\n.*?^\\\.\r?$)", sql, flags=re.MULTILINE | re.DOTALL)
+    return b"".join(p if i % 2 else _LINEAS_OMITIDAS.sub(b"", p) for i, p in enumerate(partes))
+
+
+def _primer_error(stderr):
+    texto = stderr.decode("utf-8", errors="replace")
+    return next((l.split("ERROR:", 1)[1].strip() for l in texto.splitlines() if "ERROR:" in l), texto.strip())[:300]
 
 
 def _run_restore_bg(sql_path, cmd, env):
-    """Ejecuta psql en background y actualiza _restore_state."""
+    """Restaura en una sola transacción (si algo falla no cambia nada) y después aplica las migraciones."""
     global _restore_state
+
+    def terminar(status, message=""):
+        global _restore_state
+        with _restore_lock:
+            _restore_state = {"status": status, "message": message}
+
     try:
         with open(sql_path, "rb") as f:
             sql_content = f.read()
 
-        subprocess.run(cmd, input=_DROP_DETALLE_SQL, capture_output=True, env=env, timeout=30)
+        if b"-- PostgreSQL database dump\n" in sql_content.replace(b"\r", b"") and b"-- PostgreSQL database dump complete" not in sql_content:
+            terminar("error", "El backup está incompleto (se cortó la descarga). No se restauró nada.")
+            return
 
-        # Si el backup no trae DROP TABLE (backup viejo o de GDrive sin --clean),
-        # vaciamos todas las tablas primero para que los INSERTs no fallen en duplicados.
-        has_drop = b"DROP TABLE" in sql_content or b"drop table" in sql_content
-        if not has_drop:
-            pre = subprocess.run(
-                cmd, input=_TRUNCATE_ALL_SQL, capture_output=True, env=env, timeout=30
-            )
-            if pre.returncode != 0:
-                err = pre.stderr.decode("utf-8", errors="replace")
-                with _restore_lock:
-                    _restore_state = {"status": "error", "message": f"Error al limpiar tablas: {err[:200]}"}
-                return
-
-        # Deshabilitar FK triggers durante el restore para evitar errores de orden
-        # (el backup puede copiar abonos antes que casas, etc.)
-        # session_replication_role = replica requiere superusuario (drPiscinas lo es en Docker).
-        sql_wrapped = (
+        trae_tablas = re.search(rb"^CREATE TABLE ", sql_content, re.MULTILINE | re.IGNORECASE)
+        # session_replication_role = replica evita errores por el orden de las claves foráneas.
+        # Requiere superusuario (drPiscinas lo es en Docker).
+        sql = (
             b"SET session_replication_role = replica;\n"
-            + sql_content
+            + (_DROP_ALL_SQL if trae_tablas else _TRUNCATE_ALL_SQL)
+            + _sin_datos(sql_content)
             + b"\nSET session_replication_role = DEFAULT;\n"
         )
-
-        resultado = subprocess.run(
-            cmd, input=sql_wrapped, capture_output=True, env=env, timeout=600
-        )
-        subprocess.run(cmd, input=_CREAR_DETALLE_SQL, capture_output=True, env=env, timeout=30)
+        estricto = cmd + ["-X", "-q", "-1", "-v", "ON_ERROR_STOP=1"]
+        for intento in range(3):
+            resultado = subprocess.run(estricto, input=sql, capture_output=True, env=env, timeout=600)
+            if b"deadlock detected" not in resultado.stderr:
+                break
         if resultado.returncode != 0:
-            error_msg = resultado.stderr.decode("utf-8", errors="replace")
-            with _restore_lock:
-                _restore_state = {"status": "error", "message": error_msg[:300]}
+            terminar("error", f"No se restauró nada, la base quedó como estaba. Motivo: {_primer_error(resultado.stderr)}")
             return
+
+        raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        mig = subprocess.run([sys.executable, "actualizar_base.py"], cwd=raiz, capture_output=True, env=env, timeout=300)
 
         # Resetear secuencias para evitar UniqueViolation en futuros INSERTs
         subprocess.run(
             cmd, input=_RESET_SEQUENCES_SQL, capture_output=True, env=env, timeout=30
         )
 
-        with _restore_lock:
-            _restore_state = {"status": "ok", "message": ""}
+        if mig.returncode != 0:
+            terminar("error", "Los datos se restauraron, pero falló la actualización de la base. Reiniciá la app.")
+            return
+        terminar("ok")
 
     except subprocess.TimeoutExpired:
         with _restore_lock:
