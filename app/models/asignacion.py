@@ -12,6 +12,7 @@ class Asignacion(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     casa_id = db.Column(db.Integer, db.ForeignKey("casas.id", ondelete="CASCADE"), nullable=False)
     dia = db.Column(db.Integer, nullable=False)
+    orden = db.Column(db.Integer, nullable=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
 
 

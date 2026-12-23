@@ -39,9 +39,9 @@
         </div>
 
         {% if hoy_dia.total %}
-        <a href="{{ url_for('semana.index') }}" class="d-flex align-items-center gap-3 bg-white rounded-2 border shadow-sm text-dark p-3 mt-2">
-            <i class="bi bi-calendar-week fs-4 text-primary"></i>
-            <span class="flex-grow-1"><strong>Tenés {{ hoy_dia.total }} casa{{ 's' if hoy_dia.total != 1 }} para hoy</strong><small class="d-block text-muted">{{ hoy_dia.hechas }} de {{ hoy_dia.total }} hechas</small></span>
+        <a href="{{ url_for('recorrido.index') }}" class="d-flex align-items-center gap-3 bg-white rounded-2 border shadow-sm text-dark p-3 mt-2">
+            <i class="bi bi-play-circle-fill fs-3 text-primary"></i>
+            <span class="flex-grow-1"><strong>Recorrido del día</strong><small class="d-block text-muted">Tenés {{ hoy_dia.total }} casa{{ 's' if hoy_dia.total != 1 }} para hoy · {{ hoy_dia.hechas }} de {{ hoy_dia.total }} hechas</small></span>
             <i class="bi bi-chevron-right text-muted"></i>
         </a>
         {% endif %}

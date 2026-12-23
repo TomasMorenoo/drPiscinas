@@ -632,6 +632,7 @@ def editar_casa(id):
         casa.fecha_creacion = nueva_fecha_creacion
         dias_edit = request.form.getlist("dia_visita")
         casa.dia_visita = ','.join(sorted(dias_edit, key=int)) if dias_edit else None
+        casa.notas_empleado = request.form.get("notas_empleado", "").strip() or None
 
         if ubicacion_cambio:
             registrar_auditoria(

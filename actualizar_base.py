@@ -304,6 +304,34 @@ def migrar_base_de_datos():
             );
         """)
 
+        print("Recorrido: orden, info para el empleado, tiempos y fotos...")
+        _run("ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS orden INTEGER;")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS notas_empleado TEXT;")
+        _run("ALTER TABLE visit_media ADD COLUMN IF NOT EXISTS momento VARCHAR(10);")
+        _run("""
+            CREATE TABLE IF NOT EXISTS paradas (
+                id SERIAL PRIMARY KEY,
+                uuid VARCHAR(36) NOT NULL UNIQUE,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                visit_id INTEGER REFERENCES visits(id) ON DELETE SET NULL,
+                fecha DATE NOT NULL,
+                estado VARCHAR(15) NOT NULL,
+                motivo VARCHAR(200),
+                orden_plan INTEGER,
+                orden_elegido INTEGER,
+                llegada TIMESTAMP,
+                inicio TIMESTAMP,
+                fin TIMESTAMP,
+                cierre TIMESTAMP NOT NULL,
+                segundos INTEGER,
+                sin_senal BOOLEAN NOT NULL DEFAULT FALSE,
+                subida_en TIMESTAMP NOT NULL
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS idx_parada_fecha ON paradas(fecha);")
+        _run("CREATE INDEX IF NOT EXISTS idx_parada_casa ON paradas(casa_id);")
+
         print("Listo.")
 
 if __name__ == "__main__":

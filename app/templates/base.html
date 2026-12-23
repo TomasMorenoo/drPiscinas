@@ -537,7 +537,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         const _doCache = function() {
                             sw.postMessage({ type: 'CACHE_ALL', urls: [
                                 '/', '/visits/', '/visits', '/visits/create',
-                                '/casas/', '/dashboard/', '/estadisticas/', '/stock/'
+                                '/casas/', '/dashboard/', '/estadisticas/', '/stock/', '/recorrido/'
                             ]});
                         };
                         if (sw.state === 'activated') {
@@ -635,6 +635,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 {% if current_user.is_authenticated %}
 <script src="{{ url_for('static', filename='offline-visits.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='recorrido-cola.js') }}?v=1"></script>
+<script>if (window.RecorridoCola) RecorridoCola.iniciar({{ current_user.id | tojson if current_user.is_authenticated else 'null' }});</script>
 {% endif %}
 
 {% if novedades_version %}

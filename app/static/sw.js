@@ -1,8 +1,9 @@
-const CACHE_STATIC = 'drp-static-v6';
-const CACHE_PAGES  = 'drp-pages-v6';
+const CACHE_STATIC = 'drp-static-v7';
+const CACHE_PAGES  = 'drp-pages-v7';
 
 const STATIC_ASSETS = [
   '/static/offline-visits.js',
+  '/static/recorrido-cola.js',
   '/static/DRPiscinas2.png',
   '/static/manifest.json',
   '/static/drpiscina-192.png',
@@ -12,6 +13,7 @@ const STATIC_ASSETS = [
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js',
+  'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js',
 ];
 
 // ── Install ───────────────────────────────────────────────────────────────────
@@ -39,7 +41,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
   // Script de lógica offline → network-first con fallback a cache (permite actualizar lógica sin desinstalar PWA)
-  if (url.pathname.includes('offline-visits.js')) {
+  if (/\/(offline-visits|recorrido-cola)\.js$/.test(url.pathname)) {
     e.respondWith(
       fetch(e.request)
         .then(r => {
@@ -49,7 +51,7 @@ self.addEventListener('fetch', e => {
           }
           return r;
         })
-        .catch(() => caches.match(e.request))
+        .catch(() => caches.match(e.request, { ignoreSearch: true }))
     );
     return;
   }
@@ -58,7 +60,7 @@ self.addEventListener('fetch', e => {
   if (url.hostname.includes('jsdelivr') || url.pathname.startsWith('/static/')) {
     e.respondWith(
       caches.match(e.request).then(cached => cached || fetch(e.request).then(r => {
-        if (r.ok) caches.open(CACHE_STATIC).then(c => c.put(e.request, r.clone()));
+        if (r.ok) { const clone = r.clone(); caches.open(CACHE_STATIC).then(c => c.put(e.request, clone)); }
         return r;
       }))
     );
@@ -69,7 +71,7 @@ self.addEventListener('fetch', e => {
   if (url.hostname.includes('bootstrapcdn') || url.pathname.includes('/font/')) {
     e.respondWith(
       caches.match(e.request).then(cached => cached || fetch(e.request).then(r => {
-        if (r.ok) caches.open(CACHE_STATIC).then(c => c.put(e.request, r.clone()));
+        if (r.ok) { const clone = r.clone(); caches.open(CACHE_STATIC).then(c => c.put(e.request, clone)); }
         return r;
       }))
     );
@@ -81,7 +83,8 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       fetch(e.request, { credentials: 'include' }).then(r => {
         if (r.ok) {
-          caches.open(CACHE_PAGES).then(c => c.put(e.request, r.clone()));
+          const clone = r.clone();
+          caches.open(CACHE_PAGES).then(c => c.put(e.request, clone));
         }
         return r;
       }).catch(async () => {

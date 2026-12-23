@@ -41,6 +41,7 @@ def index():
         domingo=lunes + timedelta(days=6), admin=admin, gente=gente, grupos=grupos, nombres=nombres,
         sin_dia=[c for c in svc.casas_vigentes() if not svc.dias_de(c)] if admin else [],
         dias_nombres=svc.DIAS,
+        mias_hoy=dia['fecha'] == hoy and any(i['user_id'] == current_user.id and not i['hecha'] for i in dia['items']),
     )
 
 
@@ -77,6 +78,15 @@ def asignar():
         registrar_auditoria(current_user.username, 'ASIGNAR_CASAS',
                             f"{svc.DIAS[dia]} → {quien}: {', '.join(c.nombre_formateado() for c in casas)}")
         return f"{_plural(len(casas))} de los {svc.DIAS[dia].lower()}: {quien}."
+    return _accion(f)
+
+
+@semana_bp.route("/orden", methods=["POST"])
+@login_required
+def orden():
+    def f(d):
+        svc.ordenar(int(d['dia']), int(d['user_id']), [int(i) for i in d['casas']])
+        return "Orden guardado."
     return _accion(f)
 
 

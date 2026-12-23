@@ -9,6 +9,7 @@ class VisitMedia(db.Model):
     filename = db.Column(db.String(255), nullable=False)
     tipo = db.Column(db.String(10), nullable=False)  # 'foto' o 'video'
     subido_por = db.Column(db.String(100))
+    momento = db.Column(db.String(10), nullable=True)  # 'antes' o 'despues' si vino del recorrido
     fecha = db.Column(db.DateTime, default=datetime.utcnow)
 
     visit = db.relationship("Visit", backref="media")

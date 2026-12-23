@@ -5,6 +5,20 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.14.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "Recorrido del día: ves tus casas de hoy en orden y las podés subir o bajar arrastrando."},
+            {"texto": "En cada casa sacás una foto al llegar y otra al terminar, y cargás observaciones y productos en el mismo paso."},
+            {"texto": "Si no se pudo hacer una casa, lo marcás con el motivo."},
+            {"texto": "Si no hay señal, la visita y las fotos quedan en el celular y se suben solas cuando vuelve."},
+            {"texto": "En Semana arrastrás las casas de cada empleado para darle el orden del recorrido, y ves cuánto tardó en cada una o por qué no se pudo.", "admin": True},
+            {"texto": "Al editar un cliente podés cargar \"Info para el empleado\" (perro, llave de paso, etc.), que se ve en el recorrido.", "admin": True},
+            {"texto": "Las fotos del recorrido se borran solas a los 3 meses. La visita y los tiempos quedan.", "admin": True},
+            {"texto": "Restaurar un backup ahora reemplaza todos los datos. Si el archivo falla, avisa y la base queda como estaba.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.13.0",
         "fecha": "23/12/2026",
         "items": [

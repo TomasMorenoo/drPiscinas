@@ -47,6 +47,22 @@ def _cargar_productos(visit_id, pares, usuario):
             mover_stock(prod.id, -cant, 'visita', usuario, visit_id=visit_id)
 
 
+def productos_ordenados(user):
+    q = Product.query.filter_by(activo=True)
+    if user.username != 'root':
+        q = q.filter(db.func.lower(Product.nombre) != 'deuda')
+    _trim = db.func.trim(Product.nombre)
+    _priority = case(
+        (db.or_(_trim.ilike('pastilla de cloro'), _trim.ilike('pastillas de cloro')), 0),
+        (_trim.ilike('clarificador'), 1),
+        (_trim.ilike('granulado'), 2),
+        (_trim.ilike('granulado lento'), 3),
+        (_trim.ilike('granulado rapido'), 4),
+        else_=5
+    )
+    return q.order_by(_priority, Product.nombre).all()
+
+
 def _visita_duplicada(casa_id, fecha, product_ids, excluir_id=None):
     """Visita del mismo día que choca: comparten algún producto, o ninguna de las dos tiene productos."""
     nuevos = {int(p) for p in product_ids if str(p).isdigit()}
@@ -259,19 +275,7 @@ def crear_visit():
     ).all()
     casas.sort(key=natural_sort_key)
 
-    q = Product.query.filter_by(activo=True)
-    if current_user.username != 'root':
-        q = q.filter(db.func.lower(Product.nombre) != 'deuda')
-    _trim = db.func.trim(Product.nombre)
-    _priority = case(
-        (db.or_(_trim.ilike('pastilla de cloro'), _trim.ilike('pastillas de cloro')), 0),
-        (_trim.ilike('clarificador'), 1),
-        (_trim.ilike('granulado'), 2),
-        (_trim.ilike('granulado lento'), 3),
-        (_trim.ilike('granulado rapido'), 4),
-        else_=5
-    )
-    products = q.order_by(_priority, Product.nombre).all()
+    products = productos_ordenados(current_user)
     promos = Promo.query.filter_by(activo=True).order_by(Promo.nombre).all()
 
     ultima_visita = Visit.query.filter_by(usuario_id=current_user.id).order_by(Visit.id.desc()).first()

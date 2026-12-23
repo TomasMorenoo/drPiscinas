@@ -4,6 +4,7 @@ from sqlalchemy.orm import joinedload
 from app import db
 from app.models.asignacion import Asignacion, Reemplazo
 from app.models.casa import Casa
+from app.models.parada import Parada
 from app.models.user import User
 from app.models.visit import Visit
 from app.utils import natural_sort_key
@@ -37,7 +38,14 @@ def lunes_de(fecha):
 def semana(lunes, solo_user=None):
     """[{dia, nombre, fecha, items, total, hechas, sin_asignar, faltaron}] de lunes a domingo."""
     fin = lunes + timedelta(days=6)
-    fijas = {(a.casa_id, a.dia): a.user_id for a in Asignacion.query.all()}
+    fijas, orden = {}, {}
+    for a in Asignacion.query.all():
+        fijas[a.casa_id, a.dia] = a.user_id
+        orden[a.casa_id, a.dia] = a.orden
+    paradas = {}
+    for p in Parada.query.filter(Parada.fecha.between(lunes, fin)).order_by(Parada.cierre):
+        if p.estado == 'no_se_pudo' or p.visit_id:
+            paradas[p.casa_id, p.fecha] = p
     cambios = {(r.casa_id, r.fecha): r for r in Reemplazo.query.filter(Reemplazo.fecha.between(lunes, fin))}
     hechas = set(db.session.query(Visit.casa_id, Visit.fecha).filter(
         Visit.fecha.between(lunes, fin),
@@ -54,9 +62,14 @@ def semana(lunes, solo_user=None):
                 dia['faltaron'].add(r.de_user_id)
             if solo_user is not None and uid != solo_user:
                 continue
+            p = paradas.get((casa.id, dia['fecha']))
+            hecha = (casa.id, dia['fecha']) in hechas
             dia['items'].append({'casa': casa, 'user_id': uid, 'de_user_id': r.de_user_id if r else None,
-                                 'hecha': (casa.id, dia['fecha']) in hechas})
+                                 'orden': None if r else orden.get((casa.id, d)), 'hecha': hecha,
+                                 'minutos': p.minutos if p and hecha else None,
+                                 'motivo': p.motivo if p and not hecha else None})
     for dia in out:
+        dia['items'].sort(key=lambda i: (i['orden'] is None, i['orden'] or 0))
         dia['total'] = len(dia['items'])
         dia['hechas'] = sum(i['hecha'] for i in dia['items'])
         dia['sin_asignar'] = sum(i['user_id'] is None for i in dia['items'])
@@ -93,13 +106,26 @@ def asignar(casa_ids, dia, user_id):
         if dia not in dias_de(casa):
             raise ErrorSemana(f"{casa.nombre_formateado()} no se visita los {DIAS[dia].lower()}. Recargá la página.")
     ids = [c.id for c in casas]
-    Asignacion.query.filter(Asignacion.dia == dia, Asignacion.casa_id.in_(ids)).delete(synchronize_session=False)
+    q = Asignacion.query.filter(Asignacion.dia == dia, Asignacion.casa_id.in_(ids))
+    ya = {a.casa_id for a in q if persona and a.user_id == persona.id}
+    q.filter(Asignacion.casa_id.notin_(ya)).delete(synchronize_session=False)
     for r in Reemplazo.query.filter(Reemplazo.fecha >= date.today(), Reemplazo.casa_id.in_(ids)):
         if r.fecha.weekday() == dia:
             db.session.delete(r)
     if persona:
-        db.session.add_all([Asignacion(casa_id=i, dia=dia, user_id=persona.id) for i in ids])
+        db.session.add_all([Asignacion(casa_id=i, dia=dia, user_id=persona.id) for i in ids if i not in ya])
     return casas, persona
+
+
+def ordenar(dia, user_id, casa_ids):
+    """Orden del recorrido que ve el empleado, según casa_ids."""
+    pos = {c: n for n, c in enumerate(casa_ids)}
+    filas = Asignacion.query.filter(Asignacion.dia == dia, Asignacion.user_id == user_id,
+                                    Asignacion.casa_id.in_(list(pos))).all()
+    if not filas or len(filas) != len(pos):
+        raise ErrorSemana("Las asignaciones cambiaron. Recargá la página.")
+    for a in filas:
+        a.orden = pos[a.casa_id]
 
 
 def poner_dias(casa_id, dias, user_id=None):

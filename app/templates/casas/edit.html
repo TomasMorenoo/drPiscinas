@@ -112,6 +112,12 @@
                         </div>
                     </div>
 
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-uppercase text-muted" for="notas_empleado">Info para el empleado</label>
+                        <textarea name="notas_empleado" id="notas_empleado" class="form-control" rows="3" maxlength="1000" placeholder="Ej: hay perro, la llave de paso está junto a la bomba">{{ casa.notas_empleado or '' }}</textarea>
+                        <div class="form-text small text-muted">La ve quien hace la visita, en el recorrido del día.</div>
+                    </div>
+
                     <hr class="text-muted mt-4">
 
                     <div class="d-flex justify-content-end">

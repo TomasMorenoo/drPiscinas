@@ -35,6 +35,7 @@ class Casa(db.Model):
     grupo = db.relationship("GrupoCliente", backref=db.backref("casas", lazy=True))
     
     dia_visita = db.Column(db.String(20), nullable=True)
+    notas_empleado = db.Column(db.Text, nullable=True)
     proporcional_pendiente = db.Column(db.Numeric(10, 2), nullable=True)
     saldo_a_favor = db.Column(db.Numeric(10, 2), default=0, nullable=True)
     cobro_alta_inmediato = db.Column(db.Boolean, default=False, nullable=False)
