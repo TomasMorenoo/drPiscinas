@@ -42,14 +42,12 @@ def home():
             Visit.novedad_vista == False
         ).order_by(Visit.fecha.desc()).all()
 
-    from datetime import date
-    from app.services.semana import del_dia
-    hoy_dia = del_dia(date.today(), current_user.id)
-    hoy_faltan = sum(not i['hecha'] and not i['motivo'] for i in hoy_dia['items'])
-    hoy_empezado = hoy_faltan < hoy_dia['total']
+    from app.services import recorrido, sin_hacer
+    hoy = recorrido.resumen(current_user)
+    quedaron = sin_hacer.pendiente() if current_user.is_admin() else None
 
     vapid_public_key = os.environ.get('VAPID_PUBLIC_KEY', '')
-    return render_template("home.html", sin_stock=sin_stock, stock_bajo=stock_bajo, novedades=novedades, hoy_dia=hoy_dia, hoy_faltan=hoy_faltan, hoy_empezado=hoy_empezado, vapid_public_key=vapid_public_key)
+    return render_template("home.html", sin_stock=sin_stock, stock_bajo=stock_bajo, novedades=novedades, hoy=hoy, quedaron=quedaron, vapid_public_key=vapid_public_key)
 
 
 @main_bp.route("/marcar-novedad-vista/<int:visit_id>", methods=["POST"])

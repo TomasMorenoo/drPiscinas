@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user, login_required
 from app import db
 from app.decorators import admin_required
-from app.services import semana as svc
+from app.services import semana as svc, sin_hacer
 from app.utils import registrar_auditoria
 
 semana_bp = Blueprint("semana", __name__, url_prefix="/semana")
@@ -132,9 +132,11 @@ def falto():
     def f(d):
         fecha = _fecha(d)
         ausente, van, n = svc.falto(fecha, int(d['user_id']), [int(x) for x in d['van']])
-        nombres = ', '.join(p.username for p in van)
+        nombres = ', '.join(p.username for p in van) or 'libres'
         registrar_auditoria(current_user.username, 'FALTA_EMPLEADO',
                             f"{ausente.username} faltó el {fecha.strftime('%d/%m/%Y')}: {_plural(n)} → {nombres}")
+        if not van:
+            return f"Falta de {ausente.username} marcada. {_plural(n)} sin atender."
         return f"{_plural(n)} de {ausente.username} pasaron a {nombres}, solo por ese día."
     return _accion(f)
 
@@ -150,4 +152,20 @@ def deshacer_falta():
         registrar_auditoria(current_user.username, 'DESHACER_FALTA',
                             f"{nombre}, {fecha.strftime('%d/%m/%Y')}: {_plural(n)} de vuelta")
         return f"{nombre} recuperó sus casas."
+    return _accion(f)
+
+
+@semana_bp.route("/sin-hacer", methods=["POST"])
+@login_required
+def resolver_sin_hacer():
+    def f(d):
+        fecha = _fecha(d)
+        a_fecha = datetime.strptime(d['a_fecha'], '%Y-%m-%d').date() if d.get('a_fecha') else None
+        casas, total = sin_hacer.resolver(fecha, [int(i) for i in d['casas']], a_fecha)
+        if casas:
+            txt = f"pasan al {a_fecha.strftime('%d/%m/%Y')}: {', '.join(c.nombre_formateado() for c in casas)}"
+        else:
+            txt = f"{_plural(total)} quedan sin hacer"
+        registrar_auditoria(current_user.username, 'CASAS_SIN_HACER', f"Del {fecha.strftime('%d/%m/%Y')}, {txt}")
+        return f"Listo. {_plural(len(casas))} al {a_fecha.strftime('%d/%m')}." if casas else "Listo. Quedan sin hacer hasta su próxima visita."
     return _accion(f)

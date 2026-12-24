@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 
     function infoActual() {
-        const c = paso === 'lista' ? null : ['casa', 'motivo'].includes(paso) ? casa : act;
+        const c = ['lista', 'otros', 'falta'].includes(paso) ? null : ['casa', 'motivo'].includes(paso) ? casa : act;
         if (!c) return null;
         const id = c.casa_id || c.id, d = datos.casas.find(x => x.id === id) || c;
         const i = { nombre: c.nombre, notas: d.notas || '', guia: d.guia || [] };
@@ -140,20 +140,27 @@ document.addEventListener('DOMContentLoaded', () => {
             cuerpo.innerHTML = '<p>Necesitás señal un momento para bajar las casas de hoy.</p><button class="btn btn-dark grande" data-a="actualizar">Actualizar</button>';
             return;
         }
+        const nOtros = datos.otros.reduce((t, g) => t + g.casas.length, 0);
+        const ausentes = datos.otros.filter(g => g.falta), libres = ausentes.reduce((t, g) => t + g.casas.length, 0);
+        const cartel = libres && !datos.falta ? `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-2"><span><strong>${plural(libres, 'casa')} sin atender.</strong> Hoy no va ${esc(ausentes.map(g => g.nombre).join(', '))}.</span><button type="button" class="btn btn-sm btn-danger text-nowrap" data-a="otros">Ver casas</button></div>` : '';
         const casas = casasOrdenadas(), hechas = casas.filter(c => c.hecha), faltan = casas.filter(c => !c.hecha);
         const sig = faltan.find(c => !c.motivo) || faltan[0];
         cab('Recorrido del día', !casas.length ? 'Sin casas para hoy' : faltan.length ? 'Tus casas de hoy' : 'Día terminado',
             casas.length ? `${hechas.length} de ${casas.length} hechas` : 'El administrador todavía no te asignó casas');
+        if (datos.falta) cab('Recorrido del día', 'Hoy no vas', 'Tus casas pendientes quedaron libres para otro equipo');
         const fila = (c, mover) => `<div class="casa ${c.hecha ? 'lista' : ''}" data-id="${c.id}">
-            <button type="button" class="abrir" ${c.hecha ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
+            <button type="button" class="abrir" ${c.hecha ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.de ? `<small>En lugar de ${esc(c.de)}</small>` : c.tomada ? '<small>La agarraste hoy</small>' : ''}${c.viene_de ? `<small>Quedó del ${esc(c.viene_de)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
             ${c.hecha ? `<span class="badge ${c.subiendo ? 'bg-secondary' : 'bg-success'} me-3">${c.subiendo ? 'Falta subir' : 'Hecha'}</span>` : ''}
             ${mover ? '<span class="mover" title="Arrastrar para ordenar"><i class="bi bi-grip-vertical"></i></span>' : ''}</div>`;
-        cuerpo.innerHTML =
+        cuerpo.innerHTML = cartel +
+            (datos.falta ? '<button type="button" class="btn btn-dark grande mb-3" data-a="voy">Al final voy</button>' : '') +
             (sig ? `<button type="button" class="btn btn-dark grande mb-3" data-a="casa" data-id="${sig.id}"><i class="bi bi-play-fill me-1"></i>Ir a ${esc(sig.nombre)}</button>` : '') +
             (faltan.length > 1 ? '<p class="text-muted small mb-2">Arrastrá <i class="bi bi-grip-vertical"></i> para cambiar el orden.</p>' : '') +
             `<div id="recFaltan">${faltan.map(c => fila(c, faltan.length > 1)).join('')}</div>` +
             (localStorage.getItem(claveOrden()) && faltan.length > 1 ? '<button type="button" class="btn btn-link btn-sm p-0 mb-3" data-a="original">Volver al orden original</button>' : '') +
-            (hechas.length ? `<h6 class="fw-bold mt-3">Hechas</h6>${hechas.map(c => fila(c)).join('')}` : '');
+            (hechas.length ? `<h6 class="fw-bold mt-3">Hechas</h6>${hechas.map(c => fila(c)).join('')}` : '') +
+            (nOtros && !datos.falta ? `<button type="button" class="btn btn-outline-dark grande mt-3" data-a="otros">Ayudar a otro equipo (${plural(nOtros, 'casa')})</button>` : '') +
+            (faltan.length && !datos.falta ? '<button type="button" class="btn btn-link text-danger w-100 mt-2" data-a="falta">Hoy no voy</button>' : '');
         if (window.Sortable && faltan.length > 1) Sortable.create($('recFaltan'), {
             handle: '.mover', animation: 150, forceFallback: true,
             onEnd: ev => {
@@ -172,6 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>Te vamos a pedir una foto de cómo encontraste la pileta.</p>
             <button type="button" class="btn btn-dark grande mb-2" data-a="empezar">Empezar</button>
             <button type="button" class="btn btn-outline-danger grande mb-2" data-a="nosepudo">No se pudo hacer</button>
+            ${casa.tomada ? '<button type="button" class="btn btn-outline-dark grande mb-2" data-a="soltar">Ya no la hago</button>' : ''}
             <button type="button" class="btn btn-link w-100" data-a="lista">Volver a la lista</button>`;
     }
 
@@ -181,6 +189,23 @@ document.addEventListener('DOMContentLoaded', () => {
             `<label class="fw-bold mt-2 mb-1" for="otro">Otro motivo</label><input class="form-control form-control-lg mb-2" id="otro" maxlength="200" autocomplete="off">
             <button type="button" class="btn btn-dark grande mb-2" data-a="motivo">Guardar motivo</button>
             <button type="button" class="btn btn-link w-100" data-a="casa" data-id="${casa.id}">Volver</button>`;
+    }
+
+    function verOtros() {
+        const n = datos.otros.reduce((t, g) => t + g.casas.length, 0);
+        cab('Ayudar a otro equipo', n ? plural(n, 'casa') + (n === 1 ? ' pendiente' : ' pendientes') : 'No queda ninguna', 'Las que agarres pasan a tu recorrido, solo por hoy');
+        cuerpo.innerHTML = datos.otros.map(g => `<h6 class="fw-bold mt-3 mb-2">${esc(g.nombre)} <span class="fw-normal text-muted">(${g.casas.length})</span>${g.falta ? ' <span class="badge bg-danger">Hoy no va</span>' : ''}</h6>` +
+            g.casas.map(c => `<div class="casa"><span class="abrir">${esc(c.nombre)}${c.motivo ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.en_curso ? `<small>${esc(c.en_curso)} la está haciendo</small>` : ''}</span>
+                ${c.en_curso ? '' : `<button type="button" class="btn btn-dark me-2 text-nowrap" data-a="agarrar" data-id="${c.id}" data-de="${g.id || ''}">La hago yo</button>`}</div>`).join('')).join('') +
+            '<button type="button" class="btn btn-link w-100 mt-2" data-a="lista">Volver a mi recorrido</button>';
+    }
+
+    function verFalta() {
+        const n = datos.casas.filter(c => !c.hecha).length;
+        cab('Recorrido del día', '¿Hoy no vas?', '');
+        cuerpo.innerHTML = `<p>${n === 1 ? 'Tu casa pendiente queda libre' : `Tus ${n} casas pendientes quedan libres`} para que las haga otro equipo. Le avisamos al administrador.</p>
+            <button type="button" class="btn btn-danger grande mb-2" data-a="novoy">Avisar que hoy no voy</button>
+            <button type="button" class="btn btn-link w-100" data-a="lista">Volver</button>`;
     }
 
     const esAntes = () => !act.fotos.antes;
@@ -275,7 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function ver() {
         clearInterval(reloj);
         apagar();
-        ({ lista: verLista, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre })[paso]();
+        ({ lista: verLista, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre })[paso]();
         avisoCola();
     }
 
@@ -301,6 +326,55 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function tomar(d) {
+        const cambio = JSON.stringify(d) !== JSON.stringify(datos);
+        datos = d;
+        bajarFotos();
+        if (['lista', 'otros'].includes(paso)) ver();
+        if (cambio && navigator.serviceWorker && navigator.serviceWorker.controller)
+            navigator.serviceWorker.controller.postMessage({ type: 'CACHE_PAGE', url: '/recorrido/' });
+    }
+
+    async function pedir(accion, d) {
+        const opc = { headers: { Accept: 'application/json' }, cache: 'no-store' };
+        const e = await fetch('/recorrido/estado', opc);
+        if (e.redirected) { location.reload(); return null; }
+        const { csrf, user_id } = await e.json();
+        if (user_id !== datos.user_id) { location.reload(); return null; }
+        const r = await fetch('/recorrido/' + accion, {
+            method: 'POST', headers: { ...opc.headers, 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({ fecha: datos.fecha, ...d })
+        });
+        return r.json();
+    }
+
+    async function cambiar(b, accion, d, seguir) {
+        b.disabled = true;
+        try {
+            const j = await pedir(accion, d);
+            if (!j) return;
+            if (j.ok) paso = seguir;
+            if (j.datos) tomar(j.datos);
+            if (j.ok) { ver(); scrollTo(0, 0); } else alert(j.mensaje);
+        } catch (e) {
+            alert('Necesitás señal para hacer esto. Probá de nuevo.');
+        } finally {
+            b.disabled = false;
+        }
+    }
+
+    async function avisarCurso() {
+        const a = act;
+        if (!a || !a.inicio || a.avisada || a.fecha !== datos.fecha || !navigator.onLine) return;
+        a.avisada = true;
+        try {
+            const j = await pedir('empece', { casa_id: a.casa_id });
+            if (act !== a) { if (j) pedir('deje', { casa_id: a.casa_id }).catch(() => {}); return; }
+            await recordar();
+            if (j && j.aviso) alert(j.aviso + ' Hablalo con tu equipo antes de seguir.');
+        } catch (e) { a.avisada = false; }
+    }
+
     async function actualizar() {
         try {
             const r = await fetch('/recorrido/estado', { headers: { Accept: 'application/json' }, cache: 'no-store' });
@@ -308,14 +382,22 @@ document.addEventListener('DOMContentLoaded', () => {
             const j = await r.json();
             if (!j.ok) return;
             if (j.user_id !== datos.user_id) { location.reload(); return; }
-            datos = j.datos;
-            bajarFotos();
-            if (paso === 'lista') ver();
+            tomar(j.datos);
+            avisarCurso();
         } catch (e) {}
     }
 
     const acciones = {
         lista: () => { casa = null; ir('lista'); },
+        otros: () => { ir('otros'); actualizar(); },
+        falta: () => ir('falta'),
+        novoy: b => {
+            if (cola.some(p => !p.error)) { alert('Tenés casas esperando para subir. Esperá a que suban y probá de nuevo.'); Cola.subir(); return; }
+            return cambiar(b, 'no-voy', {}, 'lista');
+        },
+        voy: b => cambiar(b, 'al-final-voy', {}, 'lista'),
+        agarrar: b => cambiar(b, 'agarrar', { casa_id: +b.dataset.id, de: +b.dataset.de || null }, 'otros'),
+        soltar: b => cambiar(b, 'soltar', { casa_id: casa.id }, 'lista'),
         casa: b => { casa = casasOrdenadas().find(c => c.id === +b.dataset.id) || casa; ir('casa'); },
         subir: () => Cola.subir(),
         info: verInfo,
@@ -337,13 +419,14 @@ document.addEventListener('DOMContentLoaded', () => {
         sacar,
         repetir: () => ir('camara'),
         usar: async () => {
-            if (esAntes()) { act.fotos.antes = captura.bytes; act.inicio = captura.hora; await recordar(); ir('visita'); }
+            if (esAntes()) { act.fotos.antes = captura.bytes; act.inicio = captura.hora; await recordar(); ir('visita'); avisarCurso(); }
             else { act.fotos.despues = captura.bytes; act.fin = captura.hora; await recordar(); ir('cierre'); }
         },
         finalizar: () => ir('camara'),
         seguir: () => ir('visita'),
         cancelar: async () => {
             if (act.inicio && !confirm('¿Cancelar la visita? Se pierde la foto y el tiempo.')) return;
+            if (act.avisada) pedir('deje', { casa_id: act.casa_id }).catch(() => {});
             act = null;
             await Cola.borrarActual();
             acciones.lista();
@@ -412,7 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) { if (act && act.inicio) recordar(); if (paso === 'camara') apagar(); }
         else if (paso === 'camara' && !captura) ver();
-        else if (paso === 'lista') actualizar();
+        else if (['lista', 'otros'].includes(paso)) actualizar();
     });
     window.addEventListener('pagehide', apagar);
 
@@ -425,6 +508,8 @@ document.addEventListener('DOMContentLoaded', () => {
         cola = await Cola.lista().catch(() => []);
         const a = await Cola.actual().catch(() => null);
         if (a && a.fotos && a.fotos.antes) { act = a; paso = a.fotos.despues ? 'cierre' : 'visita'; }
+        else if (datos.fecha === hoyLocal() && !datos.falta && location.hash === '#otros') paso = 'otros';
+        else if (datos.fecha === hoyLocal() && !datos.falta && location.hash === '#falta' && datos.casas.some(c => !c.hecha)) paso = 'falta';
         ver();
         if (navigator.onLine) actualizar();
     })();

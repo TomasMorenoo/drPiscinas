@@ -58,7 +58,7 @@
             {% if admin %}
             {% for uid in dia.faltaron if uid in nombres %}
             <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
-                <span><strong>{{ nombres[uid] }}</strong> faltó. Sus casas se repartieron solo por este día.</span>
+                <span><strong>{{ nombres[uid] }}</strong> {{ 'faltó' if dia.fecha < hoy else 'no va' }} este día.</span>
             </div>
             {% endfor %}
             {% endif %}
@@ -73,9 +73,11 @@
                 <div class="sem-casa">
                     <span class="nom">
                         <span class="fw-semibold d-block text-truncate">{{ i.casa.nombre_formateado() }}</span>
-                        {% if i.de_user_id %}<small class="text-muted">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
+                        {% if i.de_user_id %}<small class="text-muted d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
+                        {% if i.viene_de %}<small class="text-muted d-block">Quedó del {{ i.viene_de.strftime('%d/%m') }}</small>{% endif %}
                     </span>
                     {% if i.motivo %}<span class="badge bg-warning text-dark text-wrap" style="max-width:45%;">No se pudo: {{ i.motivo }}</span>{% endif %}
+                    {% if i.libre %}<span class="badge bg-danger">Sin atender</span>{% endif %}
                     {% if i.hecha %}
                     <span class="badge bg-success">Hecha{% if i.minutos %} · {{ i.minutos }} min{% endif %}</span>
                     {% endif %}

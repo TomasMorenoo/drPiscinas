@@ -23,19 +23,54 @@ class ErrorRecorrido(Exception):
     pass
 
 
+def _nombres():
+    return {p.id: p.username for p in semana.personas()}
+
+
+def dia_de(user):
+    """(dia, mías, de otros). Si avisé que no voy, mis pendientes salen de mi lista."""
+    dia = semana.del_dia(date.today())
+    mias = [i for i in dia['items'] if i['user_id'] == user.id and not i['libre']]
+    otras = [i for i in dia['items'] if i['user_id'] != user.id and not i['hecha']]
+    return dia, mias, otras
+
+
+def resumen(user):
+    """Lo que muestra el inicio."""
+    dia, mias, otras = dia_de(user)
+    nombres = _nombres()
+    libres = [i for i in otras if i['libre']]
+    return {'total': len(mias), 'hechas': sum(i['hecha'] for i in mias),
+            'faltan': sum(not i['hecha'] and not i['motivo'] for i in mias),
+            'falta': user.id in dia['faltaron'], 'otras': len(otras), 'libres': len(libres),
+            'ausentes': sorted({nombres.get(i['user_id'], 'otro') for i in libres})}
+
+
 def datos(user):
     from app.routers.visit_router import productos_ordenados
-    hoy = date.today()
-    items = semana.del_dia(hoy, user.id)['items']
+    dia, mias, otras = dia_de(user)
+    nombres = _nombres()
+    ocupadas = semana.en_curso()
     guias = {}
-    for g in CasaGuia.query.filter(CasaGuia.casa_id.in_([i['casa'].id for i in items])).order_by(CasaGuia.id):
+    for g in CasaGuia.query.filter(CasaGuia.casa_id.in_([i['casa'].id for i in mias])).order_by(CasaGuia.id):
         guias.setdefault(g.casa_id, []).append(g.como_dict())
+    grupos = {}
+    for i in otras:
+        uid = i['user_id'] if i['user_id'] in nombres else None
+        quien = ocupadas.get(i['casa'].id)
+        grupos.setdefault(uid, {'id': uid, 'nombre': nombres.get(uid, 'Sin empleado'), 'falta': i['libre'], 'casas': []})['casas'].append(
+            {'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'motivo': i['motivo'],
+             'en_curso': nombres.get(quien, 'otro') if quien not in (None, user.id) else None})
     return {
-        'fecha': hoy.isoformat(),
+        'fecha': date.today().isoformat(),
         'user_id': user.id,
+        'falta': user.id in dia['faltaron'],
         'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(),
                    'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
-                   'motivo': i['motivo'], 'minutos': i['minutos']} for i in items],
+                   'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'],
+                   'de': nombres.get(i['de_user_id']) if i['cambio'] else None,
+                   'viene_de': i['viene_de'].strftime('%d/%m') if i['viene_de'] else None} for i in mias],
+        'otros': sorted(grupos.values(), key=lambda g: (not g['falta'], g['id'] is None, g['nombre'])),
         'productos': [{'id': p.id, 'nombre': p.nombre, 'unidad': p.unidad or ''} for p in productos_ordenados(user)],
     }
 
@@ -97,6 +132,7 @@ def guardar(d, fotos, user):
                                           subido_por=user.username, momento=momento))
         else:
             raise ErrorRecorrido("Estado inválido.")
+        semana.terminar(casa.id, user.id)
         db.session.commit()
     except Exception as e:
         db.session.rollback()

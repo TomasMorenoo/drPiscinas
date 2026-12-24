@@ -17,7 +17,7 @@ class Asignacion(db.Model):
 
 
 class Reemplazo(db.Model):
-    """Cambio por una sola fecha: de_user_id faltó y va user_id."""
+    """Cambio por una sola fecha: va user_id en lugar de de_user_id. tomada: la agarró el mismo empleado."""
     __tablename__ = "reemplazos"
     __table_args__ = (
         db.UniqueConstraint("fecha", "casa_id", name="uq_reemplazo_fecha_casa"),
@@ -26,5 +26,36 @@ class Reemplazo(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     fecha = db.Column(db.Date, nullable=False)
     casa_id = db.Column(db.Integer, db.ForeignKey("casas.id", ondelete="CASCADE"), nullable=False)
-    de_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    de_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    tomada = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
+
+
+class Falta(db.Model):
+    """El empleado no va ese día. Sus casas sin reemplazo quedan libres para el que las agarre."""
+    __tablename__ = "faltas"
+    __table_args__ = (db.UniqueConstraint("fecha", "user_id", name="uq_falta_fecha_user"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    fecha = db.Column(db.Date, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+
+class Pase(db.Model):
+    """Casa que quedó sin hacer en de_fecha y se visita en a_fecha."""
+    __tablename__ = "pases"
+    __table_args__ = (db.UniqueConstraint("casa_id", "a_fecha", name="uq_pase_casa_fecha"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    casa_id = db.Column(db.Integer, db.ForeignKey("casas.id", ondelete="CASCADE"), nullable=False)
+    de_fecha = db.Column(db.Date, nullable=False)
+    a_fecha = db.Column(db.Date, nullable=False)
+
+
+class EnCurso(db.Model):
+    """Quién está haciendo la casa en este momento, para que no vayan dos."""
+    __tablename__ = "casas_en_curso"
+
+    casa_id = db.Column(db.Integer, db.ForeignKey("casas.id", ondelete="CASCADE"), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    desde = db.Column(db.DateTime, nullable=False)

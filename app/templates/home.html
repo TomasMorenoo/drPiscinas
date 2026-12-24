@@ -21,25 +21,88 @@
 
 <div class="home-hero row mb-5">
     <div class="col-12">
+        {% if hoy.libres and not hoy.falta %}
+        <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <span><strong>{{ hoy.libres }} casa{{ 's' if hoy.libres != 1 }} sin atender.</strong> Hoy no va {{ hoy.ausentes | join(', ') }}.</span>
+            <a href="{{ url_for('recorrido.index') }}#otros" class="btn btn-sm btn-danger">Ver casas</a>
+        </div>
+        {% endif %}
+        {% if quedaron %}
+        <form class="card border-danger border-2 shadow-sm mb-3" id="formQuedaron" data-fecha="{{ quedaron.fecha.isoformat() }}">
+            <div class="card-body">
+                <h5 class="fw-bold mb-1">{% if quedaron.casas | length == 1 %}Quedó 1 casa{% else %}Quedaron {{ quedaron.casas | length }} casas{% endif %} sin hacer el {{ quedaron.nombres_dias[quedaron.fecha.weekday()] | lower }} {{ quedaron.fecha.strftime('%d/%m') }}</h5>
+                <p class="text-muted mb-2">¿Qué hacemos? Marcá las que querés pasar a otro día.</p>
+                <div class="mb-3" style="max-height:260px;overflow-y:auto;">
+                    {% for c in quedaron.casas %}
+                    <label class="d-flex align-items-center gap-2 py-2 border-top">
+                        <input type="checkbox" class="form-check-input m-0 flex-shrink-0" name="casas" value="{{ c.id }}" checked>
+                        <span class="fw-semibold">{{ c.nombre }}</span>
+                        <small class="text-muted ms-auto text-end">{{ c.quien }}{% if c.motivo %}<br>No se pudo: {{ c.motivo }}{% endif %}</small>
+                    </label>
+                    {% endfor %}
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <select class="form-select w-auto" name="a_fecha" aria-label="Pasar al día">
+                        {% for d in quedaron.dias %}<option value="{{ d.isoformat() }}" {{ 'selected' if d == quedaron.sugerido }}>{{ quedaron.nombres_dias[d.weekday()] }} {{ d.strftime('%d/%m') }}</option>{% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-dark" value="pasar">Pasar a ese día</button>
+                    <button type="submit" class="btn btn-outline-secondary" value="dejar">Dejarlas sin hacer</button>
+                </div>
+                <p class="text-danger small mb-0 mt-2 d-none" role="alert"></p>
+            </div>
+        </form>
+        <script>
+        document.getElementById('formQuedaron').addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const f = ev.target, pasar = ev.submitter.value === 'pasar', err = f.querySelector('[role=alert]');
+            const casas = [...f.querySelectorAll('[name=casas]:checked')].map(c => +c.value);
+            const mal = m => { err.textContent = m; err.classList.remove('d-none'); };
+            if (pasar && !casas.length) { mal('Marcá al menos una casa.'); return; }
+            const botones = f.querySelectorAll('button');
+            botones.forEach(b => { b.disabled = true; });
+            try {
+                const r = await fetch('{{ url_for("semana.resolver_sin_hacer") }}', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+                    body: JSON.stringify({ fecha: f.dataset.fecha, casas, a_fecha: pasar ? f.a_fecha.value : null })
+                });
+                const j = await r.json();
+                if (!j.ok) throw new Error(j.mensaje);
+                f.innerHTML = '<div class="card-body fw-semibold"></div>';
+                f.firstChild.textContent = j.mensaje;
+                f.classList.replace('border-danger', 'border-success');
+            } catch (e) {
+                mal(e instanceof TypeError || e instanceof SyntaxError ? 'No se pudo guardar. Revisá la conexión.' : e.message);
+                botones.forEach(b => { b.disabled = false; });
+            }
+        });
+        </script>
+        {% endif %}
         <div class="card bg-dark text-white border-0 shadow overflow-hidden">
             <div class="card-body p-4 p-md-5 position-relative">
                 <div class="d-flex align-items-center gap-4">
                     <div>
                         <h2 class="fw-bold text-uppercase mb-2">Mi recorrido</h2>
                         <p class="text-light opacity-75 mb-3" style="font-size:1rem;">
-                            {% if not hoy_dia.total %}No tenés casas asignadas para hoy.
-                            {% elif hoy_faltan %}Tenés {{ hoy_dia.total }} casa{{ 's' if hoy_dia.total != 1 }} para hoy{% if hoy_dia.hechas %} · {{ hoy_dia.hechas }} hecha{{ 's' if hoy_dia.hechas != 1 }}{% endif %}.
+                            {% if hoy.falta %}Avisaste que hoy no vas. Tus casas quedaron libres para otro equipo.
+                            {% elif not hoy.total %}No tenés casas asignadas para hoy.
+                            {% elif hoy.faltan %}Tenés {{ hoy.total }} casa{{ 's' if hoy.total != 1 }} para hoy{% if hoy.hechas %} · {{ hoy.hechas }} hecha{{ 's' if hoy.hechas != 1 }}{% endif %}.
                             {% else %}Terminaste las casas de hoy.{% endif %}
                         </p>
-                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm {{ 'd-none' if not hoy_dia.total }}">
-                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy_dia.total and not hoy_faltan else 'Seguir recorrido' if hoy_empezado or not hoy_dia.total else 'Empezar recorrido' }}</span>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm {{ 'd-none' if not hoy.total and not hoy.falta }}">
+                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or (hoy.total and not hoy.faltan) else 'Seguir recorrido' if hoy.faltan < hoy.total or not hoy.total else 'Empezar recorrido' }}</span>
                         </a>
-                        {% if not hoy_dia.total %}
+                        {% if not hoy.total and not hoy.falta %}
                         <button type="button" id="recNo" class="btn btn-secondary fw-bold px-4 py-2 rounded-1 text-uppercase" disabled>
                             <i class="bi bi-lock-fill me-1"></i> Empezar recorrido
                         </button>
                         {% if current_user.is_admin() %}<a href="{{ url_for('semana.casas') }}" class="btn btn-link text-white">Asignar casas</a>{% endif %}
                         {% endif %}
+                        {% if not hoy.falta %}
+                        {% if hoy.otras %}<a href="{{ url_for('recorrido.index') }}#otros" class="btn btn-outline-light px-3 py-2 rounded-1">Ayudar a otro equipo</a>{% endif %}
+                        {% if hoy.faltan %}<a href="{{ url_for('recorrido.index') }}#falta" class="btn btn-link text-white">Hoy no voy</a>{% endif %}
+                        {% endif %}
+                        </div>
                     </div>
                     <i class="bi bi-signpost-split-fill text-white ms-auto" style="font-size:4rem;flex-shrink:0;opacity:0.6;"></i>
                 </div>
@@ -228,7 +291,7 @@
 
 </div>{# /home-wrap #}
 
-{% if not hoy_dia.total %}
+{% if not hoy.total and not hoy.falta %}
 <script>
 window.addEventListener('load', async () => {
     try {

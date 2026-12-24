@@ -122,7 +122,7 @@
     </div>
     {% for uid in dia.faltaron if uid in nombres %}
     <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
-        <span><strong>{{ nombres[uid] }}</strong> falta el {{ dia.fecha.strftime('%d/%m') }}. Sus casas se repartieron solo por ese día.</span>
+        <span><strong>{{ nombres[uid] }}</strong> no va el {{ dia.fecha.strftime('%d/%m') }}.</span>
         <button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-deshacer="{{ uid }}">Deshacer</button>
     </div>
     {% endfor %}
@@ -132,15 +132,17 @@
             <span class="fw-bold {{ 'text-danger' if g.id is none }}">{{ g.nombre }}</span>
             <span class="badge bg-secondary">{{ g['items'] | length }}</span>
             {% if g.id is not none and g.pendientes %}
-            <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}">{{ 'Faltó hoy' if dia.fecha == hoy else 'Falta el ' ~ dia.fecha.strftime('%d/%m') }}</button>
+            <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}" data-ya="{{ 1 if g.id in dia.faltaron }}">{{ 'Repartir' if g.id in dia.faltaron else 'Faltó hoy' if dia.fecha == hoy else 'Falta el ' ~ dia.fecha.strftime('%d/%m') }}</button>
             {% endif %}
         </div>
         <div {% if g.id is not none %}data-orden="{{ g.id }}"{% endif %}>
         {% for i in g['items'] %}
         <div class="as-fila" data-id="{{ i.casa.id }}">
             <span class="fw-semibold flex-grow-1 text-truncate py-2" style="line-height:1.5;">{{ i.casa.nombre_formateado() }}
-                {% if i.de_user_id %}<small class="text-muted fw-normal d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}</span>
-            {% if g.id is not none and not i.de_user_id and g['items'] | length > 1 %}
+                {% if i.de_user_id %}<small class="text-muted fw-normal d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
+                {% if i.viene_de %}<small class="text-muted fw-normal d-block">Quedó del {{ i.viene_de.strftime('%d/%m') }}</small>{% endif %}</span>
+            {% if i.libre %}<span class="badge bg-danger">Sin atender</span>{% endif %}
+            {% if g.id is not none and not i.cambio and not i.viene_de and g['items'] | length > 1 %}
             <span class="as-mover" title="Arrastrar para ordenar"><i class="bi bi-grip-vertical"></i></span>
             {% endif %}
         </div>
@@ -182,9 +184,10 @@
                 <label class="form-check-label w-100" for="van{{ p.id }}">{{ p.username }}</label>
             </div>
             {% endfor %}
-            <small class="text-muted">Si marcás a más de uno, se reparten en partes iguales. La semana siguiente vuelve todo a la normalidad.</small>
+            <small class="text-muted">Si marcás a más de uno, se reparten en partes iguales. Es solo por ese día.</small>
         </div>
-        <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2">Repartir casas</button></div>
+        <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2" value="repartir">Repartir casas</button>
+            <button type="submit" class="btn btn-outline-dark w-100 py-2" value="libres" id="faltoLibres">Dejarlas libres para el que pueda</button></div>
     </form></div>
 </div>
 
@@ -397,6 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('[data-persona]').forEach(p => p.classList.toggle('d-none', fuera.includes(+p.dataset.persona)));
             $('faltoTit').textContent = b.textContent.trim() + ': ' + b.dataset.nombre;
             $('faltoTxt').textContent = `Tiene ${b.dataset.n} casa${b.dataset.n === '1' ? '' : 's'} sin hacer. ¿Quién va?`;
+            $('faltoLibres').classList.toggle('d-none', !!b.dataset.ya);
             modal('modalFalto').show();
         } else if (b.dataset.deshacer) {
             enviar('deshacer-falta', { fecha: main().dataset.fecha, user_id: +b.dataset.deshacer }, b);
@@ -413,8 +417,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('formFalto').addEventListener('submit', async ev => {
         ev.preventDefault();
-        const van = [...ev.target.querySelectorAll('[name=van]:checked')].map(i => +i.value);
-        if (!van.length) { avisar('Elegí quién va.', false); return; }
+        const libres = ev.submitter.value === 'libres';
+        const van = libres ? [] : [...ev.target.querySelectorAll('[name=van]:checked')].map(i => +i.value);
+        if (!libres && !van.length) { avisar('Elegí quién va.', false); return; }
         if (await enviar('falto', { fecha: main().dataset.fecha, user_id: ausente, van }, ev.submitter)) modal('modalFalto').hide();
     });
 

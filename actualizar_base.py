@@ -359,6 +359,40 @@ def migrar_base_de_datos():
             WHERE c.empleado_id IS NULL AND EXISTS (SELECT 1 FROM asignaciones a WHERE a.casa_id = c.id);
         """)
 
+        print("Faltas, ayudas entre equipos y casas que pasan de día...")
+        _run("ALTER TABLE reemplazos ALTER COLUMN de_user_id DROP NOT NULL;")
+        _run("ALTER TABLE reemplazos ADD COLUMN IF NOT EXISTS tomada BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("""
+            DO $$ BEGIN
+                IF to_regclass('faltas') IS NULL THEN
+                    CREATE TABLE faltas (
+                        id SERIAL PRIMARY KEY,
+                        fecha DATE NOT NULL,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        CONSTRAINT uq_falta_fecha_user UNIQUE (fecha, user_id)
+                    );
+                    INSERT INTO faltas (fecha, user_id)
+                        SELECT DISTINCT fecha, de_user_id FROM reemplazos WHERE de_user_id IS NOT NULL;
+                END IF;
+            END $$;
+        """)
+        _run("""
+            CREATE TABLE IF NOT EXISTS pases (
+                id SERIAL PRIMARY KEY,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                de_fecha DATE NOT NULL,
+                a_fecha DATE NOT NULL,
+                CONSTRAINT uq_pase_casa_fecha UNIQUE (casa_id, a_fecha)
+            );
+        """)
+        _run("""
+            CREATE TABLE IF NOT EXISTS casas_en_curso (
+                casa_id INTEGER PRIMARY KEY REFERENCES casas(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                desde TIMESTAMP NOT NULL
+            );
+        """)
+
         print("Listo.")
 
 if __name__ == "__main__":

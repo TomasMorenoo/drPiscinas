@@ -1,0 +1,62 @@
+"""Cierre del día: guarda qué casas quedaron sin hacer, avisa al administrador y espera su decisión."""
+from datetime import date, datetime, timedelta
+from app import db
+from app.models.configuracion import Configuracion
+from app.services import semana
+
+HORA_AVISO = 19
+CLAVE = 'sin_hacer'
+CLAVE_AVISO = 'sin_hacer_aviso'
+
+
+def cerrar_dia():
+    """Una vez por día, desde HORA_AVISO. Las casas sin empleado no cuentan."""
+    ahora = datetime.now()
+    hoy = ahora.date()
+    if ahora.hour < HORA_AVISO or Configuracion.get(CLAVE_AVISO) == hoy.isoformat():
+        return 0
+    casas = {str(i['casa'].id): i['user_id'] for i in semana.del_dia(hoy)['items']
+             if not i['hecha'] and i['user_id'] is not None}
+    Configuracion.set(CLAVE_AVISO, hoy.isoformat())
+    if casas:
+        Configuracion.set(CLAVE, {'fecha': hoy.isoformat(), 'casas': casas})
+    db.session.commit()
+    if casas:
+        from app.push_utils import enviar_push_novedades
+        n = len(casas)
+        enviar_push_novedades(f"Quedaron {n} casas sin hacer" if n > 1 else "Quedó 1 casa sin hacer",
+                              "Entrá para pasarlas a otro día o dejarlas así.")
+    return len(casas)
+
+
+def pendiente():
+    """{fecha, casas, dias, sugerido} si falta decidir; None si no. Lo que se sube tarde sale solo de la lista."""
+    g = Configuracion.get(CLAVE)
+    if not g:
+        return None
+    fecha = date.fromisoformat(g['fecha'])
+    nombres = {p.id: p.username for p in semana.personas()}
+    casas = [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'motivo': i['motivo'],
+              'quien': nombres.get(g['casas'][str(i['casa'].id)], '')}
+             for i in semana.del_dia(fecha)['items'] if str(i['casa'].id) in g['casas'] and not i['hecha']]
+    if not casas:
+        return None
+    casas.sort(key=lambda c: c['quien'])
+    con_visitas = {d for c in semana.casas_vigentes() for d in semana.dias_de(c)}
+    desde = max(date.today(), fecha + timedelta(days=1))
+    dias = [desde + timedelta(days=n) for n in range(7)]
+    return {'fecha': fecha, 'casas': casas, 'dias': dias, 'nombres_dias': semana.DIAS,
+            'sugerido': next((d for d in dias if d.weekday() in con_visitas), dias[0])}
+
+
+def resolver(fecha, casa_ids, a_fecha):
+    """a_fecha None: quedan sin hacer hasta su próxima visita."""
+    p = pendiente()
+    if not p or p['fecha'] != fecha:
+        raise semana.ErrorSemana("Eso ya se resolvió. Recargá la página.")
+    casas = []
+    if a_fecha:
+        validas = {c['id'] for c in p['casas']}
+        casas = semana.pasar([i for i in casa_ids if i in validas], fecha, a_fecha)
+    Configuracion.set(CLAVE, None)
+    return casas, len(p['casas'])

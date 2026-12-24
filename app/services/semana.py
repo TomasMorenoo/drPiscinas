@@ -1,8 +1,8 @@
 """Semana de visitas: qué casas tocan cada día, quién va y cuáles ya se hicieron."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from sqlalchemy.orm import joinedload
 from app import db
-from app.models.asignacion import Asignacion, Reemplazo
+from app.models.asignacion import Asignacion, EnCurso, Falta, Pase, Reemplazo
 from app.models.casa import Casa
 from app.models.parada import Parada
 from app.models.user import User
@@ -10,6 +10,7 @@ from app.models.visit import Visit
 from app.utils import natural_sort_key
 
 DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+HORAS_EN_CURSO = 3
 
 
 class ErrorSemana(Exception):
@@ -44,24 +45,33 @@ def semana(lunes, solo_user=None):
         if p.estado == 'no_se_pudo' or p.visit_id:
             paradas[p.casa_id, p.fecha] = p
     cambios = {(r.casa_id, r.fecha): r for r in Reemplazo.query.filter(Reemplazo.fecha.between(lunes, fin))}
+    faltas = {(f.user_id, f.fecha) for f in Falta.query.filter(Falta.fecha.between(lunes, fin))}
+    pases = {}
+    for p in Pase.query.filter(Pase.a_fecha.between(lunes, fin)):
+        pases.setdefault(p.casa_id, []).append(p)
+    desde = min([lunes] + [p.de_fecha for ps in pases.values() for p in ps])
     hechas = set(db.session.query(Visit.casa_id, Visit.fecha).filter(
-        Visit.fecha.between(lunes, fin),
+        Visit.fecha.between(desde, fin),
         db.or_(Visit.observaciones.is_(None), ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]'])),
     ))
-    out = [{'dia': d, 'nombre': DIAS[d], 'fecha': lunes + timedelta(days=d), 'items': [], 'faltaron': set()}
-           for d in range(7)]
+    out = [{'dia': d, 'nombre': DIAS[d], 'fecha': lunes + timedelta(days=d), 'items': [],
+            'faltaron': {u for u, f in faltas if f == lunes + timedelta(days=d)}} for d in range(7)]
     for casa in casas_vigentes():
-        for d in dias_de(casa):
+        dias = dict.fromkeys(dias_de(casa))
+        for p in pases.get(casa.id, []):
+            if (casa.id, p.de_fecha) not in hechas:
+                dias.setdefault((p.a_fecha - lunes).days, p.de_fecha)
+        for d, viene_de in dias.items():
             dia = out[d]
             r = cambios.get((casa.id, dia['fecha']))
             uid = r.user_id if r else casa.empleado_id
-            if r:
-                dia['faltaron'].add(r.de_user_id)
             if solo_user is not None and uid != solo_user:
                 continue
             p = paradas.get((casa.id, dia['fecha']))
             hecha = (casa.id, dia['fecha']) in hechas
             dia['items'].append({'casa': casa, 'user_id': uid, 'de_user_id': r.de_user_id if r else None,
+                                 'cambio': bool(r), 'tomada': bool(r and r.tomada), 'viene_de': viene_de,
+                                 'libre': not hecha and (uid, dia['fecha']) in faltas,
                                  'orden': None if r else orden.get((casa.id, d, uid)), 'hecha': hecha,
                                  'minutos': p.minutos if p and hecha else None,
                                  'motivo': p.motivo if p and not hecha else None})
@@ -73,7 +83,7 @@ def semana(lunes, solo_user=None):
     return out
 
 
-def del_dia(fecha, user_id):
+def del_dia(fecha, user_id=None):
     return semana(lunes_de(fecha), user_id)[fecha.weekday()]
 
 
@@ -146,31 +156,135 @@ def ordenar(dia, user_id, casa_ids):
         a.user_id, a.orden = user_id, n
 
 
-def falto(fecha, user_id, van_ids):
-    """Reparte las casas sin hacer de quien faltó, en tramos seguidos para que queden cerca."""
+def _mover(item, fecha, user_id, tomada=False):
+    """Esa casa la hace user_id solo ese día. Si es el dueño, se borra el cambio."""
+    casa = item['casa']
+    r = Reemplazo.query.filter_by(fecha=fecha, casa_id=casa.id).first()
+    if user_id == casa.empleado_id:
+        if r:
+            db.session.delete(r)
+        return
+    if user_id is None:
+        raise ErrorSemana("Elegí un empleado válido.")
+    if not r:
+        r = Reemplazo(fecha=fecha, casa_id=casa.id, de_user_id=casa.empleado_id)
+        db.session.add(r)
+    r.user_id, r.tomada = user_id, tomada
+
+
+def falto(fecha, user_id, van_ids=()):
+    """Marca la falta. Con van_ids reparte sus casas sin hacer en tramos seguidos; si no, quedan libres."""
     if fecha < date.today():
         raise ErrorSemana("Ese día ya pasó.")
     ausente = _persona(user_id)
     van = [_persona(i) for i in dict.fromkeys(van_ids)]
     dia = semana(lunes_de(fecha))[fecha.weekday()]
-    if not van:
-        raise ErrorSemana("Elegí quién va.")
     if any(p.id == ausente.id or p.id in dia['faltaron'] for p in van):
         raise ErrorSemana("No podés pasarle casas a alguien que faltó.")
+    if not van and ausente.id in dia['faltaron']:
+        raise ErrorSemana("Esa falta ya estaba marcada.")
     items = [i for i in dia['items'] if i['user_id'] == ausente.id and not i['hecha']]
     if not items:
         raise ErrorSemana(f"{ausente.username} no tiene casas pendientes ese día.")
+    if ausente.id not in dia['faltaron']:
+        db.session.add(Falta(fecha=fecha, user_id=ausente.id))
     for n, i in enumerate(items):
-        destino = van[n * len(van) // len(items)]
-        r = Reemplazo.query.filter_by(fecha=fecha, casa_id=i['casa'].id).first()
-        if r:
-            r.user_id = destino.id
-        else:
-            db.session.add(Reemplazo(fecha=fecha, casa_id=i['casa'].id, de_user_id=ausente.id, user_id=destino.id))
-    return ausente, van, len(items)
+        if van:
+            _mover(i, fecha, van[n * len(van) // len(items)].id)
+        elif i['cambio']:
+            _mover(i, fecha, i['casa'].empleado_id)
+    return ausente, van, len(items) if van else sum(i['casa'].empleado_id == ausente.id for i in items)
 
 
 def deshacer_falta(fecha, user_id):
+    """Le devuelve sus casas, salvo las que otro ya hizo o está haciendo."""
     if fecha < date.today():
         raise ErrorSemana("Ese día ya pasó.")
-    return Reemplazo.query.filter_by(fecha=fecha, de_user_id=user_id).delete(synchronize_session=False)
+    if not Falta.query.filter_by(fecha=fecha, user_id=user_id).delete(synchronize_session=False):
+        raise ErrorSemana("Esa falta ya no está marcada.")
+    ocupadas = en_curso()
+    vuelven = [i for i in del_dia(fecha)['items'] if not i['hecha'] and i['casa'].empleado_id == user_id
+               and (i['user_id'] == user_id or i['casa'].id not in ocupadas)]
+    for i in vuelven:
+        _mover(i, fecha, user_id)
+    return len(vuelven)
+
+
+def en_curso():
+    """{casa_id: user_id} de las que alguien está haciendo ahora."""
+    return {e.casa_id: e.user_id for e in EnCurso.query.filter(
+        EnCurso.desde > datetime.now() - timedelta(hours=HORAS_EN_CURSO))}
+
+
+def _item_de_hoy(casa_id):
+    """Bloquea la casa para que dos empleados no la agarren a la vez."""
+    db.session.query(Casa.id).filter_by(id=casa_id).with_for_update().first()
+    dia = del_dia(date.today())
+    item = next((i for i in dia['items'] if i['casa'].id == casa_id), None)
+    if not item:
+        raise ErrorSemana("Esa casa ya no se visita hoy.")
+    return dia, item
+
+
+def _nombre(user_id):
+    return next((p.username for p in personas() if p.id == user_id), 'otro empleado')
+
+
+def agarrar(casa_id, user, de):
+    """de: de quién era la casa en la pantalla del empleado; si cambió, alguien le ganó de mano."""
+    _persona(user.id)
+    dia, item = _item_de_hoy(casa_id)
+    if item['hecha']:
+        raise ErrorSemana("Esa casa ya está hecha.")
+    if user.id in dia['faltaron']:
+        raise ErrorSemana("Avisaste que hoy no vas. Primero tocá \"Al final voy\".")
+    if item['user_id'] == user.id:
+        return item['casa']
+    if item['user_id'] != de:
+        raise ErrorSemana(f"Esa casa ya la agarró {_nombre(item['user_id'])}." if item['cambio'] else "Esa casa cambió de empleado. Fijate de nuevo.")
+    quien = en_curso().get(casa_id)
+    if quien not in (None, user.id):
+        raise ErrorSemana(f"{_nombre(quien)} ya está haciendo esa casa.")
+    _mover(item, date.today(), user.id, tomada=True)
+    return item['casa']
+
+
+def soltar(casa_id, user):
+    _, item = _item_de_hoy(casa_id)
+    if item['user_id'] != user.id or not item['tomada'] or item['hecha']:
+        raise ErrorSemana("Esa casa ya no la tenés para soltar.")
+    _mover(item, date.today(), item['casa'].empleado_id)
+    terminar(casa_id, user.id)
+    return item['casa']
+
+
+def empezar(casa_id, user):
+    """Anota que la está haciendo. Devuelve un aviso si la casa es de otro."""
+    _, item = _item_de_hoy(casa_id)
+    if item['hecha']:
+        return "Esta casa ya figura hecha hoy."
+    quien = en_curso().get(casa_id)
+    if quien not in (None, user.id):
+        return f"{_nombre(quien)} ya está haciendo esta casa."
+    e = db.session.get(EnCurso, casa_id) or EnCurso(casa_id=casa_id)
+    e.user_id, e.desde = user.id, datetime.now()
+    db.session.add(e)
+    return f"Esta casa ahora la tiene {_nombre(item['user_id'])}." if item['user_id'] not in (None, user.id) else None
+
+
+def terminar(casa_id, user_id):
+    EnCurso.query.filter_by(casa_id=casa_id, user_id=user_id).delete(synchronize_session=False)
+
+
+def pasar(casa_ids, de_fecha, a_fecha):
+    """Las casas sin hacer de de_fecha se suman al recorrido de a_fecha."""
+    if a_fecha < date.today() or a_fecha <= de_fecha or a_fecha > de_fecha + timedelta(days=14):
+        raise ErrorSemana("Elegí un día de las próximas dos semanas.")
+    casas = [_casa(i) for i in sorted(set(casa_ids))]
+    if not casas:
+        raise ErrorSemana("Marcá al menos una casa.")
+    ya = {p.casa_id for p in Pase.query.filter_by(a_fecha=a_fecha)}
+    for c in casas:
+        if a_fecha.weekday() not in dias_de(c) and c.id not in ya:
+            db.session.add(Pase(casa_id=c.id, de_fecha=de_fecha, a_fecha=a_fecha))
+    return casas

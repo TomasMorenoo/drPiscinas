@@ -5,6 +5,19 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.17.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "Si un día no podés ir, tocá \"Hoy no voy\" en Mi recorrido. Tus casas quedan libres para otro equipo y le avisamos al administrador."},
+            {"texto": "Cuando alguien falta, a todos les aparece un cartel con las casas sin atender."},
+            {"texto": "Nuevo \"Ayudar a otro equipo\": ves las casas pendientes de los demás y tocás \"La hago yo\". Pasan a tu recorrido solo por hoy."},
+            {"texto": "Si alguien ya está haciendo una casa, aparece avisado para que no vayan dos."},
+            {"texto": "En la computadora, las opciones del menú de arriba ahora van centradas."},
+            {"texto": "A las 19:00 te llega un aviso si quedaron casas sin hacer. En el inicio elegís si las pasás a otro día o las dejás así.", "admin": True},
+            {"texto": "Al marcar una falta podés repartir las casas, como antes, o dejarlas libres para el que pueda.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.16.0",
         "fecha": "23/12/2026",
         "items": [
