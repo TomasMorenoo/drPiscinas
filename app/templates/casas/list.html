@@ -200,7 +200,7 @@ function toggleFiltros() {
                                   style="font-size: 0.7rem; cursor: help;"
                                   data-bs-toggle="tooltip"
                                   data-bs-placement="top"
-                                  title="Pausado por {{ pausa_activa.obj.pausado_por if pausa_activa.obj and pausa_activa.obj.pausado_por else '—' }} desde el {{ pausa_activa.obj.desde.strftime('%d/%m/%Y') if pausa_activa.obj else '' }}{% if pausa_activa.obj and pausa_activa.obj.hasta %} · reanuda el {{ pausa_activa.obj.hasta.strftime('%d/%m/%Y') }}{% endif %}">
+                                  title="Pausado por {{ pausa_activa.obj.pausado_por | quien if pausa_activa.obj and pausa_activa.obj.pausado_por else '—' }} desde el {{ pausa_activa.obj.desde.strftime('%d/%m/%Y') if pausa_activa.obj else '' }}{% if pausa_activa.obj and pausa_activa.obj.hasta %} · reanuda el {{ pausa_activa.obj.hasta.strftime('%d/%m/%Y') }}{% endif %}">
                                 Pausado
                             </span>
                         {% elif casa.activo %}
@@ -213,7 +213,7 @@ function toggleFiltros() {
                                   data-bs-toggle="tooltip"
                                   data-bs-placement="top"
                                   {% if casa.inactivado_por %}
-                                  title="Dado de baja por {{ casa.inactivado_por }} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y a las %H:%M') }}"
+                                  title="Dado de baja por {{ casa.inactivado_por | quien }} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y a las %H:%M') }}"
                                   {% else %}
                                   title="Dado de baja antes de la implementación de esta función"
                                   {% endif %}>

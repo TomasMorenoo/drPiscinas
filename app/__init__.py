@@ -110,6 +110,17 @@ def create_app():
         except (ValueError, TypeError):
             return value
 
+    # --- FILTRO JINJA2: usuario guardado en un registro → nombre visible ---
+    @app.template_filter('quien')
+    def nombre_de_usuario(value):
+        from flask import g
+        if not value:
+            return value
+        if 'nombres_visibles' not in g:
+            from app.models.user import User
+            g.nombres_visibles = {u.lower(): n for u, n in db.session.query(User.username, User.nombre) if n}
+        return g.nombres_visibles.get(str(value).lower(), value)
+
     # --- FILTRO JINJA2: número sin decimales innecesarios (1.0 → 1, 1.5 → 1.5) ---
     @app.template_filter('num')
     def smart_num(value):
@@ -141,7 +152,7 @@ def create_app():
 
                 app_name        = Configuracion.get('app_name', 'Dr. Piscinas')
                 app_description = Configuracion.get('app_description', 'Sistema de gestión de piletas')
-                app_version     = Configuracion.get('app_version', 'V2.17.0')
+                app_version     = Configuracion.get('app_version', 'V2.20.0')
                 footer_texto    = Configuracion.get('footer_texto', '')
                 footer_contacto = Configuracion.get('footer_contacto', '')
                 wa_numero_error = Configuracion.get('wa_numero_error', '')
@@ -151,7 +162,7 @@ def create_app():
                 login_image     = False
                 app_name        = 'Dr. Piscinas'
                 app_description = 'Sistema de gestión de piletas'
-                app_version     = 'V2.17.0'
+                app_version     = 'V2.20.0'
                 footer_texto    = ''
                 footer_contacto = ''
                 wa_numero_error = ''

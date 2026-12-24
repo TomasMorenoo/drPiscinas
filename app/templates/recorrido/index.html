@@ -15,6 +15,9 @@
     #rec .casa .abrir small { display: block; font-weight: 400; color: #6c757d; }
     #rec .mover { padding: 12px 14px; color: #868e96; font-size: 1.4rem; cursor: grab; touch-action: none; }
     #rec .casa.lista { opacity: .75; }
+    #rec .anda { background: #fff; border: 2px solid #ffc107; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+    #rec .anda.venc { border-color: #dc3545; }
+    #rec .horas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     #rec .casa.lista .abrir { cursor: default; }
     #rec .info { background: #fff3cd; border-radius: 10px; padding: 12px 16px; white-space: pre-line; }
     #rec .cam { background: #000; border-radius: 12px; overflow: hidden; width: 100%; height: 58vh; display: flex; align-items: center; justify-content: center; color: #fff; text-align: center; }
@@ -134,34 +137,41 @@ document.addEventListener('DOMContentLoaded', () => {
         $('recAviso').innerHTML = paso === 'lista' ? h : '';
     }
 
+    const andando = casaId => (datos.pendientes || []).filter(p => !casaId || p.casa_id === casaId).map(p => `<div class="anda ${p.vencido ? 'venc' : ''}">
+        <strong>${esc(p.casa)}</strong><div>${esc(p.nombre)}</div>
+        <small class="${p.vencido ? 'text-danger fw-bold' : 'text-muted'}">${p.vencido ? 'Había' : 'Hay'} que frenarlo ${esc(p.hasta)}</small><small class="d-block text-muted">Lo dejó ${esc(p.quien)} ${esc(p.desde)}</small>
+        <button type="button" class="btn btn-dark w-100 py-2 mt-2" data-a="frenar" data-id="${p.id}">${esc(p.corte)}</button></div>`).join('');
+
     function verLista() {
         if (datos.fecha !== hoyLocal()) {
             cab('Recorrido del día', 'Falta actualizar', 'Las casas guardadas son de otro día');
             cuerpo.innerHTML = '<p>Necesitás señal un momento para bajar las casas de hoy.</p><button class="btn btn-dark grande" data-a="actualizar">Actualizar</button>';
             return;
         }
+        const cerro = cerrado();
         const nOtros = datos.otros.reduce((t, g) => t + g.casas.length, 0);
         const ausentes = datos.otros.filter(g => g.falta), libres = ausentes.reduce((t, g) => t + g.casas.length, 0);
-        const cartel = libres && !datos.falta ? `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-2"><span><strong>${plural(libres, 'casa')} sin atender.</strong> Hoy no va ${esc(ausentes.map(g => g.nombre).join(', '))}.</span><button type="button" class="btn btn-sm btn-danger text-nowrap" data-a="otros">Ver casas</button></div>` : '';
+        const cartel = libres && !datos.falta && !cerro ? `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-2"><span><strong>${plural(libres, 'casa')} sin atender.</strong> Hoy no va ${esc(ausentes.map(g => g.nombre).join(', '))}.</span><button type="button" class="btn btn-sm btn-danger text-nowrap" data-a="otros">Ver casas</button></div>` : '';
         const casas = casasOrdenadas(), hechas = casas.filter(c => c.hecha), faltan = casas.filter(c => !c.hecha);
         const sig = faltan.find(c => !c.motivo) || faltan[0];
         cab('Recorrido del día', !casas.length ? 'Sin casas para hoy' : faltan.length ? 'Tus casas de hoy' : 'Día terminado',
             casas.length ? `${hechas.length} de ${casas.length} hechas` : 'El administrador todavía no te asignó casas');
         if (datos.falta) cab('Recorrido del día', 'Hoy no vas', 'Tus casas pendientes quedaron libres para otro equipo');
+        if (cerro) cab('Recorrido del día', 'Recorrido cerrado', `${casas.length ? `${hechas.length} de ${casas.length} hechas. ` : ''}Cerró a las ${datos.cierra}:00 y vuelve a abrir mañana`);
         const fila = (c, mover) => `<div class="casa ${c.hecha ? 'lista' : ''}" data-id="${c.id}">
-            <button type="button" class="abrir" ${c.hecha ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.de ? `<small>En lugar de ${esc(c.de)}</small>` : c.tomada ? '<small>La agarraste hoy</small>' : ''}${c.viene_de ? `<small>Quedó del ${esc(c.viene_de)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
+            <button type="button" class="abrir" ${c.hecha || cerro ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.de ? `<small>En lugar de ${esc(c.de)}</small>` : c.tomada ? '<small>La agarraste hoy</small>' : ''}${c.viene_de ? `<small>Quedó del ${esc(c.viene_de)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
             ${c.hecha ? `<span class="badge ${c.subiendo ? 'bg-secondary' : 'bg-success'} me-3">${c.subiendo ? 'Falta subir' : 'Hecha'}</span>` : ''}
             ${mover ? '<span class="mover" title="Arrastrar para ordenar"><i class="bi bi-grip-vertical"></i></span>' : ''}</div>`;
-        cuerpo.innerHTML = cartel +
-            (datos.falta ? '<button type="button" class="btn btn-dark grande mb-3" data-a="voy">Al final voy</button>' : '') +
-            (sig ? `<button type="button" class="btn btn-dark grande mb-3" data-a="casa" data-id="${sig.id}"><i class="bi bi-play-fill me-1"></i>Ir a ${esc(sig.nombre)}</button>` : '') +
-            (faltan.length > 1 ? '<p class="text-muted small mb-2">Arrastrá <i class="bi bi-grip-vertical"></i> para cambiar el orden.</p>' : '') +
-            `<div id="recFaltan">${faltan.map(c => fila(c, faltan.length > 1)).join('')}</div>` +
-            (localStorage.getItem(claveOrden()) && faltan.length > 1 ? '<button type="button" class="btn btn-link btn-sm p-0 mb-3" data-a="original">Volver al orden original</button>' : '') +
+        cuerpo.innerHTML = andando() + cartel +
+            (datos.falta && !cerro ? '<button type="button" class="btn btn-dark grande mb-3" data-a="voy">Al final voy</button>' : '') +
+            (sig && !cerro ? `<button type="button" class="btn btn-dark grande mb-3" data-a="casa" data-id="${sig.id}"><i class="bi bi-play-fill me-1"></i>Ir a ${esc(sig.nombre)}</button>` : '') +
+            (faltan.length > 1 && !cerro ? '<p class="text-muted small mb-2">Arrastrá <i class="bi bi-grip-vertical"></i> para cambiar el orden.</p>' : '') +
+            `<div id="recFaltan">${faltan.map(c => fila(c, faltan.length > 1 && !cerro)).join('')}</div>` +
+            (localStorage.getItem(claveOrden()) && faltan.length > 1 && !cerro ? '<button type="button" class="btn btn-link btn-sm p-0 mb-3" data-a="original">Volver al orden original</button>' : '') +
             (hechas.length ? `<h6 class="fw-bold mt-3">Hechas</h6>${hechas.map(c => fila(c)).join('')}` : '') +
-            (nOtros && !datos.falta ? `<button type="button" class="btn btn-outline-dark grande mt-3" data-a="otros">Ayudar a otro equipo (${plural(nOtros, 'casa')})</button>` : '') +
-            (faltan.length && !datos.falta ? '<button type="button" class="btn btn-link text-danger w-100 mt-2" data-a="falta">Hoy no voy</button>' : '');
-        if (window.Sortable && faltan.length > 1) Sortable.create($('recFaltan'), {
+            (nOtros && !datos.falta && !cerro ? `<button type="button" class="btn btn-outline-dark grande mt-3" data-a="otros">Ayudar a otro equipo (${plural(nOtros, 'casa')})</button>` : '') +
+            (faltan.length && !datos.falta && !cerro ? '<button type="button" class="btn btn-link text-danger w-100 mt-2" data-a="falta">Hoy no voy</button>' : '');
+        if (window.Sortable && faltan.length > 1 && !cerro) Sortable.create($('recFaltan'), {
             handle: '.mover', animation: 150, forceFallback: true,
             onEnd: ev => {
                 if (ev.oldIndex === ev.newIndex) return;
@@ -174,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function verCasa() {
         cab('Próxima casa', casa.nombre, 'Cuando llegues, tocá Empezar');
-        cuerpo.innerHTML = `${casa.notas ? `<div class="info mb-3"><strong>Info de la casa</strong><br>${esc(casa.notas)}</div>` : ''}
+        cuerpo.innerHTML = andando(casa.id) + `${casa.notas ? `<div class="info mb-3"><strong>Info de la casa</strong><br>${esc(casa.notas)}</div>` : ''}
             ${(casa.guia || []).length ? `<button type="button" class="btn btn-warning grande mb-3" data-a="info"><i class="bi bi-info-circle me-1"></i>Ver guía de la casa (${casa.guia.length})</button>` : ''}
             <p>Te vamos a pedir una foto de cómo encontraste la pileta.</p>
             <button type="button" class="btn btn-dark grande mb-2" data-a="empezar">Empezar</button>
@@ -194,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function verOtros() {
         const n = datos.otros.reduce((t, g) => t + g.casas.length, 0);
         cab('Ayudar a otro equipo', n ? plural(n, 'casa') + (n === 1 ? ' pendiente' : ' pendientes') : 'No queda ninguna', 'Las que agarres pasan a tu recorrido, solo por hoy');
-        cuerpo.innerHTML = datos.otros.map(g => `<h6 class="fw-bold mt-3 mb-2">${esc(g.nombre)} <span class="fw-normal text-muted">(${g.casas.length})</span>${g.falta ? ' <span class="badge bg-danger">Hoy no va</span>' : ''}</h6>` +
+        cuerpo.innerHTML = datos.otros.map(g => `<h6 class="fw-bold mt-3 mb-2"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;background:${esc(g.color)}"></span>${esc(g.nombre)} <span class="fw-normal text-muted">(${g.casas.length})</span>${g.falta ? ' <span class="badge bg-danger">Hoy no va</span>' : ''}</h6>` +
             g.casas.map(c => `<div class="casa"><span class="abrir">${esc(c.nombre)}${c.motivo ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.en_curso ? `<small>${esc(c.en_curso)} la está haciendo</small>` : ''}</span>
                 ${c.en_curso ? '' : `<button type="button" class="btn btn-dark me-2 text-nowrap" data-a="agarrar" data-id="${c.id}" data-de="${g.id || ''}">La hago yo</button>`}</div>`).join('')).join('') +
             '<button type="button" class="btn btn-link w-100 mt-2" data-a="lista">Volver a mi recorrido</button>';
@@ -208,6 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <button type="button" class="btn btn-link w-100" data-a="lista">Volver</button>`;
     }
 
+    const cerrado = () => new Date(Date.now() - 3 * 3600e3).getUTCHours() >= (datos.cierra ?? 24);
     const esAntes = () => !act.fotos.antes;
 
     async function verCamara() {
@@ -277,8 +288,28 @@ document.addEventListener('DOMContentLoaded', () => {
     function textoGuardar() {
         const b = $('btnGuardar');
         if (!b) return;
-        b.disabled = guardando || act.usa === null || (act.usa && !cargados().length);
-        b.textContent = act.usa === null ? 'Respondé sí o no' : act.usa && !cargados().length ? 'Cargá al menos un producto' : 'Terminar esta casa';
+        const falta = act.usa === null ? 'Respondé si cargaste productos' : act.usa && !cargados().length ? 'Cargá al menos un producto'
+            : tipos().length && !act.quedo ? 'Respondé si dejaste algo andando' : Object.values(act.quedo || {}).some(h => !h) ? 'Poné a qué hora hay que frenarlo' : '';
+        b.disabled = guardando || !!falta;
+        b.textContent = falta || 'Terminar esta casa';
+    }
+
+    const tipos = () => datos.tipos || [];
+    const dosDig = n => String(n).padStart(2, '0');
+    const hhmm = ms => { const d = new Date(ms); return dosDig(d.getHours()) + ':' + dosDig(d.getMinutes()); };
+    const textoHora = ms => ms ? `Avisamos ${new Date(ms).toDateString() === new Date().toDateString() ? 'hoy' : 'mañana'} a las ${hhmm(ms)}` : '';
+
+    function preguntaAndando() {
+        if (!tipos().length) return '';
+        const q = act.quedo;
+        return `<p class="fw-bold mt-4 mb-2">¿Dejaste algo andando?</p>` + tipos().map(t => {
+            const si = q && t.id in q;
+            return `<button type="button" class="btn grande mb-2 ${si ? 'btn-dark' : 'btn-outline-dark'}" data-a="quedo" data-id="${t.id}" aria-pressed="${!!si}">${esc(t.nombre)}</button>` +
+                (si ? `<div class="mb-3 px-1"><p class="mb-2">¿En cuánto hay que frenarlo?</p>
+                    <div class="horas mb-2">${[1, 2, 3, 4].map(h => `<button type="button" class="btn btn-outline-dark px-1" data-a="en" data-id="${t.id}" data-h="${h}">${h} h</button>`).join('')}</div>
+                    <label class="d-flex align-items-center gap-2">O a esta hora <input type="time" class="form-control w-auto" data-hora="${t.id}" value="${q[t.id] ? hhmm(q[t.id]) : ''}"></label>
+                    <small class="fw-bold" id="hora${t.id}">${textoHora(q[t.id])}</small></div>` : '');
+        }).join('') + `<button type="button" class="btn grande mb-2 ${q && !Object.keys(q).length ? 'btn-dark' : 'btn-outline-dark'}" data-a="nada">No, nada</button>`;
     }
 
     function verCierre() {
@@ -293,6 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <button type="button" class="btn btn-outline-dark" data-a="menos" aria-label="Quitar ${esc(p.nombre)}">−</button>
                 <input type="number" class="form-control px-1" inputmode="decimal" min="0" step="any" value="${act.cant[p.id] || 0}" aria-label="Cantidad de ${esc(p.nombre)}">
                 <button type="button" class="btn btn-outline-dark" data-a="mas" aria-label="Agregar ${esc(p.nombre)}">+</button></div>`).join('') : ''}
+            ${preguntaAndando()}
             <button type="button" class="btn btn-success grande mt-2" data-a="guardar" id="btnGuardar"></button>`;
         textoGuardar();
     }
@@ -300,6 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function ver() {
         clearInterval(reloj);
         apagar();
+        if (['otros', 'falta', 'casa', 'motivo'].includes(paso) && cerrado()) { paso = 'lista'; casa = null; }
         ({ lista: verLista, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre })[paso]();
         avisoCola();
     }
@@ -413,7 +446,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         empezar: () => {
             act = { uuid: nuevoId(), casa_id: casa.id, nombre: casa.nombre, notas: casa.notas, guia: casa.guia, fecha: datos.fecha,
-                    llegada: Date.now(), inicio: null, fin: null, fotos: {}, observaciones: '', usa: casa.sin_producto ? false : null, cant: {} };
+                    llegada: Date.now(), inicio: null, fin: null, fotos: {}, observaciones: '', usa: casa.sin_producto ? false : null, cant: {}, quedo: null };
             ir('camara');
         },
         sacar,
@@ -433,6 +466,14 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         si: async () => { act.usa = true; await recordar(); ver(); },
         no: async () => { act.usa = false; await recordar(); ver(); },
+        quedo: async b => {
+            const q = act.quedo = act.quedo || {}, id = b.dataset.id;
+            if (id in q) { delete q[id]; if (!Object.keys(q).length) act.quedo = null; } else q[id] = null;
+            await recordar(); ver();
+        },
+        en: async b => { act.quedo[b.dataset.id] = Math.floor(Date.now() / 60000) * 60000 + b.dataset.h * 3600e3; await recordar(); ver(); },
+        nada: async () => { act.quedo = {}; await recordar(); ver(); },
+        frenar: b => { if (confirm(`¿Confirmás? ${b.textContent}`)) return cambiar(b, 'frenar', { id: +b.dataset.id }, paso); },
         mas: b => cantidad(b, 1),
         menos: b => cantidad(b, -1),
         guardar: async () => {
@@ -442,7 +483,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 await encolar({
                     uuid: act.uuid, casa_id: act.casa_id, nombre: act.nombre, fecha: act.fecha, estado: 'hecha',
                     llegada: act.llegada, inicio: act.inicio, fin: act.fin, observaciones: act.observaciones, fotos: act.fotos,
-                    productos: act.usa ? cargados().map(p => ({ id: p.id, cantidad: act.cant[p.id] })) : []
+                    productos: act.usa ? cargados().map(p => ({ id: p.id, cantidad: act.cant[p.id] })) : [],
+                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => ({ tipo: +tipo, hasta }))
                 });
                 await Cola.borrarActual();
                 act = null;
@@ -465,6 +507,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let guardado = null;
     $('rec').addEventListener('input', ev => {
         if (ev.target.id === 'obs') act.observaciones = ev.target.value;
+        else if (ev.target.dataset.hora) {
+            const id = ev.target.dataset.hora, [h, m] = ev.target.value.split(':').map(Number);
+            let d = null;
+            if (ev.target.value) { d = new Date(); d.setHours(h, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); d = d.getTime(); }
+            act.quedo[id] = d;
+            $('hora' + id).textContent = textoHora(d);
+            textoGuardar();
+        }
         else if (ev.target.closest('.prod')) {
             const fila = ev.target.closest('.prod'), n = parseFloat(ev.target.value);
             act.cant[fila.dataset.p] = n > 0 ? n : 0;
@@ -475,12 +525,22 @@ document.addEventListener('DOMContentLoaded', () => {
         guardado = setTimeout(() => { if (act) recordar(); }, 400);
     });
 
+    let estabaCerrado = cerrado();
+    setInterval(() => {
+        if (cerrado() === estabaCerrado) return;
+        estabaCerrado = !estabaCerrado;
+        if (['lista', 'otros', 'falta', 'casa', 'motivo'].includes(paso)) ver();
+    }, 15000);
+
     let ocupado = false;
     $('rec').addEventListener('click', async ev => {
         const b = ev.target.closest('[data-a]');
         if (!b || ocupado) return;
         ocupado = true;
-        try { await acciones[b.dataset.a](b); }
+        try {
+            if (['empezar', 'motivo', 'agarrar', 'soltar', 'novoy', 'voy'].includes(b.dataset.a) && cerrado()) ver();
+            else await acciones[b.dataset.a](b);
+        }
         catch (e) { console.error(e); alert('No se pudo guardar en el celular. Probá de nuevo.'); }
         finally { ocupado = false; }
     });

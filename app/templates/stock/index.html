@@ -177,7 +177,7 @@
                             {{ '%+g' | format(m.cantidad | float) }}
                         </td>
                         <td class="text-muted small d-none d-md-table-cell">{{ m.motivo or '—' }}</td>
-                        <td class="text-muted small d-none d-md-table-cell">{{ m.usuario or '—' }}</td>
+                        <td class="text-muted small d-none d-md-table-cell">{{ m.usuario | quien or '—' }}</td>
                     </tr>
                     {% else %}
                     <tr><td colspan="6" class="text-center text-muted py-3">Sin movimientos</td></tr>

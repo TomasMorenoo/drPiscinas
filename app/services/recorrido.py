@@ -11,7 +11,7 @@ from app.models.configuracion import Configuracion
 from app.models.parada import Parada
 from app.models.visit import Visit
 from app.models.visit_media import VisitMedia
-from app.services import semana
+from app.services import pendientes, semana
 from app.utils import registrar_auditoria
 
 TZ_AR = timezone(timedelta(hours=-3))
@@ -24,7 +24,7 @@ class ErrorRecorrido(Exception):
 
 
 def _nombres():
-    return {p.id: p.username for p in semana.personas()}
+    return {p.id: p.visible for p in semana.personas()}
 
 
 def dia_de(user):
@@ -42,6 +42,7 @@ def resumen(user):
     libres = [i for i in otras if i['libre']]
     return {'total': len(mias), 'hechas': sum(i['hecha'] for i in mias),
             'faltan': sum(not i['hecha'] and not i['motivo'] for i in mias),
+            'cerrado': semana.cerrado(), 'cierra': semana.HORA_CIERRE,
             'falta': user.id in dia['faltaron'], 'otras': len(otras), 'libres': len(libres),
             'ausentes': sorted({nombres.get(i['user_id'], 'otro') for i in libres})}
 
@@ -51,6 +52,7 @@ def datos(user):
     dia, mias, otras = dia_de(user)
     nombres = _nombres()
     ocupadas = semana.en_curso()
+    colores = semana.colores()
     guias = {}
     for g in CasaGuia.query.filter(CasaGuia.casa_id.in_([i['casa'].id for i in mias])).order_by(CasaGuia.id):
         guias.setdefault(g.casa_id, []).append(g.como_dict())
@@ -58,19 +60,23 @@ def datos(user):
     for i in otras:
         uid = i['user_id'] if i['user_id'] in nombres else None
         quien = ocupadas.get(i['casa'].id)
-        grupos.setdefault(uid, {'id': uid, 'nombre': nombres.get(uid, 'Sin empleado'), 'falta': i['libre'], 'casas': []})['casas'].append(
+        grupos.setdefault(uid, {'id': uid, 'nombre': nombres.get(uid, 'Sin empleado'), 'falta': i['libre'],
+                                'color': colores.get(uid, '#6c757d'), 'casas': []})['casas'].append(
             {'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'motivo': i['motivo'],
              'en_curso': nombres.get(quien, 'otro') if quien not in (None, user.id) else None})
     return {
         'fecha': date.today().isoformat(),
         'user_id': user.id,
         'falta': user.id in dia['faltaron'],
+        'cierra': semana.HORA_CIERRE,
         'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(),
                    'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
                    'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'],
                    'de': nombres.get(i['de_user_id']) if i['cambio'] else None,
                    'viene_de': i['viene_de'].strftime('%d/%m') if i['viene_de'] else None} for i in mias],
         'otros': sorted(grupos.values(), key=lambda g: (not g['falta'], g['id'] is None, g['nombre'])),
+        'pendientes': pendientes.lista(),
+        'tipos': [{'id': t.id, 'nombre': t.nombre} for t in pendientes.tipos()],
         'productos': [{'id': p.id, 'nombre': p.nombre, 'unidad': p.unidad or ''} for p in productos_ordenados(user)],
     }
 
@@ -105,6 +111,7 @@ def guardar(d, fotos, user):
                subida_en=datetime.now(TZ_AR).replace(tzinfo=None))
     escritos = []
     doble = None
+    quedaron = []
     try:
         if d['estado'] == 'no_se_pudo':
             p.motivo = (d.get('motivo') or '').strip()[:200]
@@ -122,6 +129,7 @@ def guardar(d, fotos, user):
             visit, doble = _crear_visita(d, casa, fecha, user)
             p.visit_id = visit.id
             db.session.add(p)
+            quedaron = pendientes.dejar(casa, user, visit, [(int(q['tipo']), _hora(q['hasta'])) for q in d.get('quedo') or []], p.fin)
             os.makedirs(_ruta(visit.id), exist_ok=True)
             for momento in ('antes', 'despues'):
                 nombre = f"{_uuid.uuid4().hex}.jpg"
@@ -144,7 +152,7 @@ def guardar(d, fotos, user):
             if previa:
                 return previa, False
         raise
-    _avisar(p, casa, doble)
+    _avisar(p, casa, doble, quedaron)
     return p, True
 
 
@@ -168,9 +176,10 @@ def _crear_visita(d, casa, fecha, user):
     return visit, bool(doble)
 
 
-def _avisar(p, casa, doble):
+def _avisar(p, casa, doble, quedaron=()):
     from app.push_utils import enviar_push_novedades
     try:
+        pendientes.avisar_nuevos(quedaron)
         if doble:
             enviar_push_novedades(f"⚠️ Doble visita: {casa.nombre_formateado()}", "Cargada desde el recorrido.")
         if p.visit and p.visit.observaciones:

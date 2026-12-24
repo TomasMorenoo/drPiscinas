@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Preguntas del recorrido{% endblock %}
+
+{% block content %}
+{% macro campos(t=None) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+<div class="row g-2">
+    <div class="col-sm-6">
+        <label class="form-label fw-semibold mb-1" for="n{{ t.id if t }}">Qué dejó andando</label>
+        <input type="text" class="form-control" id="n{{ t.id if t }}" name="nombre" value="{{ t.nombre if t }}" maxlength="60" required placeholder="Ej: Filtro prendido">
+    </div>
+    <div class="col-sm-6">
+        <label class="form-label fw-semibold mb-1" for="c{{ t.id if t }}">Botón para avisar que terminó</label>
+        <input type="text" class="form-control" id="c{{ t.id if t }}" name="corte" value="{{ t.corte if t }}" maxlength="60" required placeholder="Ej: Se apagó el filtro">
+    </div>
+</div>
+{% endmacro %}
+<div class="mx-auto mt-2" style="max-width:760px;">
+    <a href="{{ url_for('semana.index') }}" class="btn btn-sm btn-outline-dark mb-3"><i class="bi bi-arrow-left me-1"></i>Semana</a>
+    <h1 class="h3 fw-bold mb-1">Preguntas del recorrido</h1>
+    <p class="text-muted">Al terminar cada casa, el empleado responde si dejó algo de esto andando y a qué hora hay que frenarlo.</p>
+    {% for t in tipos %}
+    <form method="POST" action="{{ url_for('recorrido.preguntas', id=t.id) }}" class="card border-0 shadow-sm mb-3"><div class="card-body">
+        {{ campos(t) }}
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-dark">Guardar</button>
+            <button type="submit" class="btn btn-outline-danger" name="quitar" value="1" formnovalidate onclick="return confirm('¿Quitar esta opción? Lo que ya quedó andando sigue avisando.');">Quitar</button>
+        </div>
+    </div></form>
+    {% endfor %}
+    <form method="POST" action="{{ url_for('recorrido.preguntas') }}" class="card border-0 shadow-sm"><div class="card-body">
+        <h2 class="h5 fw-bold">Agregar otra</h2>
+        {{ campos() }}
+        <button type="submit" class="btn btn-dark mt-3">Agregar</button>
+    </div></form>
+</div>
+{% endblock %}

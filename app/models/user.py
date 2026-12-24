@@ -8,9 +8,11 @@ class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(64), unique=True, nullable=False)
     password_hash = db.Column(db.String(256))
+    nombre = db.Column(db.String(64), nullable=True)
     
     # NUEVA COLUMNA DE JERARQUÍA
     rol = db.Column(db.String(20), default='empleado', nullable=False)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="SET NULL"), nullable=True)
 
     # Función para crear la contraseña encriptada
     def set_password(self, password):
@@ -19,6 +21,11 @@ class User(UserMixin, db.Model):
     # Función para verificar si la contraseña es correcta
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+    @property
+    def visible(self):
+        """Nombre que ven todos. username es solo para entrar y lo que se guarda en los registros."""
+        return self.nombre or self.username
 
     # Función de ayuda para saber rápido si es el jefe
     def is_admin(self):

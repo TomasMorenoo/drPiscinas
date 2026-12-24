@@ -29,6 +29,7 @@ class Visit(db.Model):
         db.ForeignKey("users.id"),
         nullable=True
     )
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="SET NULL"), nullable=True)
 
     fecha = db.Column(
         db.Date,

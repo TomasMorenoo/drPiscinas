@@ -30,12 +30,13 @@ def index():
 
     return render_template(
         "semana/index.html", dias=dias, dia=dia, sel=sel, prox=prox, hoy=hoy, lunes=lunes,
-        domingo=lunes + timedelta(days=6), admin=admin, grupos=grupos, nombres={p.id: p.username for p in gente},
+        domingo=lunes + timedelta(days=6), admin=admin, grupos=grupos, nombres={p.id: p.visible for p in gente},
+        colores=svc.colores(), iniciales=svc.iniciales,
     )
 
 
 def _grupos(dia, gente):
-    nombres = {p.id: p.username for p in gente}
+    nombres = {p.id: p.visible for p in gente}
     por_user = {}
     for i in dia['items']:
         por_user.setdefault(i['user_id'] if i['user_id'] in nombres else None, []).append(i)
@@ -50,9 +51,9 @@ def _grupos(dia, gente):
 def casas():
     hoy = date.today()
     gente = svc.personas()
-    nombres = {p.id: p.username for p in gente}
+    nombres = {p.id: p.visible for p in gente}
     sel = request.args.get("dia", type=int)
-    ctx = dict(gente=gente, nombres=nombres, hoy=hoy, dias_nombres=svc.DIAS, sel=None, dia=None)
+    ctx = dict(gente=gente, nombres=nombres, hoy=hoy, dias_nombres=svc.DIAS, colores=svc.colores(), iniciales=svc.iniciales, sel=None, dia=None)
     if sel in range(7):
         fecha = hoy + timedelta(days=(sel - hoy.weekday()) % 7)
         dia = svc.semana(svc.lunes_de(fecha))[sel]
@@ -101,8 +102,8 @@ def empleado():
         persona, nuevas, fuera = svc.asignar(int(d['user_id']), [int(i) for i in d['agregar']], [int(i) for i in d['quitar']])
         partes = [f"{t}: {', '.join(c.nombre_formateado() for c in cs)}" for t, cs in (('suma', nuevas), ('deja', fuera)) if cs]
         if partes:
-            registrar_auditoria(current_user.username, 'ASIGNAR_CASAS', f"{persona.username} {'; '.join(partes)}")
-        return f"Listo. Guardaste las casas de {persona.username}."
+            registrar_auditoria(current_user.username, 'ASIGNAR_CASAS', f"{persona.visible} {'; '.join(partes)}")
+        return f"Listo. Guardaste las casas de {persona.visible}."
     return _accion(f)
 
 
@@ -132,12 +133,12 @@ def falto():
     def f(d):
         fecha = _fecha(d)
         ausente, van, n = svc.falto(fecha, int(d['user_id']), [int(x) for x in d['van']])
-        nombres = ', '.join(p.username for p in van) or 'libres'
+        nombres = ', '.join(p.visible for p in van) or 'libres'
         registrar_auditoria(current_user.username, 'FALTA_EMPLEADO',
-                            f"{ausente.username} faltó el {fecha.strftime('%d/%m/%Y')}: {_plural(n)} → {nombres}")
+                            f"{ausente.visible} faltó el {fecha.strftime('%d/%m/%Y')}: {_plural(n)} → {nombres}")
         if not van:
-            return f"Falta de {ausente.username} marcada. {_plural(n)} sin atender."
-        return f"{_plural(n)} de {ausente.username} pasaron a {nombres}, solo por ese día."
+            return f"Falta de {ausente.visible} marcada. {_plural(n)} sin atender."
+        return f"{_plural(n)} de {ausente.visible} pasaron a {nombres}, solo por ese día."
     return _accion(f)
 
 
@@ -148,7 +149,7 @@ def deshacer_falta():
         fecha = _fecha(d)
         uid = int(d['user_id'])
         n = svc.deshacer_falta(fecha, uid)
-        nombre = next((p.username for p in svc.personas() if p.id == uid), str(uid))
+        nombre = next((p.visible for p in svc.personas() if p.id == uid), str(uid))
         registrar_auditoria(current_user.username, 'DESHACER_FALTA',
                             f"{nombre}, {fecha.strftime('%d/%m/%Y')}: {_plural(n)} de vuelta")
         return f"{nombre} recuperó sus casas."

@@ -21,12 +21,47 @@
 
 <div class="home-hero row mb-5">
     <div class="col-12">
-        {% if hoy.libres and not hoy.falta %}
+        {% if hoy.libres and not hoy.falta and not hoy.cerrado %}
         <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <span><strong>{{ hoy.libres }} casa{{ 's' if hoy.libres != 1 }} sin atender.</strong> Hoy no va {{ hoy.ausentes | join(', ') }}.</span>
             <a href="{{ url_for('recorrido.index') }}#otros" class="btn btn-sm btn-danger">Ver casas</a>
         </div>
         {% endif %}
+        {% if andando %}
+        <div class="card border-warning border-2 shadow-sm mb-3" id="andando">
+            <div class="card-body">
+                <h5 class="fw-bold mb-2">Quedó andando</h5>
+                {% for p in andando %}
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-top">
+                    <div><strong>{{ p.casa }}</strong> · {{ p.nombre }}
+                        <div class="{{ 'text-danger fw-bold' if p.vencido }}">{{ 'Había' if p.vencido else 'Hay' }} que frenarlo {{ p.hasta }}</div>
+                        <small class="text-muted">Lo dejó {{ p.quien }} {{ p.desde }}</small></div>
+                    <button type="button" class="btn btn-dark" data-frenar="{{ p.id }}">{{ p.corte }}</button>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <script>
+        document.getElementById('andando').addEventListener('click', async ev => {
+            const b = ev.target.closest('[data-frenar]');
+            if (!b || !confirm(`¿Confirmás? ${b.textContent}`)) return;
+            b.disabled = true;
+            try {
+                const r = await fetch('{{ url_for("recorrido.frenar") }}', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+                    body: JSON.stringify({ id: +b.dataset.frenar })
+                });
+                const j = await r.json();
+                if (!j.ok) alert(j.mensaje);
+                location.reload();
+            } catch (e) {
+                alert('Necesitás señal para hacer esto. Probá de nuevo.');
+                b.disabled = false;
+            }
+        });
+        </script>
+        {% endif %}
+        <button type="button" class="btn btn-outline-dark w-100 mb-3 d-none" id="btnAvisos"><i class="bi bi-bell me-1"></i>Activar avisos en este celular</button>
         {% if quedaron %}
         <form class="card border-danger border-2 shadow-sm mb-3" id="formQuedaron" data-fecha="{{ quedaron.fecha.isoformat() }}">
             <div class="card-body">
@@ -83,22 +118,22 @@
                     <div>
                         <h2 class="fw-bold text-uppercase mb-2">Mi recorrido</h2>
                         <p class="text-light opacity-75 mb-3" style="font-size:1rem;">
-                            {% if hoy.falta %}Avisaste que hoy no vas. Tus casas quedaron libres para otro equipo.
+                            {% if hoy.cerrado and hoy.faltan %}El recorrido cerró a las {{ hoy.cierra }}:00. Hiciste {{ hoy.hechas }} de {{ hoy.total }}.
+                            {% elif hoy.falta %}Avisaste que hoy no vas. Tus casas quedaron libres para otro equipo.
                             {% elif not hoy.total %}No tenés casas asignadas para hoy.
                             {% elif hoy.faltan %}Tenés {{ hoy.total }} casa{{ 's' if hoy.total != 1 }} para hoy{% if hoy.hechas %} · {{ hoy.hechas }} hecha{{ 's' if hoy.hechas != 1 }}{% endif %}.
                             {% else %}Terminaste las casas de hoy.{% endif %}
                         </p>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                         <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm {{ 'd-none' if not hoy.total and not hoy.falta }}">
-                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or (hoy.total and not hoy.faltan) else 'Seguir recorrido' if hoy.faltan < hoy.total or not hoy.total else 'Empezar recorrido' }}</span>
+                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or hoy.cerrado or (hoy.total and not hoy.faltan) else 'Seguir recorrido' if hoy.faltan < hoy.total or not hoy.total else 'Empezar recorrido' }}</span>
                         </a>
                         {% if not hoy.total and not hoy.falta %}
                         <button type="button" id="recNo" class="btn btn-secondary fw-bold px-4 py-2 rounded-1 text-uppercase" disabled>
                             <i class="bi bi-lock-fill me-1"></i> Empezar recorrido
                         </button>
-                        {% if current_user.is_admin() %}<a href="{{ url_for('semana.casas') }}" class="btn btn-link text-white">Asignar casas</a>{% endif %}
                         {% endif %}
-                        {% if not hoy.falta %}
+                        {% if not hoy.falta and not hoy.cerrado %}
                         {% if hoy.otras %}<a href="{{ url_for('recorrido.index') }}#otros" class="btn btn-outline-light px-3 py-2 rounded-1">Ayudar a otro equipo</a>{% endif %}
                         {% if hoy.faltan %}<a href="{{ url_for('recorrido.index') }}#falta" class="btn btn-link text-white">Hoy no voy</a>{% endif %}
                         {% endif %}
@@ -160,14 +195,14 @@
                     <li class="list-group-item px-4 py-3 d-flex align-items-start justify-content-between gap-3"
                         style="cursor:pointer;"
                         onclick="abrirNovedad(this)"
-                        data-visit='{{ {"casa": v.casa.nombre_formateado(), "fecha": v.fecha.strftime("%d/%m/%Y"), "usuario": (v.usuario.username if v.usuario else ""), "obs": (v.observaciones or ""), "vista": v.novedad_vista, "media": mlist} | tojson }}'>
+                        data-visit='{{ {"casa": v.casa.nombre_formateado(), "fecha": v.fecha.strftime("%d/%m/%Y"), "usuario": (v.usuario.visible if v.usuario else ""), "obs": (v.observaciones or ""), "vista": v.novedad_vista, "media": mlist} | tojson }}'>
                         <div class="flex-grow-1">
                             <div class="d-flex align-items-center gap-2 mb-1">
                                 <span class="fw-bold text-dark">{{ v.casa.nombre_formateado() }}</span>
                                 <span class="text-muted small">·</span>
                                 <span class="text-muted small">{{ v.fecha.strftime('%d/%m/%Y') }}</span>
                                 {% if v.usuario %}
-                                <span class="text-muted small">· por {{ v.usuario.username }}</span>
+                                <span class="text-muted small">· por {{ v.usuario.visible }}</span>
                                 {% endif %}
                             </div>
                             <p class="mb-0 text-secondary">{{ v.observaciones }}</p>
@@ -398,16 +433,32 @@ window.addEventListener('load', async () => {
     const opciones = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
     document.getElementById('fecha-actual').textContent = fecha.toLocaleDateString('es-AR', opciones);
 
-    {% if current_user.is_admin() or current_user.username == 'root' %}
     (async () => {
+        const jefe = {{ (current_user.is_admin() or current_user.username == 'root') | tojson }};
         if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
         const vapidKey = '{{ vapid_public_key }}';
         if (!vapidKey) return;
 
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
-        if (sub) return;
+        const guardar = () => fetch('/push/suscribir', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+            body: JSON.stringify(sub.toJSON())
+        });
+        if (sub) {
+            const clave = '{{ current_user.id }}|' + sub.endpoint;
+            if (localStorage.getItem('push_de') !== clave && (await guardar()).ok) localStorage.setItem('push_de', clave);
+            return;
+        }
 
+        if (!jefe && Notification.permission !== 'granted') {
+            if (Notification.permission === 'denied') return;
+            const b = document.getElementById('btnAvisos');
+            b.classList.remove('d-none');
+            await new Promise(ok => b.addEventListener('click', ok, { once: true }));
+            b.classList.add('d-none');
+        }
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') return;
 
@@ -423,13 +474,8 @@ window.addEventListener('load', async () => {
             applicationServerKey: urlBase64ToUint8Array(vapidKey)
         });
 
-        await fetch('/push/suscribir', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
-            body: JSON.stringify(sub.toJSON())
-        });
+        if ((await guardar()).ok) localStorage.setItem('push_de', '{{ current_user.id }}|' + sub.endpoint);
     })();
-    {% endif %}
 </script>
 
 <!-- Modal Novedad -->

@@ -61,6 +61,12 @@
             box-shadow: 0 2px 4px rgba(0,0,0,0.2);
         }
         
+        .nav-princ { gap: 4px; }
+        @media (min-width: 1200px) { .nav-princ { margin-left: 16px; } }
+        .nav-princ .nav-link { color: #ced4da; padding: 8px 14px !important; border-radius: 8px; }
+        .nav-princ .nav-link i { margin-right: 5px; }
+        .nav-princ .nav-link:hover, .nav-princ .nav-link.show { color: #fff; background: rgba(255,255,255,.08); }
+        .nav-princ .nav-link.active { color: #fff; font-weight: 600; background: rgba(255,255,255,.16); }
         .navbar-brand {
             font-weight: 700;
             text-transform: uppercase;
@@ -253,6 +259,7 @@
 </head>
 <body>
 
+{% set sec = request.blueprint %}
 <nav class="navbar navbar-expand-xl navbar-dark mb-4">
     <div class="container">
         <a class="navbar-brand" href="{{ url_for('main.home') }}">
@@ -264,25 +271,25 @@
         </button>
         
         <div class="collapse navbar-collapse" id="navbarMain">
-            <ul class="navbar-nav mx-auto mb-2 mb-lg-0">
+            <ul class="navbar-nav nav-princ me-auto mb-2 mb-lg-0">
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('visits.listar_visits') }}"><i class="bi bi-calendar-check"></i> Visitas</a>
+                    <a class="nav-link {{ 'active' if sec == 'visits' }}" href="{{ url_for('visits.listar_visits') }}"><i class="bi bi-calendar-check"></i> Visitas</a>
                 </li>
                 
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i> Semana</a>
+                    <a class="nav-link {{ 'active' if sec in ('semana', 'recorrido') }}" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i> Semana</a>
                 </li>
                 {% endif %}
                 {% if current_user.is_authenticated and current_user.is_admin() %}
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i> Panel de Control</a>
+                    <a class="nav-link {{ 'active' if sec == 'dashboard' }}" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i> Panel de Control</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('casas.listar_casas') }}"><i class="bi bi-house-door"></i> Clientes</a>
+                    <a class="nav-link {{ 'active' if sec in ('casas', 'grupos') }}" href="{{ url_for('casas.listar_casas') }}"><i class="bi bi-house-door"></i> Clientes</a>
                 </li>
                 <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                    <a class="nav-link dropdown-toggle {{ 'active' if sec in ('estadisticas', 'stock', 'products', 'country', 'barrio', 'barrios', 'users', 'config', 'promo', 'promos', 'servicio', 'servicios') }}" href="#" role="button" data-bs-toggle="dropdown">
                         <i class="bi bi-grid-3x3-gap"></i> Más
                     </a>
                     <ul class="dropdown-menu">
@@ -291,22 +298,19 @@
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('stock.index') }}"><i class="bi bi-boxes me-2 text-secondary"></i>Stock</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill me-2 text-secondary"></i>Catálogo</a></li>
-                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill me-2 text-secondary"></i>Ubicaciones</a></li>
-                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('users.listar_usuarios') }}"><i class="bi bi-person-badge-fill me-2 text-secondary"></i>Empleados</a></li>
-                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp me-2 text-secondary"></i>Cobros y mensajes</a></li>
                     </ul>
                 </li>
                 {% endif %}
             </ul>
 
-            <ul class="navbar-nav mb-2 mb-lg-0">
+            <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
                 {% if current_user.is_authenticated %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle text-white fw-bold" href="#" role="button" data-bs-toggle="dropdown">
-                            <i class="bi bi-person-circle me-1"></i> {{ current_user.username }}
+                            <i class="bi bi-person-circle me-1"></i> {{ current_user.visible }}
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end shadow border-0">
                             {% if current_user.username == 'root' %}
@@ -385,7 +389,7 @@
 {# ── Drawer "Más" ── #}
 <div class="mas-drawer" id="mas-drawer">
     <div class="drawer-handle"></div>
-    <div class="drawer-user"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</div>
+    <div class="drawer-user"><i class="bi bi-person-circle me-1"></i>{{ current_user.visible }}</div>
 
     <div class="drawer-grid">
         {% if current_user.is_admin() %}

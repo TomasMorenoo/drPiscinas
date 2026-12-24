@@ -393,6 +393,55 @@ def migrar_base_de_datos():
             );
         """)
 
+        print("Equipos...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS equipos (
+                id SERIAL PRIMARY KEY,
+                nombre VARCHAR(60) NOT NULL,
+                activo BOOLEAN NOT NULL DEFAULT TRUE
+            );
+        """)
+        for tabla in ('users', 'visits', 'paradas'):
+            _run(f"ALTER TABLE {tabla} ADD COLUMN IF NOT EXISTS equipo_id INTEGER REFERENCES equipos(id) ON DELETE SET NULL;")
+
+        print("Nombre visible de los usuarios...")
+        _run("ALTER TABLE users ADD COLUMN IF NOT EXISTS nombre VARCHAR(64);")
+
+        print("Piletas que quedan llenando o vaciando...")
+        _run("""
+            DO $$ BEGIN
+                IF to_regclass('tipos_pendiente') IS NULL THEN
+                    CREATE TABLE tipos_pendiente (
+                        id SERIAL PRIMARY KEY,
+                        nombre VARCHAR(60) NOT NULL,
+                        corte VARCHAR(60) NOT NULL,
+                        activo BOOLEAN NOT NULL DEFAULT TRUE
+                    );
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM tipos_pendiente) THEN
+                    INSERT INTO tipos_pendiente (nombre, corte) VALUES
+                        ('Llenando la pileta', 'Se frenó el llenado'),
+                        ('Vaciando la pileta', 'Se frenó el vaciado');
+                END IF;
+            END $$;
+        """)
+        _run("""
+            CREATE TABLE IF NOT EXISTS pendientes (
+                id SERIAL PRIMARY KEY,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                tipo_id INTEGER NOT NULL REFERENCES tipos_pendiente(id),
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                visit_id INTEGER REFERENCES visits(id) ON DELETE SET NULL,
+                desde TIMESTAMP NOT NULL,
+                hasta TIMESTAMP NOT NULL,
+                avisado BOOLEAN NOT NULL DEFAULT FALSE,
+                cerrado_en TIMESTAMP,
+                cerrado_por_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+            );
+        """)
+        _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_pendiente_abierto ON pendientes (casa_id, tipo_id) WHERE cerrado_en IS NULL;")
+        _run("CREATE INDEX IF NOT EXISTS idx_pendiente_visit ON pendientes (visit_id);")
+
         print("Listo.")
 
 if __name__ == "__main__":

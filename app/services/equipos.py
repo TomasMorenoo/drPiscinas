@@ -1,0 +1,109 @@
+"""Equipos y sus números: casas hechas, tiempos, las que no se pudieron y las ayudas."""
+from datetime import date
+from app import db
+from app.models.asignacion import Reemplazo
+from app.models.equipo import Equipo
+from app.models.parada import Parada
+from app.models.user import User
+from app.models.visit import Visit
+
+
+class ErrorEquipo(Exception):
+    pass
+
+
+def activos():
+    return Equipo.query.filter_by(activo=True).order_by(Equipo.nombre).all()
+
+
+def guardar(nombre, equipo=None):
+    nombre = ' '.join((nombre or '').split())[:60]
+    if not nombre:
+        raise ErrorEquipo("Escribí el nombre del equipo.")
+    if any(e.nombre.lower() == nombre.lower() and e is not equipo for e in activos()):
+        raise ErrorEquipo("Ya hay un equipo con ese nombre.")
+    if equipo is None:
+        equipo = Equipo()
+        db.session.add(equipo)
+    equipo.nombre = nombre
+    return equipo
+
+
+def quitar(equipo):
+    """Con visitas cargadas se archiva, para no perder sus estadísticas. Devuelve True si se archivó."""
+    User.query.filter_by(equipo_id=equipo.id).update({'equipo_id': None}, synchronize_session=False)
+    con_datos = any(db.session.query(M.id).filter_by(equipo_id=equipo.id).first() for M in (Visit, Parada))
+    if con_datos:
+        equipo.activo = False
+    else:
+        db.session.delete(equipo)
+    return con_datos
+
+
+def periodo(anio, mes=None):
+    if mes:
+        return date(anio, mes, 1), date(anio + mes // 12, mes % 12 + 1, 1)
+    return date(anio, 1, 1), date(anio + 1, 1, 1)
+
+
+def _cero():
+    return {'casas': 0, 'medidas': 0, 'segundos': 0, 'no_se_pudo': 0, 'ayudas': 0}
+
+
+def estadisticas(desde, hasta):
+    """[{nombre, archivado, casas, ..., empleados: [...]}] de desde (incluido) a hasta (excluido)."""
+    datos = {}
+
+    def sumar(eq, uid, **campos):
+        fila = datos.setdefault(eq, {}).setdefault(uid, _cero())
+        for k, v in campos.items():
+            fila[k] += int(v or 0)
+
+    reales = db.or_(Visit.observaciones.is_(None), ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
+    en_fecha = db.and_(Visit.fecha >= desde, Visit.fecha < hasta, reales)
+    n = db.func.count(Visit.id)
+    for eq, uid, casas in db.session.query(Visit.equipo_id, Visit.usuario_id, n).filter(en_fecha).group_by(
+            Visit.equipo_id, Visit.usuario_id):
+        sumar(eq, uid, casas=casas)
+    for eq, uid, ayudas in db.session.query(Visit.equipo_id, Visit.usuario_id, n).join(Reemplazo, db.and_(
+            Reemplazo.casa_id == Visit.casa_id, Reemplazo.fecha == Visit.fecha, Reemplazo.user_id == Visit.usuario_id,
+            Reemplazo.tomada.is_(True), Reemplazo.de_user_id.isnot(None))).filter(en_fecha).group_by(
+            Visit.equipo_id, Visit.usuario_id):
+        sumar(eq, uid, ayudas=ayudas)
+    base = db.session.query(Parada.equipo_id, Parada.user_id, db.func.count(Parada.id), db.func.sum(Parada.segundos)).filter(
+        Parada.fecha >= desde, Parada.fecha < hasta).group_by(Parada.equipo_id, Parada.user_id)
+    for eq, uid, medidas, segundos in base.filter(Parada.visit_id.isnot(None), Parada.segundos.isnot(None)):
+        sumar(eq, uid, medidas=medidas, segundos=segundos)
+    for eq, uid, veces, _ in base.filter(Parada.estado == 'no_se_pudo'):
+        sumar(eq, uid, no_se_pudo=veces)
+
+    equipos = {e.id: e for e in Equipo.query.all()}
+    nombres = {u.id: u.visible for u in User.query}
+    for e in equipos.values():
+        if e.activo:
+            datos.setdefault(e.id, {})
+            for m in e.miembros:
+                datos[e.id].setdefault(m.id, _cero())
+    out = []
+    for eq, filas in datos.items():
+        total = _cero()
+        for f in filas.values():
+            for k in total:
+                total[k] += f[k]
+        e = equipos.get(eq)
+        out.append({'id': eq, 'nombre': e.nombre if e else 'Sin equipo', 'archivado': bool(e and not e.activo),
+                    **_tiempos(total),
+                    'empleados': sorted(({'nombre': nombres.get(u, 'Usuario borrado'), **_tiempos(f)} for u, f in filas.items()),
+                                        key=lambda x: (-x['casas'], x['nombre']))})
+    return sorted(out, key=lambda x: (x['id'] is None, -x['casas'], x['nombre']))
+
+
+def _tiempos(f):
+    return {**f, 'promedio': duracion(f['segundos'] / f['medidas']) if f['medidas'] else None,
+            'tiempo': duracion(f['segundos']) if f['medidas'] else None}
+
+
+def duracion(segundos):
+    minutos = max(1, round(segundos / 60))
+    h, m = divmod(minutos, 60)
+    return f"{h} h {m} min" if h and m else f"{h} h" if h else f"{m} min"

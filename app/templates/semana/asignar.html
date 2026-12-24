@@ -12,6 +12,9 @@
     .as-casa small.falta { color: #b02a37; }
     .as-casa small.nuevo { color: #0a58ca; font-weight: 600; }
     .as-dia-btn { white-space: nowrap; }
+    .as-punto { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .as-casa small .as-punto { width: 9px; height: 9px; margin-right: 5px; }
+    .as-ini { width: 34px; height: 34px; border-radius: 50%; color: #fff; font-weight: 700; font-size: .85rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .as-mover { cursor: grab; color: #adb5bd; font-size: 1.3rem; padding: 4px 0 4px 6px; touch-action: none; }
     .as-emps { display: grid; gap: 8px; }
     .as-emp { display: flex; align-items: center; gap: 10px; width: 100%; background: #fff; border: 1px solid #ced4da; border-radius: 8px; padding: 13px 14px; text-align: left; color: #212529; }
@@ -20,8 +23,8 @@
     @media (min-width: 992px) { .as-panel { position: sticky; top: 84px; } }
     @media (max-width: 991px) {
         .as-emps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .as-emp { flex-direction: column; align-items: flex-start; gap: 0; padding: 9px 12px; }
-        .as-emp .nom { max-width: 100%; }
+        .as-emp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; padding: 9px 8px; }
+        .as-emp .as-ini { grid-row: span 2; width: 30px; height: 30px; font-size: .78rem; }
         .as-barra { position: fixed; left: 12px; right: 12px; bottom: 76px; z-index: 900; margin: 0 !important; }
         .con-barra { padding-bottom: 130px; }
     }
@@ -57,8 +60,9 @@
                     <h5 class="fw-bold mb-3">Empleados</h5>
                     <div class="as-emps">
                         {% for p in gente %}
-                        <button type="button" class="as-emp" data-emp="{{ p.id }}" data-nombre="{{ p.username }}" aria-pressed="false">
-                            <span class="nom text-truncate">{{ p.username }}</span>
+                        <button type="button" class="as-emp" data-emp="{{ p.id }}" data-nombre="{{ p.visible }}" aria-pressed="false">
+                            <span class="as-ini" style="background:{{ colores.get(p.id) }}" aria-hidden="true">{{ iniciales(p.visible) }}</span>
+                            <span class="nom text-truncate">{{ p.visible }}</span>
                             <span class="text-nowrap small" data-emp-n>{{ cuentas.get(p.id, 0) }} casa{{ 's' if cuentas.get(p.id, 0) != 1 }}</span>
                         </button>
                         {% endfor %}
@@ -82,7 +86,7 @@
                 <div class="col-6 col-sm-4 col-lg-6 col-xl-4"><select class="form-select" id="asFiltro" aria-label="Filtrar por empleado">
                     <option value="">Todas ({{ total }})</option>
                     <option value="0">Sin empleado ({{ sin_persona }})</option>
-                    {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
+                    {% for p in gente %}<option value="{{ p.id }}">{{ p.visible }}</option>{% endfor %}
                 </select></div>
                 <div class="col-6 col-sm-4 col-lg-6 col-xl-4"><select class="form-select" id="asDia" aria-label="Filtrar por día">
                     <option value="">Todos los días</option>
@@ -129,6 +133,7 @@
     {% for g in grupos %}
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white border-0 py-3 d-flex align-items-center gap-2">
+            <span class="as-punto" style="background:{{ colores.get(g.id, '#6c757d') }}"></span>
             <span class="fw-bold {{ 'text-danger' if g.id is none }}">{{ g.nombre }}</span>
             <span class="badge bg-secondary">{{ g['items'] | length }}</span>
             {% if g.id is not none and g.pendientes %}
@@ -181,7 +186,7 @@
             {% for p in gente %}
             <div class="form-check py-1" data-persona="{{ p.id }}">
                 <input class="form-check-input" type="checkbox" name="van" value="{{ p.id }}" id="van{{ p.id }}">
-                <label class="form-check-label w-100" for="van{{ p.id }}">{{ p.username }}</label>
+                <label class="form-check-label w-100" for="van{{ p.id }}">{{ p.visible }}</label>
             </div>
             {% endfor %}
             <small class="text-muted">Si marcás a más de uno, se reparten en partes iguales. Es solo por ese día.</small>
@@ -199,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
     const main = () => $('asMain');
     const modal = id => bootstrap.Modal.getOrCreateInstance($(id));
-    const nombres = {{ nombres | tojson }};
+    const nombres = {{ nombres | tojson }}, colores = {{ colores | tojson }};
     const casas = n => `${n} casa${n === 1 ? '' : 's'}`;
     const limpio = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const filas = () => [...main().querySelectorAll('.grupo .as-fila')];
@@ -235,6 +240,12 @@ document.addEventListener('DOMContentLoaded', () => {
             q.textContent = nombres[queda] || 'Sin empleado';
             if (queda !== dueno && dueno) q.textContent += ` (era de ${nombres[dueno]})`;
             q.className = queda !== dueno ? 'nuevo' : queda ? '' : 'falta';
+            if (nombres[queda]) {
+                const p = document.createElement('span');
+                p.className = 'as-punto';
+                p.style.background = colores[queda];
+                q.prepend(p);
+            }
             x.classList.toggle('marcada', c.checked);
         });
         main().querySelectorAll('.grupo').forEach(g => {

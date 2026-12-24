@@ -5,6 +5,38 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.20.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "Al terminar una casa, el recorrido te pregunta si la dejaste llenando o vaciando y a qué hora hay que frenarla."},
+            {"texto": "Lo que queda andando aparece en el inicio y en el recorrido hasta que alguien toca \"Se frenó\". Lo puede marcar cualquiera, también después de las 19:00."},
+            {"texto": "Con \"Activar avisos en este celular\", en el inicio, te llega una notificación a la hora que pusiste. Si nadie la frenó, vuelve a sonar a las 17:00 y a las 19:00."},
+            {"texto": "Te llega un aviso cuando dejan una pileta llenando o vaciando, a la hora de frenarla y cuando la frenan. Si nadie la frena, vuelve a sonar a las 17:00 y en el aviso de las 19:00.", "admin": True},
+            {"texto": "En Semana, \"Preguntas del recorrido\" te deja agregar otras cosas que pueden quedar andando.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.19.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "El recorrido cierra a las 19:00: después de esa hora no se empiezan casas ni se ayuda a otros equipos hasta el día siguiente. Si ya empezaste una, la podés terminar."},
+            {"texto": "En Empleados, con el lápiz le cambiás a cada uno el nombre que se ve en toda la app, también en lo ya cargado. Sigue entrando con su mismo usuario y contraseña.", "admin": True},
+            {"texto": "Equipos: en Empleados creás cada camioneta y elegís quién va en cada una. Es solo para estadísticas, las casas siguen siendo de cada empleado.", "admin": True},
+            {"texto": "En Estadísticas, la pestaña Equipos muestra por mes o por año cuántas casas hizo cada uno, el tiempo promedio, las que no se pudieron y las ayudas.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.18.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "Semana tiene un diseño nuevo: se ve cuántas casas van hechas y el estado de cada una."},
+            {"texto": "El menú de arriba vuelve a la izquierda y marca en qué sección estás."},
+            {"texto": "En Semana hay una columna por empleado con su avance, para ver de un vistazo quién va bien y quién va atrasado.", "admin": True},
+            {"texto": "Cada empleado tiene un color fijo, el mismo en Semana, Asignar casas, Orden y faltas y Ayudar a otro equipo.", "admin": True},
+            {"texto": "Asignar casas ya no está en el inicio: entrás desde Más o desde Semana.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.17.0",
         "fecha": "23/12/2026",
         "items": [

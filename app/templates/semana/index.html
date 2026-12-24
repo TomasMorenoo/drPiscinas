@@ -2,22 +2,33 @@
 {% block content %}
 <style>
     .sem-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
-    .sem-dia { background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 12px 6px; text-align: center; color: #212529; }
+    .sem-dia { background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 12px 8px; text-align: center; color: #212529; }
+    .sem-dia:hover { border-color: #868e96; }
     .sem-dia .n { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
-    .sem-dia .lbl { font-size: .78rem; font-weight: 700; text-transform: uppercase; }
-    .sem-dia small { display: block; font-size: .72rem; color: #6c757d; }
-    .sem-dia.hoy { border-color: #0d6efd; }
+    .sem-dia .lbl { font-size: .85rem; font-weight: 700; }
+    .sem-dia small { display: block; font-size: .75rem; color: #6c757d; }
+    .sem-dia.hoy .lbl { color: #0a58ca; }
     .sem-dia.vacio .n { color: #adb5bd; }
-    .sem-dia.sel, .sem-dia.sel small, .sem-dia.sel .n { background: #212529; color: #fff; }
-    .sem-dia.sel { border-color: #212529; }
-    .sem-casa { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid #eee; margin: 0; }
-    .sem-casa .nom { flex: 1; min-width: 0; }
+    .sem-dia.sel { background: #212529; border-color: #212529; color: #fff; }
+    .sem-dia.sel small, .sem-dia.sel .lbl { color: #fff; }
+    .sem-barra { height: 8px; border-radius: 4px; background: #e9ecef; overflow: hidden; }
+    .sem-barra > span { display: block; height: 100%; border-radius: 4px; }
+    .sem-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
+    .sem-cols.una { max-width: 620px; }
+    .sem-col { background: #fff; border-radius: 10px; box-shadow: 0 .125rem .25rem rgba(0,0,0,.075); overflow: hidden; }
+    .sem-cab { padding: 16px; }
+    .sem-ini { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .sem-casa { display: flex; align-items: flex-start; gap: 10px; padding: 10px 16px; border-top: 1px solid #f1f3f5; }
+    .sem-casa > i { font-size: 1.1rem; line-height: 1.35; flex-shrink: 0; }
+    .sem-casa .nom { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .sem-casa .nom small { display: block; font-weight: 400; color: #6c757d; }
+    .sem-casa.lista { background: #f3faf6; }
     .corto { display: none; }
     @media (max-width: 575px) {
         .sem-dias { gap: 4px; }
         .sem-dia { padding: 8px 0; border-radius: 8px; }
         .sem-dia .n { font-size: 1.25rem; }
-        .sem-dia .lbl { font-size: .68rem; }
+        .sem-dia .lbl { font-size: .75rem; }
         .sem-dia small.extra, .largo { display: none; }
         .corto { display: inline; }
     }
@@ -28,68 +39,79 @@
         <h2 class="fw-bold mb-0">{{ 'Semana' if admin else 'Tu semana' }}</h2>
         <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ domingo.strftime('%d/%m') }}</span>
     </div>
-    <div class="d-flex gap-2">
-    {% if admin %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-primary"><i class="bi bi-person-check me-1"></i>Asignar casas</a>{% endif %}
-    <div class="btn-group">
-        <a href="{{ url_for('semana.index') }}" class="btn btn-sm {{ 'btn-outline-dark' if prox else 'btn-dark' }}">Esta semana</a>
-        <a href="{{ url_for('semana.index', prox=1) }}" class="btn btn-sm {{ 'btn-dark' if prox else 'btn-outline-dark' }}">Próxima</a>
-    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <div class="btn-group">
+            <a href="{{ url_for('semana.index') }}" class="btn btn-sm {{ 'btn-outline-dark' if prox else 'btn-dark' }}">Esta semana</a>
+            <a href="{{ url_for('semana.index', prox=1) }}" class="btn btn-sm {{ 'btn-dark' if prox else 'btn-outline-dark' }}">Próxima</a>
+        </div>
+        {% if admin %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-person-check me-1"></i>Asignar casas</a>
+        <a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>{% endif %}
     </div>
 </div>
 
-        <div id="semMain">
-            <div class="sem-dias mb-3">
-                {% for d in dias %}
-                <a href="{{ url_for('semana.index', dia=d.dia, prox=1 if prox else None) }}" data-ir
-                   class="sem-dia {{ 'sel' if d.dia == sel }} {{ 'hoy' if d.fecha == hoy }} {{ 'vacio' if not d.total }}">
-                    <div class="lbl"><span class="largo">{{ d.nombre }}</span><span class="corto">{{ d.nombre[:3] }}</span></div>
-                    <small>{{ 'Hoy' if d.fecha == hoy else d.fecha.strftime('%d/%m') }}</small>
-                    <div class="n">{{ d.total }}</div>
-                    <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif admin and d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
-                </a>
-                {% endfor %}
-            </div>
+<div id="semMain">
+    <div class="sem-dias mb-4">
+        {% for d in dias %}
+        <a href="{{ url_for('semana.index', dia=d.dia, prox=1 if prox else None) }}" data-ir {% if d.dia == sel %}aria-current="date"{% endif %}
+           class="sem-dia {{ 'sel' if d.dia == sel }} {{ 'hoy' if d.fecha == hoy }} {{ 'vacio' if not d.total }}">
+            <div class="lbl"><span class="largo">{{ d.nombre }}</span><span class="corto">{{ d.nombre[:3] }}</span></div>
+            <small>{{ 'Hoy' if d.fecha == hoy else d.fecha.strftime('%d/%m') }}</small>
+            <div class="n">{{ d.total }}</div>
+            <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif admin and d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
+        </a>
+        {% endfor %}
+    </div>
 
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h5 class="fw-bold mb-0">{{ dia.nombre }} {{ dia.fecha.strftime('%d/%m') }}</h5>
-                <span class="text-muted small">{{ dia.hechas }} de {{ dia.total }} hechas</span>
-            </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+        <h4 class="fw-bold mb-0">{{ dia.nombre }} {{ dia.fecha.strftime('%d/%m') }}</h4>
+        {% if dia.total %}<span class="fw-semibold">{{ dia.hechas }} de {{ dia.total }} hechas</span>{% endif %}
+    </div>
+    {% if admin and dia.total %}
+    <div class="sem-barra mb-3 bg-white" role="progressbar" aria-label="Avance del día" aria-valuemin="0" aria-valuemax="{{ dia.total }}" aria-valuenow="{{ dia.hechas }}"><span class="bg-success" style="width:{{ (dia.hechas * 100 / dia.total) | round | int }}%"></span></div>
+    {% endif %}
 
-            {% if admin %}
-            {% for uid in dia.faltaron if uid in nombres %}
-            <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
-                <span><strong>{{ nombres[uid] }}</strong> {{ 'faltó' if dia.fecha < hoy else 'no va' }} este día.</span>
+    {% if grupos %}
+    <div class="sem-cols {{ 'una' if grupos | length == 1 }}">
+        {% for g in grupos %}
+        {% set hechas = g['items'] | selectattr('hecha') | list | length %}
+        {% set total = g['items'] | length %}
+        {% set color = colores.get(g.id, '#6c757d') %}
+        <section class="sem-col">
+            <div class="sem-cab">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="sem-ini" style="background:{{ color }}" aria-hidden="true">{% if g.id is none %}<i class="bi bi-question-lg"></i>{% else %}{{ iniciales(nombres.get(g.id, g.nombre)) }}{% endif %}</span>
+                    <div class="flex-grow-1" style="min-width:0;">
+                        <div class="fw-bold text-truncate">{{ g.nombre }}</div>
+                        <small class="text-muted">{{ hechas }} de {{ total }}</small>
+                    </div>
+                    {% if g.id in dia.faltaron %}<span class="badge bg-danger">{{ 'Faltó' if dia.fecha < hoy else 'No va' }}</span>
+                    {% elif g.id is none %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark">Asignar</a>
+                    {% elif hechas == total %}<span class="badge bg-success">Terminó</span>{% endif %}
+                </div>
+                <div class="sem-barra" role="progressbar" aria-label="Avance de {{ g.nombre }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ hechas }}"><span style="width:{{ (hechas * 100 / total) | round | int }}%;background:{{ color }}"></span></div>
+            </div>
+            {% for i in g['items'] %}
+            <div class="sem-casa {{ 'lista' if i.hecha }}">
+                {% if i.hecha %}<i class="bi bi-check-circle-fill text-success" title="Hecha"></i>
+                {% elif i.motivo %}<i class="bi bi-exclamation-circle-fill text-warning" title="No se pudo"></i>
+                {% elif i.libre %}<i class="bi bi-x-circle-fill text-danger" title="Sin atender"></i>
+                {% else %}<i class="bi bi-circle text-secondary" title="Pendiente"></i>{% endif %}
+                <span class="nom">{{ i.casa.nombre_formateado() }}
+                    {% if i.motivo %}<small>No se pudo: {{ i.motivo }}</small>{% endif %}
+                    {% if i.libre %}<small class="text-danger">Sin atender</small>{% endif %}
+                    {% if i.de_user_id %}<small>En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
+                    {% if i.viene_de %}<small>Quedó del {{ i.viene_de.strftime('%d/%m') }}</small>{% endif %}
+                </span>
+                {% if i.minutos %}<small class="text-muted text-nowrap">{{ i.minutos }} min</small>{% endif %}
             </div>
             {% endfor %}
-            {% endif %}
-
-            {% for g in grupos %}
-            <div class="card border-0 shadow-sm mb-3 grupo">
-                <div class="card-header bg-white border-0 py-3 d-flex align-items-center gap-2">
-                    <span class="fw-bold {{ 'text-danger' if g.id is none }}">{{ g.nombre }}</span>
-                    <span class="badge bg-secondary">{{ g['items'] | length }}</span>
-                </div>
-                {% for i in g['items'] %}
-                <div class="sem-casa">
-                    <span class="nom">
-                        <span class="fw-semibold d-block text-truncate">{{ i.casa.nombre_formateado() }}</span>
-                        {% if i.de_user_id %}<small class="text-muted d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
-                        {% if i.viene_de %}<small class="text-muted d-block">Quedó del {{ i.viene_de.strftime('%d/%m') }}</small>{% endif %}
-                    </span>
-                    {% if i.motivo %}<span class="badge bg-warning text-dark text-wrap" style="max-width:45%;">No se pudo: {{ i.motivo }}</span>{% endif %}
-                    {% if i.libre %}<span class="badge bg-danger">Sin atender</span>{% endif %}
-                    {% if i.hecha %}
-                    <span class="badge bg-success">Hecha{% if i.minutos %} · {{ i.minutos }} min{% endif %}</span>
-                    {% endif %}
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5">
-                {{ 'No hay casas para este día.' if admin else 'No tenés casas asignadas este día.' }}
-            </div></div>
-            {% endfor %}
-        </div>
+        </section>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="sem-col text-center text-muted py-5">{{ 'No hay casas para este día.' if admin else 'No tenés casas asignadas este día.' }}</div>
+    {% endif %}
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {

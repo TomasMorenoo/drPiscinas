@@ -42,12 +42,12 @@ def home():
             Visit.novedad_vista == False
         ).order_by(Visit.fecha.desc()).all()
 
-    from app.services import recorrido, sin_hacer
+    from app.services import pendientes, recorrido, sin_hacer
     hoy = recorrido.resumen(current_user)
     quedaron = sin_hacer.pendiente() if current_user.is_admin() else None
 
     vapid_public_key = os.environ.get('VAPID_PUBLIC_KEY', '')
-    return render_template("home.html", sin_stock=sin_stock, stock_bajo=stock_bajo, novedades=novedades, hoy=hoy, quedaron=quedaron, vapid_public_key=vapid_public_key)
+    return render_template("home.html", sin_stock=sin_stock, stock_bajo=stock_bajo, novedades=novedades, hoy=hoy, quedaron=quedaron, andando=pendientes.lista(), vapid_public_key=vapid_public_key)
 
 
 @main_bp.route("/marcar-novedad-vista/<int:visit_id>", methods=["POST"])
@@ -65,8 +65,6 @@ def marcar_novedad_vista(visit_id):
 @main_bp.route("/push/suscribir", methods=["POST"])
 @login_required
 def push_suscribir():
-    if not (current_user.is_admin() or current_user.username == 'root'):
-        abort(403)
     from app.models.push_subscription import PushSubscription
     data = request.get_json()
     endpoint = data.get('endpoint')
@@ -77,7 +75,8 @@ def push_suscribir():
     if not sub:
         sub = PushSubscription(user_id=current_user.id, endpoint=endpoint, p256dh=p256dh, auth=auth)
         db.session.add(sub)
-        db.session.commit()
+    sub.user_id, sub.p256dh, sub.auth = current_user.id, p256dh, auth
+    db.session.commit()
     return jsonify({'ok': True})
 
 

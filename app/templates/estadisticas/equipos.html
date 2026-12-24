@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Estadísticas por equipo{% endblock %}
+
+{% block content %}
+<style>
+    .eq-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
+    .eq-lista.uno { max-width: 640px; }
+    .eq-barra { height: 8px; border-radius: 4px; background: #e9ecef; overflow: hidden; }
+    .eq-barra > span { display: block; height: 100%; background: #0d6efd; border-radius: 4px; }
+    .eq-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin: 0; }
+    .eq-datos dt { font-weight: 400; font-size: .85rem; color: #6c757d; }
+    .eq-datos dd { margin: 0; font-weight: 700; font-size: 1.1rem; }
+    @media (max-width: 575px) { .eq-lista .table th, .eq-lista .table td { padding: .5rem .35rem; font-size: .8rem; letter-spacing: 0; text-transform: none; } }
+</style>
+<div class="container-fluid py-4">
+    <ul class="nav nav-pills gap-2 mb-3">
+        <li class="nav-item"><a class="nav-link bg-white text-dark border" href="{{ url_for('estadisticas.index') }}">General</a></li>
+        <li class="nav-item"><a class="nav-link active" href="{{ url_for('estadisticas.equipos') }}">Equipos</a></li>
+    </ul>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0 fw-bold">Equipos</h1>
+        <form method="GET" class="d-flex gap-2">
+            <select name="mes" class="form-select" aria-label="Mes" onchange="this.form.submit()">
+                <option value="0" {{ 'selected' if mes == 0 }}>Todo el año</option>
+                {% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if mes == m }}>{{ nombre_mes(m) }}</option>{% endfor %}
+            </select>
+            <select name="anio" class="form-select" aria-label="Año" onchange="this.form.submit()">
+                {% for a in anios %}<option value="{{ a }}" {{ 'selected' if anio == a }}>{{ a }}</option>{% endfor %}
+            </select>
+        </form>
+    </div>
+
+    {% if not hay_equipos %}
+    <div class="alert alert-info">Todavía no hay equipos. <a href="{{ url_for('users.listar_usuarios') }}#equipos" class="alert-link">Crealos en Empleados</a> y elegí quién va en cada uno.</div>
+    {% endif %}
+
+    <div class="eq-lista {{ 'uno' if equipos | length == 1 }}">
+        {% for e in equipos %}
+        <section class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-baseline gap-2 mb-2">
+                    <h2 class="h5 fw-bold mb-0 text-truncate">{{ e.nombre }}{% if e.archivado %} <span class="badge bg-secondary">Ya no está</span>{% endif %}</h2>
+                    <span class="text-nowrap"><strong class="fs-3">{{ e.casas }}</strong> casa{{ 's' if e.casas != 1 }} hecha{{ 's' if e.casas != 1 }}</span>
+                </div>
+                <div class="eq-barra mb-3"><span style="width:{{ (e.casas * 100 / maximo) | round | int }}%"></span></div>
+                <dl class="eq-datos">
+                    <div><dt>Promedio por casa</dt><dd>{{ e.promedio or '–' }}</dd></div>
+                    <div><dt>Tiempo en casas</dt><dd>{{ e.tiempo or '–' }}</dd></div>
+                    <div><dt>No se pudo</dt><dd>{{ e.no_se_pudo }}</dd></div>
+                    <div><dt>Ayudas</dt><dd>{{ e.ayudas }}</dd></div>
+                </dl>
+            </div>
+            {% if e.empleados %}
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light"><tr><th class="ps-3">Empleado</th><th class="text-end">Casas</th><th class="text-end">Promedio</th><th class="text-end">No se pudo</th><th class="text-end pe-3">Ayudas</th></tr></thead>
+                    <tbody>
+                    {% for p in e.empleados %}
+                    <tr><td class="ps-3 fw-semibold">{{ p.nombre }}</td><td class="text-end">{{ p.casas }}</td><td class="text-end text-nowrap">{{ p.promedio or '–' }}</td><td class="text-end">{{ p.no_se_pudo }}</td><td class="text-end pe-3">{{ p.ayudas }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </section>
+        {% endfor %}
+    </div>
+    <p class="text-muted small mt-3 mb-0">Los tiempos salen de las casas hechas con el recorrido. Las visitas cargadas a mano suman como casa hecha, pero no tienen tiempo. Ayudas son las casas de otro empleado que agarraron por el día. Cada visita cuenta para el equipo que tenía el empleado al cargarla.</p>
+</div>
+{% endblock %}

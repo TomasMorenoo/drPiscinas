@@ -179,3 +179,22 @@ def index():
         anio_seleccionado=anio_actual,
         available_years=available_years,
     )
+
+
+@estadisticas_bp.route("/equipos")
+@login_required
+@admin_required
+def equipos():
+    from app.services import equipos as svc
+    hoy = datetime.now()
+    primero = db.session.query(func.min(Visit.fecha)).scalar()
+    anios = list(range(hoy.year, min(primero.year if primero else hoy.year, hoy.year) - 1, -1))
+    anio = request.args.get('anio', hoy.year, type=int)
+    if anio not in anios:
+        anio = hoy.year
+    mes = request.args.get('mes', hoy.month, type=int)
+    if mes not in range(13):
+        mes = hoy.month
+    lista = svc.estadisticas(*svc.periodo(anio, mes or None))
+    return render_template("estadisticas/equipos.html", equipos=lista, anio=anio, mes=mes, anios=anios,
+                           maximo=max([e['casas'] for e in lista] + [1]), hay_equipos=any(e['id'] for e in lista))

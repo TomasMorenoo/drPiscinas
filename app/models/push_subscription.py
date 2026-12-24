@@ -9,4 +9,4 @@ class PushSubscription(db.Model):
     p256dh = db.Column(db.Text, nullable=False)
     auth = db.Column(db.Text, nullable=False)
 
-    user = db.relationship("User", backref="push_subscriptions")
+    user = db.relationship("User", backref=db.backref("push_subscriptions", cascade="all, delete-orphan"))

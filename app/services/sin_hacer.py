@@ -1,17 +1,17 @@
 """Cierre del día: guarda qué casas quedaron sin hacer, avisa al administrador y espera su decisión."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from app import db
 from app.models.configuracion import Configuracion
-from app.services import semana
+from app.services import pendientes, semana
 
-HORA_AVISO = 19
+HORA_AVISO = semana.HORA_CIERRE
 CLAVE = 'sin_hacer'
 CLAVE_AVISO = 'sin_hacer_aviso'
 
 
 def cerrar_dia():
-    """Una vez por día, desde HORA_AVISO. Las casas sin empleado no cuentan."""
-    ahora = datetime.now()
+    """Una vez por día, desde HORA_AVISO: casas sin hacer y piletas sin frenar. Las casas sin empleado no cuentan."""
+    ahora = pendientes.ahora()
     hoy = ahora.date()
     if ahora.hour < HORA_AVISO or Configuracion.get(CLAVE_AVISO) == hoy.isoformat():
         return 0
@@ -20,12 +20,17 @@ def cerrar_dia():
     Configuracion.set(CLAVE_AVISO, hoy.isoformat())
     if casas:
         Configuracion.set(CLAVE, {'fecha': hoy.isoformat(), 'casas': casas})
+    sin_frenar = pendientes.fin_del_dia(datetime.combine(hoy, time(HORA_AVISO)))
     db.session.commit()
-    if casas:
-        from app.push_utils import enviar_push_novedades
-        n = len(casas)
-        enviar_push_novedades(f"Quedaron {n} casas sin hacer" if n > 1 else "Quedó 1 casa sin hacer",
-                              "Entrá para pasarlas a otro día o dejarlas así.")
+    from app.push_utils import enviar_push_novedades
+    n = len(casas)
+    titulo = f"Quedaron {n} casas sin hacer" if n > 1 else "Quedó 1 casa sin hacer"
+    if sin_frenar:
+        t, c = pendientes.resumen(sin_frenar)
+        enviar_push_novedades(t, f"{c}\n{titulo}." if casas else c)
+        pendientes.avisar_empleados(sin_frenar)
+    elif casas:
+        enviar_push_novedades(titulo, "Entrá para pasarlas a otro día o dejarlas así.")
     return len(casas)
 
 
@@ -35,7 +40,7 @@ def pendiente():
     if not g:
         return None
     fecha = date.fromisoformat(g['fecha'])
-    nombres = {p.id: p.username for p in semana.personas()}
+    nombres = {p.id: p.visible for p in semana.personas()}
     casas = [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'motivo': i['motivo'],
               'quien': nombres.get(g['casas'][str(i['casa'].id)], '')}
              for i in semana.del_dia(fecha)['items'] if str(i['casa'].id) in g['casas'] and not i['hecha']]

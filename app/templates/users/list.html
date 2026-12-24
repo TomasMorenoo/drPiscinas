@@ -17,6 +17,7 @@
                     <tr>
                         <th class="ps-4">Usuario</th>
                         <th>Rol / Jerarquía</th>
+                        {% if equipos %}<th>Equipo</th>{% endif %}
                         <th class="text-end pe-4">Acciones</th>
                     </tr>
                 </thead>
@@ -24,10 +25,12 @@
                     {% for u in usuarios %}
                     <tr class="{% if u.id == current_user.id %}table-primary{% endif %}">
                         <td class="ps-4 fw-bold">
-                            {{ u.username }}
+                            {{ u.visible }}
+                            <button type="button" class="btn btn-sm btn-link p-0 ms-1" data-bs-toggle="modal" data-bs-target="#nombreModal{{ u.id }}" title="Cambiar el nombre que se ve" aria-label="Cambiar el nombre que se ve de {{ u.visible }}"><i class="bi bi-pencil-square"></i></button>
                             {% if u.id == current_user.id %}
                                 <span class="badge bg-primary ms-2">Vos</span>
                             {% endif %}
+                            {% if u.nombre %}<small class="d-block fw-normal text-muted">Entra como {{ u.username }}</small>{% endif %}
                         </td>
                         <td>
                             {% if u.is_admin() %}
@@ -36,6 +39,17 @@
                                 <span class="badge bg-secondary border border-secondary bg-opacity-10 text-secondary"><i class="bi bi-person-badge me-1"></i> Empleado</span>
                             {% endif %}
                         </td>
+                        {% if equipos %}
+                        <td>
+                            <form action="{{ url_for('users.cambiar_equipo', id=u.id) }}" method="POST" class="m-0">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                <select name="equipo_id" class="form-select form-select-sm" style="min-width:140px;" aria-label="Equipo de {{ u.visible }}" onchange="this.form.submit()">
+                                    <option value="">Sin equipo</option>
+                                    {% for e in equipos %}<option value="{{ e.id }}" {{ 'selected' if u.equipo_id == e.id }}>{{ e.nombre }}</option>{% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                        {% endif %}
                         <td class="text-end pe-4">
                             <div class="d-flex justify-content-end gap-2 acciones-usuarios">
                                 
@@ -43,7 +57,7 @@
                                     <i class="bi bi-key-fill"></i>
                                 </button>
                                 
-                                <form action="{{ url_for('users.toggle_admin', id=u.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Seguro de cambiar el rol de {{ u.username }}?');">
+                                <form action="{{ url_for('users.toggle_admin', id=u.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Seguro de cambiar el rol de {{ u.visible }}?');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                     
                                     {% if u.id == current_user.id %}
@@ -74,13 +88,30 @@
                         </td>
                     </tr>
 
+                    <div class="modal fade" id="nombreModal{{ u.id }}" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <form action="{{ url_for('users.cambiar_nombre', id=u.id) }}" method="POST" class="modal-content">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                <div class="modal-header">
+                                    <h5 class="modal-title fw-bold">Nombre que se ve</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <input type="text" name="nombre" class="form-control form-control-lg" value="{{ u.nombre or '' }}" placeholder="{{ u.username }}" maxlength="64" aria-label="Nombre que se ve">
+                                    <p class="text-muted mt-2 mb-0">Para entrar sigue usando <strong>{{ u.username }}</strong> y su misma contraseña. Si lo dejás vacío, se ve el usuario.</p>
+                                </div>
+                                <div class="modal-footer"><button type="submit" class="btn btn-dark w-100">Guardar</button></div>
+                            </form>
+                        </div>
+                    </div>
+
                     <div class="modal fade" id="resetModal{{ u.id }}" tabindex="-1">
                         <div class="modal-dialog">
                             <form action="{{ url_for('users.reset_password', id=u.id) }}" method="POST">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                 <div class="modal-content">
                                     <div class="modal-header bg-dark text-white">
-                                        <h5 class="modal-title"><i class="bi bi-key me-2"></i>Nueva clave para: {{ u.username }}</h5>
+                                        <h5 class="modal-title"><i class="bi bi-key me-2"></i>Nueva clave para: {{ u.visible }}</h5>
                                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                     </div>
                                     <div class="modal-body">
@@ -98,6 +129,35 @@
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mt-4" id="equipos">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+            <h2 class="h5 fw-bold mb-0">Equipos</h2>
+            {% if equipos %}<a href="{{ url_for('estadisticas.equipos') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-bar-chart-fill me-1"></i>Ver estadísticas</a>{% endif %}
+        </div>
+        <p class="text-muted">Sirven para ver estadísticas por camioneta. No cambian las casas que tiene cada empleado.</p>
+        {% for e in equipos %}
+        <div class="d-flex flex-wrap align-items-center gap-2 py-2 border-top">
+            <form action="{{ url_for('users.guardar_equipo', id=e.id) }}" method="POST" class="d-flex gap-2 m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <input type="text" name="nombre" class="form-control" value="{{ e.nombre }}" maxlength="60" required aria-label="Nombre de {{ e.nombre }}" style="max-width:220px;">
+                <button type="submit" class="btn btn-outline-dark">Renombrar</button>
+            </form>
+            <span class="text-muted flex-grow-1">{{ e.miembros | map(attribute='visible') | join(', ') or 'Sin empleados' }}</span>
+            <form action="{{ url_for('users.quitar_equipo', id=e.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Quitar este equipo? Sus empleados quedan sin equipo.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <button type="submit" class="btn btn-outline-danger" aria-label="Quitar {{ e.nombre }}"><i class="bi bi-trash"></i></button>
+            </form>
+        </div>
+        {% endfor %}
+        <form action="{{ url_for('users.guardar_equipo') }}" method="POST" class="d-flex gap-2 pt-3 border-top">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <input type="text" name="nombre" class="form-control" placeholder="Ej: Camioneta 1" maxlength="60" required aria-label="Nombre del equipo nuevo" style="max-width:220px;">
+            <button type="submit" class="btn btn-dark">Agregar equipo</button>
+        </form>
     </div>
 </div>
 {% endblock %}

@@ -11,6 +11,8 @@ from app.utils import natural_sort_key
 
 DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 HORAS_EN_CURSO = 3
+HORA_CIERRE = 19
+COLORES = ['#2563eb', '#c2570c', '#7c3aed', '#0e7490', '#be185d', '#854d0e', '#475569']
 
 
 class ErrorSemana(Exception):
@@ -29,7 +31,22 @@ def casas_vigentes():
 
 
 def personas():
-    return User.query.filter(User.username != 'root', User.rol != 'demo').order_by(User.username).all()
+    return sorted(User.query.filter(User.username != 'root', User.rol != 'demo'), key=lambda u: u.visible.lower())
+
+
+def cerrado():
+    """Desde HORA_CIERRE no se empiezan ni se agarran casas hasta el día siguiente."""
+    return datetime.now().hour >= HORA_CIERRE
+
+
+def colores():
+    """{user_id: color} fijo por empleado, por orden de alta. Rojo y verde quedan para los estados."""
+    return {u: COLORES[n % len(COLORES)] for n, u in enumerate(sorted(p.id for p in personas()))}
+
+
+def iniciales(nombre):
+    p = nombre.split()
+    return (p[0][0] + (p[1][0] if len(p) > 1 else '')).upper() if p else '?'
 
 
 def lunes_de(fecha):
@@ -185,7 +202,7 @@ def falto(fecha, user_id, van_ids=()):
         raise ErrorSemana("Esa falta ya estaba marcada.")
     items = [i for i in dia['items'] if i['user_id'] == ausente.id and not i['hecha']]
     if not items:
-        raise ErrorSemana(f"{ausente.username} no tiene casas pendientes ese día.")
+        raise ErrorSemana(f"{ausente.visible} no tiene casas pendientes ese día.")
     if ausente.id not in dia['faltaron']:
         db.session.add(Falta(fecha=fecha, user_id=ausente.id))
     for n, i in enumerate(items):
@@ -227,7 +244,7 @@ def _item_de_hoy(casa_id):
 
 
 def _nombre(user_id):
-    return next((p.username for p in personas() if p.id == user_id), 'otro empleado')
+    return next((p.visible for p in personas() if p.id == user_id), 'otro empleado')
 
 
 def agarrar(casa_id, user, de):

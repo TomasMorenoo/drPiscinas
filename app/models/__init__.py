@@ -16,5 +16,7 @@ from app.models.push_subscription import PushSubscription
 from app.models.visit_media import VisitMedia
 from app.models.servicio import Servicio, VisitServicio
 from app.models.asignacion import Asignacion, EnCurso, Falta, Pase, Reemplazo
+from app.models.equipo import Equipo
+from app.models.pendiente import Pendiente, TipoPendiente
 from app.models.parada import Parada
 from app.models.casa_guia import CasaGuia

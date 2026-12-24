@@ -13,6 +13,7 @@ class Parada(db.Model):
     uuid = db.Column(db.String(36), unique=True, nullable=False)
     casa_id = db.Column(db.Integer, db.ForeignKey("casas.id", ondelete="CASCADE"), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="SET NULL"), nullable=True)
     visit_id = db.Column(db.Integer, db.ForeignKey("visits.id", ondelete="SET NULL"), nullable=True)
     fecha = db.Column(db.Date, nullable=False)
     estado = db.Column(db.String(15), nullable=False)

@@ -2,7 +2,7 @@ import json
 import os
 import threading
 
-def _enviar_push_async(app, titulo, cuerpo):
+def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True):
     with app.app_context():
         try:
             from pywebpush import webpush, WebPushException
@@ -20,7 +20,7 @@ def _enviar_push_async(app, titulo, cuerpo):
                 db.or_(User.rol.in_(['admin', 'demo']), User.username == 'root')
             ).all()]
 
-            subs = PushSubscription.query.filter(PushSubscription.user_id.in_(admin_ids)).all()
+            subs = PushSubscription.query.filter(PushSubscription.user_id.in_({*admin_ids, *user_ids} if admins else set(user_ids) - set(admin_ids))).all()
             if not subs:
                 return
 
@@ -52,11 +52,12 @@ def _enviar_push_async(app, titulo, cuerpo):
         except Exception:
             pass
 
-def enviar_push_novedades(titulo, cuerpo):
+def enviar_push_novedades(titulo, cuerpo, user_ids=(), admins=True):
+    """A los administradores y, además, a user_ids. Con admins=False, solo a los user_ids que no son administradores."""
     from flask import current_app
     try:
         app = current_app._get_current_object()
-        threading.Thread(target=_enviar_push_async, args=(app, titulo, cuerpo), daemon=True).start()
+        threading.Thread(target=_enviar_push_async, args=(app, titulo, cuerpo, user_ids, admins), daemon=True).start()
     except Exception:
         pass
 

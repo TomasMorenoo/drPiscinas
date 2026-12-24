@@ -22,6 +22,12 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-bold small text-uppercase" for="nombre">Nombre que se ve</label>
+                        <input type="text" name="nombre" id="nombre" class="form-control" placeholder="Ej: Pablo" maxlength="64">
+                        <div class="form-text">Es el que aparece en toda la app. Si lo dejás vacío, se ve el usuario.</div>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-bold small text-uppercase">Contraseña Inicial</label>
                         <div class="input-group">
                             <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
@@ -36,6 +42,16 @@
                             <option value="admin">👑 ADMINISTRADOR (Acceso total al negocio)</option>
                         </select>
                     </div>
+
+                    {% if equipos and not usuario %}
+                    <div class="mb-4">
+                        <label class="form-label fw-bold small text-uppercase" for="equipo_id">Equipo</label>
+                        <select name="equipo_id" id="equipo_id" class="form-select">
+                            <option value="">Sin equipo</option>
+                            {% for e in equipos %}<option value="{{ e.id }}">{{ e.nombre }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
 
                     <div class="d-grid gap-2">
                         <button type="submit" class="btn btn-primary shadow-sm fw-bold py-2">

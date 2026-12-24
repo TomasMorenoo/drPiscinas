@@ -222,12 +222,12 @@ def crear_visit():
 
         if es_doble_visita:
             if existente_previa.usuario_id == current_user.id:
-                msg_usuario = f"cargada 2 veces por {current_user.username}"
-                push_detalle = f"Cargada 2 veces por {current_user.username}."
+                msg_usuario = f"cargada 2 veces por {current_user.visible}"
+                push_detalle = f"Cargada 2 veces por {current_user.visible}."
             else:
-                otro_nombre = existente_previa.usuario.username if (existente_previa.usuario and existente_previa.usuario.username) else "otro empleado"
-                msg_usuario = f"cargada por {current_user.username} (ya visitada hoy por {otro_nombre})"
-                push_detalle = f"Cargada por {current_user.username}. Ya existía visita de {otro_nombre}."
+                otro_nombre = existente_previa.usuario.visible if (existente_previa.usuario and existente_previa.usuario.visible) else "otro empleado"
+                msg_usuario = f"cargada por {current_user.visible} (ya visitada hoy por {otro_nombre})"
+                push_detalle = f"Cargada por {current_user.visible}. Ya existía visita de {otro_nombre}."
 
             registrar_auditoria(
                 current_user.username, 'DOBLE_VISITA_REGISTRADA',
@@ -295,7 +295,7 @@ def crear_visit():
     visitas_cache_data = []
     for v in visitas_recientes:
         detalles_prod = ", ".join([f"{vp.cantidad:g} {vp.product.nombre}" for vp in v.productos if vp.product])
-        usuario_nom = v.usuario.username if (v.usuario and v.usuario.username) else "otro empleado"
+        usuario_nom = v.usuario.visible if (v.usuario and v.usuario.visible) else "otro empleado"
         visitas_cache_data.append({
             "id": v.id,
             "casa_id": str(v.casa_id),
@@ -548,12 +548,12 @@ def sync_offline():
     uuid_tag = f" [uuid:{client_uuid}]" if client_uuid else ""
     if es_doble_visita:
         if existente_previa.usuario_id == current_user.id:
-            msg_usuario = f"cargada 2 veces por {current_user.username}"
-            push_detalle = f"Cargada 2 veces por {current_user.username}."
+            msg_usuario = f"cargada 2 veces por {current_user.visible}"
+            push_detalle = f"Cargada 2 veces por {current_user.visible}."
         else:
-            otro_user_nombre = existente_previa.usuario.username if (existente_previa.usuario and existente_previa.usuario.username) else "otro empleado"
-            msg_usuario = f"cargada por {current_user.username} (ya visitada hoy por {otro_user_nombre})"
-            push_detalle = f"Cargada por {current_user.username}. Ya existía visita de {otro_user_nombre}."
+            otro_user_nombre = existente_previa.usuario.visible if (existente_previa.usuario and existente_previa.usuario.visible) else "otro empleado"
+            msg_usuario = f"cargada por {current_user.visible} (ya visitada hoy por {otro_user_nombre})"
+            push_detalle = f"Cargada por {current_user.visible}. Ya existía visita de {otro_user_nombre}."
 
         registrar_auditoria(
             current_user.username,
@@ -596,7 +596,7 @@ def check_duplicate():
 
     if existente:
         detalles_prod = ", ".join([f"{vp.cantidad:g} {vp.product.nombre}" for vp in existente.productos if vp.product])
-        usuario_nom = existente.usuario.username if (existente.usuario and existente.usuario.username) else "otro empleado"
+        usuario_nom = existente.usuario.visible if (existente.usuario and existente.usuario.visible) else "otro empleado"
         detalles_txt = f"Cargada por: {usuario_nom}\nProductos: {detalles_prod or 'Sin productos'}\nObservaciones: {existente.observaciones or 'Ninguna'}"
         return jsonify({
             "exists": True,
@@ -627,7 +627,7 @@ def api_recent_today():
     data = []
     for v in visitas:
         detalles_prod = ", ".join([f"{vp.cantidad:g} {vp.product.nombre}" for vp in v.productos if vp.product])
-        usuario_nom = v.usuario.username if (v.usuario and v.usuario.username) else "otro empleado"
+        usuario_nom = v.usuario.visible if (v.usuario and v.usuario.visible) else "otro empleado"
         data.append({
             "id": v.id,
             "casa_id": str(v.casa_id),

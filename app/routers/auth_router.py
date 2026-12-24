@@ -30,7 +30,7 @@ def login():
             session.permanent = False
             registrar_auditoria(user.username, 'LOGIN', None)
             db.session.commit()
-            flash(f'¡Bienvenido de nuevo, {user.username}!', 'success')
+            flash(f'¡Bienvenido de nuevo, {user.visible}!', 'success')
             
             # Redirección inteligente
             next_page = request.args.get('next') or ''
@@ -60,7 +60,7 @@ def acceso_root():
         if user and user.check_password(password):
             login_user(user, remember=False)
             session.permanent = False
-            flash(f'¡Bienvenido de nuevo, {user.username}!', 'success')
+            flash(f'¡Bienvenido de nuevo, {user.visible}!', 'success')
             next_page = request.args.get('next') or ''
             if not next_page.startswith('/') or next_page.startswith('//') or chr(92) in next_page:
                 next_page = None

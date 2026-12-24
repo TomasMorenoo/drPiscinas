@@ -29,7 +29,7 @@
                 {% for m in v.media %}{% if mlist.append({"tipo": m.tipo, "url": url_for("static", filename="uploads/visits/" ~ v.id ~ "/" ~ m.filename)}) %}{% endif %}{% endfor %}
                 <tr style="cursor:pointer;"
                     onclick="abrirNovedad(this)"
-                    data-visit='{{ {"casa": v.casa.nombre_formateado(), "fecha": v.fecha.strftime("%d/%m/%Y"), "usuario": (v.usuario.username if v.usuario else ""), "obs": (v.observaciones or ""), "vista": v.novedad_vista, "media": mlist} | tojson }}'>
+                    data-visit='{{ {"casa": v.casa.nombre_formateado(), "fecha": v.fecha.strftime("%d/%m/%Y"), "usuario": (v.usuario.visible if v.usuario else ""), "obs": (v.observaciones or ""), "vista": v.novedad_vista, "media": mlist} | tojson }}'>
                     <td class="ps-4 text-muted small">{{ v.fecha.strftime('%d/%m/%Y') }}</td>
                     <td class="fw-bold">{{ v.casa.nombre_formateado() }}</td>
                     <td>{{ v.observaciones }}</td>
@@ -47,7 +47,7 @@
                         <span class="badge bg-warning text-dark">Pendiente</span>
                         {% endif %}
                     </td>
-                    <td class="text-center text-muted small pe-4">{{ v.usuario.username if v.usuario else '—' }}</td>
+                    <td class="text-center text-muted small pe-4">{{ v.usuario.visible if v.usuario else '—' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

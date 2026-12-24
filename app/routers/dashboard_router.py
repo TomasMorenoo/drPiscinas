@@ -1910,7 +1910,11 @@ def auditoria():
     acciones_disponibles = [r[0] for r in q.with_entities(AuditoriaLog.accion).order_by(None).distinct().order_by(AuditoriaLog.accion).all()]
 
     if usuario:
-        q = q.filter(AuditoriaLog.usuario.ilike(f"%{usuario}%"))
+        from app.models.user import User
+        con_ese_nombre = [u.username.lower() for u in User.query if usuario.lower() in u.visible.lower()]
+        otros = [u.username.lower() for u in User.query if u.username.lower() not in con_ese_nombre]
+        q = q.filter(db.or_(func.lower(AuditoriaLog.usuario).in_(con_ese_nombre),
+                            db.and_(AuditoriaLog.usuario.ilike(f"%{usuario}%"), func.lower(AuditoriaLog.usuario).notin_(otros))))
     if accion:
         q = q.filter(AuditoriaLog.accion == accion)
     if fecha_d:

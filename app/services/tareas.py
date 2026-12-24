@@ -1,5 +1,5 @@
 """Tareas automáticas: cierre del mes anterior (día 1), recargo por mora (día configurado)
-y aviso de las casas sin hacer (cada noche).
+aviso de las casas sin hacer (cada noche) y de las piletas que quedaron llenando o vaciando.
 
 Corren en un hilo que revisa cada minuto y, como respaldo, al abrir el dashboard.
 Son idempotentes: anotan el mes o el día ya procesado en Configuracion.
@@ -15,7 +15,7 @@ _iniciado = False
 def correr_pendientes():
     from app import db
     from app.routers.dashboard_router import _auto_cerrar_mes_anterior
-    from app.services import mora, sin_hacer
+    from app.services import mora, pendientes, sin_hacer
     with _lock:
         _auto_cerrar_mes_anterior()
         try:
@@ -27,6 +27,11 @@ def correr_pendientes():
         except Exception as e:
             db.session.rollback()
             print(f"[tareas] casas sin hacer: {e}")
+        try:
+            pendientes.avisar()
+        except Exception as e:
+            db.session.rollback()
+            print(f"[tareas] piletas andando: {e}")
 
 
 def iniciar(app):

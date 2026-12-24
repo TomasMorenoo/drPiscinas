@@ -62,6 +62,16 @@
                     </div>
                     {% endif %}
 
+                    {% if visit.pendientes %}
+                    <div class="mb-4">
+                        <span class="text-uppercase small fw-bold text-muted d-block mb-1">Quedó andando</span>
+                        {% for p in visit.pendientes %}
+                        <p class="mb-1">{{ p.tipo.nombre }} desde el {{ p.desde.strftime('%d/%m a las %H:%M') }}.
+                        {% if p.cerrado_en %}{{ p.tipo.corte }} el {{ p.cerrado_en.strftime('%d/%m a las %H:%M') }}{% if p.cerrado_por %} ({{ p.cerrado_por.visible }}){% endif %}.{% else %}<strong class="text-danger">Todavía no se frenó.</strong>{% endif %}</p>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
                     {% if visit.observaciones %}
                     <div class="mb-4">
                         <span class="text-uppercase small fw-bold text-muted d-block mb-1">Observaciones / Notas</span>
@@ -86,7 +96,7 @@
                         Visita registrada por: 
                         <strong class="text-dark">
                             {% if visit.usuario %}
-                                {{ visit.usuario.username }}
+                                {{ visit.usuario.visible }}
                             {% else %}
                                 Sistema (Anterior)
                             {% endif %}

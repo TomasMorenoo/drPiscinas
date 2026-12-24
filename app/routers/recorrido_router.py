@@ -1,10 +1,12 @@
 import json
 from datetime import date
-from flask import Blueprint, current_app, jsonify, render_template, request
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from flask_wtf.csrf import generate_csrf
 from app import db
-from app.services import recorrido as svc, semana
+from app.decorators import admin_required
+from app.models.pendiente import TipoPendiente
+from app.services import pendientes, recorrido as svc, semana
 from app.utils import registrar_auditoria
 
 recorrido_bp = Blueprint("recorrido", __name__, url_prefix="/recorrido")
@@ -60,6 +62,8 @@ def _accion(f):
 def _hoy(d):
     if d['fecha'] != date.today().isoformat():
         raise semana.ErrorSemana("La lista es de otro día. Ya la actualizamos.")
+    if semana.cerrado():
+        raise semana.ErrorSemana(f"El recorrido de hoy cerró a las {semana.HORA_CIERRE}:00.")
 
 
 @recorrido_bp.route("/no-voy", methods=["POST"])
@@ -69,10 +73,10 @@ def no_voy():
         _hoy(d)
         _, _, n = semana.falto(date.today(), current_user.id)
         registrar_auditoria(current_user.username, 'FALTA_EMPLEADO',
-                            f"{current_user.username} avisó que no va el {date.today().strftime('%d/%m/%Y')}: {n} casas libres")
+                            f"{current_user.visible} avisó que no va el {date.today().strftime('%d/%m/%Y')}: {n} casas libres")
         db.session.commit()
         from app.push_utils import enviar_push_novedades
-        enviar_push_novedades(f"{current_user.username} no va hoy", f"{n} casa{'' if n == 1 else 's'} sin atender.")
+        enviar_push_novedades(f"{current_user.visible} no va hoy", f"{n} casa{'' if n == 1 else 's'} sin atender.")
     return _accion(f)
 
 
@@ -83,10 +87,10 @@ def al_final_voy():
         _hoy(d)
         n = semana.deshacer_falta(date.today(), current_user.id)
         registrar_auditoria(current_user.username, 'DESHACER_FALTA',
-                            f"{current_user.username} avisó que va el {date.today().strftime('%d/%m/%Y')}: {n} casas de vuelta")
+                            f"{current_user.visible} avisó que va el {date.today().strftime('%d/%m/%Y')}: {n} casas de vuelta")
         db.session.commit()
         from app.push_utils import enviar_push_novedades
-        enviar_push_novedades(f"{current_user.username} al final va hoy", f"Recuperó {n} casa{'' if n == 1 else 's'}.")
+        enviar_push_novedades(f"{current_user.visible} al final va hoy", f"Recuperó {n} casa{'' if n == 1 else 's'}.")
     return _accion(f)
 
 
@@ -123,3 +127,36 @@ def empece():
 @login_required
 def deje():
     return _accion(lambda d: semana.terminar(int(d['casa_id']), current_user.id))
+
+
+@recorrido_bp.route("/frenar", methods=["POST"])
+@login_required
+def frenar():
+    def f(d):
+        pendientes.frenar(int(d['id']), current_user)
+    return _accion(f)
+
+
+@recorrido_bp.route("/preguntas", methods=["GET", "POST"])
+@recorrido_bp.route("/preguntas/<int:id>", methods=["POST"])
+@login_required
+@admin_required
+def preguntas(id=None):
+    if request.method == "POST":
+        tipo = TipoPendiente.query.get_or_404(id) if id else None
+        try:
+            if tipo and request.form.get('quitar'):
+                tipo.activo = False
+                detalle = f"Quitada: {tipo.nombre}"
+            else:
+                tipo = pendientes.guardar_tipo(request.form.get('nombre'), request.form.get('corte'), tipo)
+                detalle = f"{tipo.nombre} / {tipo.corte}"
+        except semana.ErrorSemana as e:
+            db.session.rollback()
+            flash(str(e), "error")
+            return redirect(url_for("recorrido.preguntas"))
+        registrar_auditoria(current_user.username, 'PREGUNTAS_RECORRIDO', detalle)
+        db.session.commit()
+        flash("Guardado.", "success")
+        return redirect(url_for("recorrido.preguntas"))
+    return render_template("recorrido/preguntas.html", tipos=pendientes.tipos())
