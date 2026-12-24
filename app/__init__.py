@@ -141,7 +141,7 @@ def create_app():
 
                 app_name        = Configuracion.get('app_name', 'Dr. Piscinas')
                 app_description = Configuracion.get('app_description', 'Sistema de gestión de piletas')
-                app_version     = Configuracion.get('app_version', 'V2.15.0')
+                app_version     = Configuracion.get('app_version', 'V2.16.0')
                 footer_texto    = Configuracion.get('footer_texto', '')
                 footer_contacto = Configuracion.get('footer_contacto', '')
                 wa_numero_error = Configuracion.get('wa_numero_error', '')
@@ -151,7 +151,7 @@ def create_app():
                 login_image     = False
                 app_name        = 'Dr. Piscinas'
                 app_description = 'Sistema de gestión de piletas'
-                app_version     = 'V2.15.0'
+                app_version     = 'V2.16.0'
                 footer_texto    = ''
                 footer_contacto = ''
                 wa_numero_error = ''

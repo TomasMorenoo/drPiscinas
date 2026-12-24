@@ -38,10 +38,7 @@ def lunes_de(fecha):
 def semana(lunes, solo_user=None):
     """[{dia, nombre, fecha, items, total, hechas, sin_asignar, faltaron}] de lunes a domingo."""
     fin = lunes + timedelta(days=6)
-    fijas, orden = {}, {}
-    for a in Asignacion.query.all():
-        fijas[a.casa_id, a.dia] = a.user_id
-        orden[a.casa_id, a.dia] = a.orden
+    orden = {(a.casa_id, a.dia, a.user_id): a.orden for a in Asignacion.query.all()}
     paradas = {}
     for p in Parada.query.filter(Parada.fecha.between(lunes, fin)).order_by(Parada.cierre):
         if p.estado == 'no_se_pudo' or p.visit_id:
@@ -57,7 +54,7 @@ def semana(lunes, solo_user=None):
         for d in dias_de(casa):
             dia = out[d]
             r = cambios.get((casa.id, dia['fecha']))
-            uid = r.user_id if r else fijas.get((casa.id, d))
+            uid = r.user_id if r else casa.empleado_id
             if r:
                 dia['faltaron'].add(r.de_user_id)
             if solo_user is not None and uid != solo_user:
@@ -65,7 +62,7 @@ def semana(lunes, solo_user=None):
             p = paradas.get((casa.id, dia['fecha']))
             hecha = (casa.id, dia['fecha']) in hechas
             dia['items'].append({'casa': casa, 'user_id': uid, 'de_user_id': r.de_user_id if r else None,
-                                 'orden': None if r else orden.get((casa.id, d)), 'hecha': hecha,
+                                 'orden': None if r else orden.get((casa.id, d, uid)), 'hecha': hecha,
                                  'minutos': p.minutos if p and hecha else None,
                                  'motivo': p.motivo if p and not hecha else None})
     for dia in out:
@@ -78,11 +75,6 @@ def semana(lunes, solo_user=None):
 
 def del_dia(fecha, user_id):
     return semana(lunes_de(fecha), user_id)[fecha.weekday()]
-
-
-def quien_va():
-    """{(casa_id, dia): user_id} de las asignaciones fijas."""
-    return {(a.casa_id, a.dia): a.user_id for a in Asignacion.query.all()}
 
 
 def _persona(user_id):
@@ -99,83 +91,59 @@ def _casa(casa_id):
     return c
 
 
-def asignar(casa_ids, dia, user_id):
-    """user_id None saca la asignación. Pisa también los cambios por fecha pendientes de ese día."""
-    if dia not in range(7):
-        raise ErrorSemana("Día inválido.")
-    if not casa_ids:
-        raise ErrorSemana("Elegí al menos una casa.")
-    persona = _persona(user_id) if user_id else None
-    casas = [_casa(i) for i in sorted(set(casa_ids))]
-    for casa in casas:
-        if dia not in dias_de(casa):
-            raise ErrorSemana(f"{casa.nombre_formateado()} no se visita los {DIAS[dia].lower()}. Recargá la página.")
-    ids = [c.id for c in casas]
-    q = Asignacion.query.filter(Asignacion.dia == dia, Asignacion.casa_id.in_(ids))
-    ya = {a.casa_id for a in q if persona and a.user_id == persona.id}
-    q.filter(Asignacion.casa_id.notin_(ya)).delete(synchronize_session=False)
-    for r in Reemplazo.query.filter(Reemplazo.fecha >= date.today(), Reemplazo.casa_id.in_(ids)):
-        if r.fecha.weekday() == dia:
+def _olvidar(casa_ids, dias=range(7)):
+    """Borra el orden guardado y los reemplazos pendientes de esas casas en esos días."""
+    Asignacion.query.filter(Asignacion.casa_id.in_(casa_ids), Asignacion.dia.in_(list(dias))).delete(synchronize_session=False)
+    for r in Reemplazo.query.filter(Reemplazo.fecha >= date.today(), Reemplazo.casa_id.in_(casa_ids)):
+        if r.fecha.weekday() in dias:
             db.session.delete(r)
-    if persona:
-        db.session.add_all([Asignacion(casa_id=i, dia=dia, user_id=persona.id) for i in ids if i not in ya])
-    return casas, persona
 
 
-def ordenar(dia, user_id, casa_ids):
-    """Orden del recorrido que ve el empleado, según casa_ids."""
-    pos = {c: n for n, c in enumerate(casa_ids)}
-    filas = Asignacion.query.filter(Asignacion.dia == dia, Asignacion.user_id == user_id,
-                                    Asignacion.casa_id.in_(list(pos))).all()
-    if not filas or len(filas) != len(pos):
-        raise ErrorSemana("Las asignaciones cambiaron. Recargá la página.")
-    for a in filas:
-        a.orden = pos[a.casa_id]
+def asignar(user_id, agregar, quitar):
+    """La casa tiene un solo empleado para todos sus días. quitar solo saca las que siguen siendo de user_id."""
+    persona = _persona(user_id)
+    nuevas = [c for c in map(_casa, sorted(set(agregar))) if c.empleado_id != persona.id]
+    fuera = [c for c in map(_casa, sorted(set(quitar) - set(agregar))) if c.empleado_id == persona.id]
+    if not agregar and not quitar:
+        raise ErrorSemana("No hay cambios para guardar.")
+    for c in nuevas:
+        c.empleado_id = persona.id
+    for c in fuera:
+        c.empleado_id = None
+    if nuevas or fuera:
+        _olvidar([c.id for c in nuevas + fuera])
+    return persona, nuevas, fuera
 
 
-def _poner(casa, quien):
-    """Deja la casa con esos días. quien = {dia: user_id o None}. Conserva el orden donde no cambia la persona."""
-    antes = {a.dia: a.user_id for a in Asignacion.query.filter_by(casa_id=casa.id)}
-    cambian = [d for d in range(7) if antes.get(d) != quien.get(d)]
-    casa.dia_visita = ','.join(map(str, sorted(quien))) or None
-    if not cambian:
-        return
-    Asignacion.query.filter(Asignacion.casa_id == casa.id, Asignacion.dia.in_(cambian)).delete(synchronize_session=False)
-    for r in Reemplazo.query.filter(Reemplazo.fecha >= date.today(), Reemplazo.casa_id == casa.id):
-        if r.fecha.weekday() in cambian:
-            db.session.delete(r)
-    db.session.add_all([Asignacion(casa_id=casa.id, dia=d, user_id=quien[d]) for d in cambian if quien.get(d)])
-
-
-def editar_casa(casa_id, quien):
-    if any(d not in range(7) for d in quien):
-        raise ErrorSemana("Día inválido.")
-    casa = _casa(casa_id)
-    for u in {u for u in quien.values() if u}:
-        _persona(u)
-    _poner(casa, quien)
-    return casa
-
-
-def editar_varias(casa_ids, dias, user_id):
-    """dias vacío: cada casa mantiene los suyos. user_id 'igual': no cambia quién va; None: sin asignar."""
+def poner_dias(casa_ids, dias):
     dias = sorted(set(dias))
     if any(d not in range(7) for d in dias):
         raise ErrorSemana("Día inválido.")
     if not casa_ids:
         raise ErrorSemana("Elegí al menos una casa.")
-    if not dias and user_id == 'igual':
-        raise ErrorSemana("Elegí los días o quién va.")
-    persona = _persona(user_id) if user_id and user_id != 'igual' else None
     casas = [_casa(i) for i in sorted(set(casa_ids))]
-    sin = [c.nombre_formateado() for c in casas if not dias and not dias_de(c)]
-    if sin:
-        raise ErrorSemana(f"Elegí también los días: {', '.join(sin[:3])}{' y otras' if len(sin) > 3 else ''} no tiene{'n' if len(sin) > 1 else ''} día.")
-    fijas = quien_va()
-    for casa in casas:
-        _poner(casa, {d: fijas.get((casa.id, d)) if user_id == 'igual' else (persona.id if persona else None)
-                      for d in dias or dias_de(casa)})
-    return casas, persona
+    if not dias and len(casas) > 1:
+        raise ErrorSemana("Elegí al menos un día.")
+    for c in casas:
+        sacados = set(dias_de(c)) - set(dias)
+        c.dia_visita = ','.join(map(str, dias)) or None
+        if sacados:
+            _olvidar([c.id], sacados)
+    return casas, dias
+
+
+def ordenar(dia, user_id, casa_ids):
+    """Orden del recorrido que ve el empleado, según casa_ids."""
+    casas = [_casa(i) for i in dict.fromkeys(casa_ids)]
+    if dia not in range(7) or not casas or any(c.empleado_id != user_id or dia not in dias_de(c) for c in casas):
+        raise ErrorSemana("Las asignaciones cambiaron. Recargá la página.")
+    filas = {a.casa_id: a for a in Asignacion.query.filter(Asignacion.dia == dia, Asignacion.casa_id.in_([c.id for c in casas]))}
+    for n, c in enumerate(casas):
+        a = filas.get(c.id)
+        if not a:
+            a = Asignacion(casa_id=c.id, dia=dia)
+            db.session.add(a)
+        a.user_id, a.orden = user_id, n
 
 
 def falto(fecha, user_id, van_ids):

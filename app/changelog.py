@@ -5,6 +5,23 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.16.0",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "Asignar casas es más simple: tocás un empleado, marcás todas sus casas y guardás. Las casas están de un lado y los empleados del otro.", "admin": True},
+            {"texto": "Cada casa tiene un solo empleado, que va todos los días que se visita.", "admin": True},
+            {"texto": "Podés filtrar las casas por empleado y por día. Tocando los días de una casa, los cambiás.", "admin": True},
+            {"texto": "Ordenar el recorrido y repartir las casas cuando alguien falta ahora está en el botón Orden y faltas.", "admin": True},
+        ],
+    },
+    {
+        "version": "V2.15.1",
+        "fecha": "23/12/2026",
+        "items": [
+            {"texto": "En la computadora, el menú de arriba ocupa todo el ancho."},
+        ],
+    },
+    {
         "version": "V2.15.0",
         "fecha": "23/12/2026",
         "items": [

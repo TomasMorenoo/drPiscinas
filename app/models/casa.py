@@ -36,6 +36,7 @@ class Casa(db.Model):
     
     dia_visita = db.Column(db.String(20), nullable=True)
     notas_empleado = db.Column(db.Text, nullable=True)
+    empleado_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     no_usa_producto = db.Column(db.Boolean, default=False, server_default=db.text('false'), nullable=False)
     proporcional_pendiente = db.Column(db.Numeric(10, 2), nullable=True)
     saldo_a_favor = db.Column(db.Numeric(10, 2), default=0, nullable=True)

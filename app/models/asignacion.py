@@ -2,7 +2,7 @@ from app import db
 
 
 class Asignacion(db.Model):
-    """Quién visita cada casa en cada día de la semana (0=lunes)."""
+    """Orden del recorrido por casa y día (0=lunes). Quién va es Casa.empleado_id."""
     __tablename__ = "asignaciones"
     __table_args__ = (
         db.UniqueConstraint("casa_id", "dia", name="uq_asignacion_casa_dia"),

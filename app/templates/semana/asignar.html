@@ -4,66 +4,122 @@
     .as-dias { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
     .as-dias .btn { white-space: nowrap; }
     .as-fila { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-top: 1px solid #eee; }
+    .as-fila.marcada { background: #eef4ff; }
     .as-fila .form-check-input, .as-todas { width: 1.3em; height: 1.3em; margin: 0; flex-shrink: 0; }
-    .as-fila label { padding: 12px 0; line-height: 1; }
-    .as-abrir { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; background: none; border: 0; padding: 11px 0; text-align: left; color: inherit; }
-    .as-abrir .nom { flex: 1 1 160px; min-width: 0; font-weight: 600; }
-    .as-chip { font-size: .78rem; border: 1px solid #ced4da; border-radius: 6px; padding: 2px 7px; white-space: nowrap; color: #212529; }
-    .as-chip.falta { border-color: #dc3545; color: #b02a37; }
+    .as-casa { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
+    .as-casa .nom { font-weight: 600; line-height: 1.3; }
+    .as-casa small { display: block; font-weight: 400; color: #6c757d; }
+    .as-casa small.falta { color: #b02a37; }
+    .as-casa small.nuevo { color: #0a58ca; font-weight: 600; }
+    .as-dia-btn { white-space: nowrap; }
     .as-mover { cursor: grab; color: #adb5bd; font-size: 1.3rem; padding: 4px 0 4px 6px; touch-action: none; }
-    .as-barra { position: sticky; bottom: 12px; z-index: 900; }
-    .as-dia { display: grid; grid-template-columns: 105px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
-    @media (max-width: 991px) { .as-barra { bottom: 76px; } }
+    .as-emps { display: grid; gap: 8px; }
+    .as-emp { display: flex; align-items: center; gap: 10px; width: 100%; background: #fff; border: 1px solid #ced4da; border-radius: 8px; padding: 13px 14px; text-align: left; color: #212529; }
+    .as-emp .nom { flex: 1; min-width: 0; font-weight: 600; }
+    .as-emp[aria-pressed=true] { background: #212529; border-color: #212529; color: #fff; }
+    @media (min-width: 992px) { .as-panel { position: sticky; top: 84px; } }
+    @media (max-width: 991px) {
+        .as-emps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .as-emp { flex-direction: column; align-items: flex-start; gap: 0; padding: 9px 12px; }
+        .as-emp .nom { max-width: 100%; }
+        .as-barra { position: fixed; left: 12px; right: 12px; bottom: 76px; z-index: 900; margin: 0 !important; }
+        .con-barra { padding-bottom: 130px; }
+    }
 </style>
 
+{% if sel is none %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pt-3 pt-lg-0">
     <div>
         <h2 class="fw-bold mb-0">Asignar casas</h2>
-        <span class="text-muted">Queda así todas las semanas hasta que lo cambies.</span>
+        <span class="text-muted">Elegí un empleado, marcá sus casas y guardá.</span>
     </div>
-    <a href="{{ url_for('semana.index') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-calendar-week me-1"></i>Ver semana</a>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('semana.casas', dia=hoy.weekday()) }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-list-ol me-1"></i>Orden y faltas</a>
+        <a href="{{ url_for('semana.index') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-calendar-week me-1"></i>Ver semana</a>
+    </div>
 </div>
+{% else %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pt-3 pt-lg-0">
+    <div>
+        <h2 class="fw-bold mb-0">Orden y faltas</h2>
+        <span class="text-muted">Arrastrá las casas para ordenar el recorrido de cada empleado.</span>
+    </div>
+    <a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-arrow-left me-1"></i>Asignar casas</a>
+</div>
+{% endif %}
 
-<div id="asMain" data-dia="{{ sel if sel is not none }}" data-fecha="{{ dia.fecha.isoformat() if dia }}">
+<div id="asMain" {% if sel is not none %}data-dia="{{ sel }}" data-fecha="{{ dia.fecha.isoformat() }}"{% endif %}>
+    {% if sel is none %}
+    <div class="row g-3">
+        <div class="col-12 col-lg-6 order-lg-2">
+            <div class="as-panel">
+                <div class="card border-0 shadow-sm"><div class="card-body">
+                    <h5 class="fw-bold mb-3">Empleados</h5>
+                    <div class="as-emps">
+                        {% for p in gente %}
+                        <button type="button" class="as-emp" data-emp="{{ p.id }}" data-nombre="{{ p.username }}" aria-pressed="false">
+                            <span class="nom text-truncate">{{ p.username }}</span>
+                            <span class="text-nowrap small" data-emp-n>{{ cuentas.get(p.id, 0) }} casa{{ 's' if cuentas.get(p.id, 0) != 1 }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div></div>
+                <div class="as-barra card border-dark shadow mt-3 d-none" id="barra">
+                    <div class="card-body p-3">
+                        <div class="mb-2" id="barraTxt" aria-live="polite"></div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary" id="barraNo">Cancelar</button>
+                            <button type="button" class="btn btn-dark flex-grow-1" id="barraOk">Guardar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6 order-lg-1 con-barra">
+            <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-4 col-lg-12 col-xl-4"><input type="search" class="form-control" id="asBuscar" placeholder="Buscar casa..." autocomplete="off" aria-label="Buscar casa"></div>
+                <div class="col-6 col-sm-4 col-lg-6 col-xl-4"><select class="form-select" id="asFiltro" aria-label="Filtrar por empleado">
+                    <option value="">Todas ({{ total }})</option>
+                    <option value="0">Sin empleado ({{ sin_persona }})</option>
+                    {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
+                </select></div>
+                <div class="col-6 col-sm-4 col-lg-6 col-xl-4"><select class="form-select" id="asDia" aria-label="Filtrar por día">
+                    <option value="">Todos los días</option>
+                    {% for n in dias_nombres %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}
+                    <option value="sin">Sin día ({{ sin_dia }})</option>
+                </select></div>
+            </div>
+            {% for z in zonas %}
+            <div class="card border-0 shadow-sm mb-3 grupo">
+                <div class="card-header bg-white border-0 py-3 d-flex align-items-center gap-2">
+                    <input type="checkbox" class="form-check-input as-todas" data-todas aria-label="Marcar todas las de {{ z.nombre }}">
+                    <span class="fw-bold">{{ z.nombre }}</span>
+                    <span class="badge bg-secondary" data-cuenta>{{ z.casas | length }}</span>
+                </div>
+                {% for c in z.casas %}
+                <div class="as-fila" data-nombre="{{ c.nombre }}" data-dueno="{{ c.dueno or 0 }}" data-dias="{{ c.dias | join(',') }}">
+                    <label class="as-casa">
+                        <input type="checkbox" class="form-check-input" data-casa="{{ c.id }}">
+                        <span class="nom">{{ c.nombre }}<small data-quien></small></span>
+                    </label>
+                    <button type="button" class="btn btn-sm as-dia-btn {{ 'btn-outline-secondary' if c.dias else 'btn-outline-danger' }}" data-editar="{{ c.id }}" aria-label="Cambiar días de {{ c.nombre }}">
+                        {%- for d in c.dias %}{{ dias_nombres[d][:3] }}{{ ' · ' if not loop.last }}{% else %}Sin día{% endfor -%}
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+            <p class="text-center text-muted py-4 d-none" id="asNada">No hay casas con ese filtro.</p>
+        </div>
+    </div>
+
+    {% else %}
     <div class="as-dias mb-3">
-        <a href="{{ url_for('semana.casas') }}" data-ir class="btn {{ 'btn-dark' if sel is none else 'btn-outline-dark' }}">Todas</a>
         {% for n in dias_nombres %}
         <a href="{{ url_for('semana.casas', dia=loop.index0) }}" data-ir class="btn {{ 'btn-dark' if sel == loop.index0 else 'btn-outline-dark' }}">{{ n }}</a>
         {% endfor %}
     </div>
-
-    {% if sel is none %}
-    <div class="row g-2 mb-3">
-        <div class="col-12 col-md-7"><input type="search" class="form-control" id="asBuscar" placeholder="Buscar casa..." autocomplete="off" aria-label="Buscar casa"></div>
-        <div class="col-12 col-md-5"><select class="form-select" id="asFiltro" aria-label="Filtrar">
-            <option value="">Todas ({{ total }})</option>
-            <option value="sindia">Sin día ({{ sin_dia }})</option>
-            <option value="falta">Con día, sin empleado ({{ sin_persona }})</option>
-            {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
-        </select></div>
-    </div>
-    {% for z in zonas %}
-    <div class="card border-0 shadow-sm mb-3 grupo">
-        <div class="card-header bg-white border-0 py-3 d-flex align-items-center gap-2">
-            <input type="checkbox" class="form-check-input as-todas" data-todas aria-label="Marcar todas las de {{ z.nombre }}">
-            <span class="fw-bold">{{ z.nombre }}</span>
-            <span class="badge bg-secondary" data-cuenta>{{ z.casas | length }}</span>
-        </div>
-        {% for c in z.casas %}
-        <div class="as-fila" data-nombre="{{ c.nombre }}" data-estado="{{ c.estado }}">
-            <label><input type="checkbox" class="form-check-input" data-casa="{{ c.id }}" aria-label="Marcar {{ c.nombre }}"></label>
-            <button type="button" class="as-abrir" data-editar="{{ c.id }}" data-quien='{{ c.quien | tojson }}'>
-                <span class="nom">{{ c.nombre }}</span>
-                {% for d, u in c.dias %}<span class="as-chip {{ 'falta' if not u }}">{{ dias_nombres[d][:3] }} · {{ nombres.get(u, 'sin asignar') }}</span>
-                {% else %}<span class="as-chip falta">Sin día</span>{% endfor %}
-            </button>
-        </div>
-        {% endfor %}
-    </div>
-    {% endfor %}
-    <p class="text-center text-muted py-4 d-none" id="asNada">No hay casas con ese filtro.</p>
-
-    {% else %}
     {% for uid in dia.faltaron if uid in nombres %}
     <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
         <span><strong>{{ nombres[uid] }}</strong> falta el {{ dia.fecha.strftime('%d/%m') }}. Sus casas se repartieron solo por ese día.</span>
@@ -71,9 +127,8 @@
     </div>
     {% endfor %}
     {% for g in grupos %}
-    <div class="card border-0 shadow-sm mb-3 grupo">
+    <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white border-0 py-3 d-flex align-items-center gap-2">
-            <input type="checkbox" class="form-check-input as-todas" data-todas aria-label="Marcar todas las de {{ g.nombre }}">
             <span class="fw-bold {{ 'text-danger' if g.id is none }}">{{ g.nombre }}</span>
             <span class="badge bg-secondary">{{ g['items'] | length }}</span>
             {% if g.id is not none and g.pendientes %}
@@ -82,12 +137,9 @@
         </div>
         <div {% if g.id is not none %}data-orden="{{ g.id }}"{% endif %}>
         {% for i in g['items'] %}
-        <div class="as-fila">
-            <label class="d-flex align-items-center gap-3 flex-grow-1" style="min-width:0;">
-                <input type="checkbox" class="form-check-input" data-casa="{{ i.casa.id }}">
-                <span class="fw-semibold text-truncate" style="line-height:1.3;">{{ i.casa.nombre_formateado() }}
-                    {% if i.de_user_id %}<small class="text-muted fw-normal d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}</span>
-            </label>
+        <div class="as-fila" data-id="{{ i.casa.id }}">
+            <span class="fw-semibold flex-grow-1 text-truncate py-2" style="line-height:1.5;">{{ i.casa.nombre_formateado() }}
+                {% if i.de_user_id %}<small class="text-muted fw-normal d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}</span>
             {% if g.id is not none and not i.de_user_id and g['items'] | length > 1 %}
             <span class="as-mover" title="Arrastrar para ordenar"><i class="bi bi-grip-vertical"></i></span>
             {% endif %}
@@ -96,66 +148,24 @@
         </div>
     </div>
     {% else %}
-    <div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5">No hay casas los {{ dia.nombre | lower }}. Asignalas desde Todas.</div></div>
+    <div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5">No hay casas los {{ dia.nombre | lower }}.</div></div>
     {% endfor %}
     {% endif %}
-
-    <div class="as-barra card border-dark shadow d-none" id="barra">
-        <div class="card-body p-2 d-flex align-items-center gap-2">
-            <span class="fw-bold text-nowrap ps-1"><span id="barraN">0</span> marcadas</span>
-            {% if sel is none %}
-            <button type="button" class="btn btn-dark ms-auto px-4" id="barraVarias">Asignar</button>
-            {% else %}
-            <select class="form-select" id="barraUser" aria-label="Asignar a">
-                <option value="">¿Quién va?</option>
-                {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
-                <option value="0">Dejar sin asignar</option>
-            </select>
-            <button type="button" class="btn btn-dark" id="barraOk">Asignar</button>
-            {% endif %}
-        </div>
-    </div>
 </div>
 
-<div class="modal fade" id="modalCasa" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><form class="modal-content border-0 shadow" id="formCasa">
-        <div class="modal-header"><h5 class="modal-title fw-bold" id="casaTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+<div class="modal fade" id="modalDias" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formDias">
+        <div class="modal-header"><h5 class="modal-title fw-bold" id="diasTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
         <div class="modal-body">
-            <p class="text-muted mb-3">Marcá los días y elegí quién va en cada uno.</p>
-            {% for n in dias_nombres %}
-            <div class="as-dia">
-                <div><input type="checkbox" class="btn-check" id="cd{{ loop.index0 }}" data-cd="{{ loop.index0 }}" autocomplete="off">
-                <label class="btn btn-outline-primary w-100" for="cd{{ loop.index0 }}">{{ n }}</label></div>
-                <select class="form-select" data-cu="{{ loop.index0 }}" aria-label="Quién va el {{ n | lower }}" disabled>
-                    <option value="">Sin asignar</option>
-                    {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
-                </select>
-            </div>
-            {% endfor %}
-            <a href="#" id="casaGuia" class="d-inline-block mt-2"><i class="bi bi-info-circle me-1"></i>Cargar info o guía de la casa</a>
-        </div>
-        <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2">Guardar</button></div>
-    </form></div>
-</div>
-
-<div class="modal fade" id="modalVarias" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formVarias">
-        <div class="modal-header"><h5 class="modal-title fw-bold" id="variasTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
-        <div class="modal-body">
-            <p class="fw-bold mb-2">¿Qué días?</p>
-            <div class="d-flex flex-wrap gap-2 mb-1">
+            <p class="fw-bold mb-2">¿Qué días se visita?</p>
+            <div class="d-flex flex-wrap gap-2">
                 {% for n in dias_nombres %}
                 <input type="checkbox" class="btn-check" name="dias" value="{{ loop.index0 }}" id="vd{{ loop.index0 }}" autocomplete="off">
                 <label class="btn btn-outline-primary px-3 py-2" for="vd{{ loop.index0 }}">{{ n[:3] }}</label>
                 {% endfor %}
             </div>
-            <small class="text-muted d-block mb-3">Si no marcás ninguno, cada casa mantiene sus días. Si marcás, reemplazan a los que tenía.</small>
-            <label class="fw-bold mb-2" for="variasUser">¿Quién va?</label>
-            <select class="form-select" id="variasUser">
-                <option value="igual">No cambiar</option>
-                {% for p in gente %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
-                <option value="0">Dejar sin asignar</option>
-            </select>
+            <small class="text-muted d-block mt-2" id="diasNota">Reemplazan a los días que tenía cada casa.</small>
+            <a href="#" id="casaGuia" class="d-inline-block mt-3"><i class="bi bi-info-circle me-1"></i>Cargar info o guía de la casa</a>
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2">Guardar</button></div>
     </form></div>
@@ -185,9 +195,14 @@
 document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
     const main = () => $('asMain');
-    const marcadas = () => [...main().querySelectorAll('[data-casa]:checked')].map(c => +c.dataset.casa);
     const modal = id => bootstrap.Modal.getOrCreateInstance($(id));
-    let buscar = '', filtro = '', editando = null, ausente = null, pedido = 0;
+    const nombres = {{ nombres | tojson }};
+    const casas = n => `${n} casa${n === 1 ? '' : 's'}`;
+    const limpio = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const filas = () => [...main().querySelectorAll('.grupo .as-fila')];
+    const caja = f => f.querySelector('[data-casa]');
+    const f = { buscar: '', quien: '', dia: '' };
+    let emp = 0, marcas = new Set(), paraDias = [], ausente = null, pedido = 0;
 
     function avisar(msg, ok) {
         const t = $('asToast');
@@ -197,38 +212,87 @@ document.addEventListener('DOMContentLoaded', () => {
         bootstrap.Toast.getOrCreateInstance(t, { delay: ok ? 2500 : 5000 }).show();
     }
 
-    function contar() {
-        const n = marcadas().length;
-        $('barraN').textContent = n;
-        $('barra').classList.toggle('d-none', !n);
+    function cambios() {
+        const c = { agregar: [], quitar: [], ajenas: 0 };
+        if (emp) filas().forEach(x => {
+            const id = +caja(x).dataset.casa, dueno = +x.dataset.dueno;
+            if (marcas.has(id) && dueno !== emp) { c.agregar.push(id); if (dueno) c.ajenas++; }
+            if (!marcas.has(id) && dueno === emp) c.quitar.push(id);
+        });
+        return c;
+    }
+    const sucio = () => { const c = cambios(); return c.agregar.length + c.quitar.length > 0; };
+
+    function pintar() {
+        if (!$('barra')) return;
+        filas().forEach(x => {
+            const c = caja(x), dueno = +x.dataset.dueno, q = x.querySelector('[data-quien]');
+            c.checked = marcas.has(+c.dataset.casa);
+            const queda = !emp ? dueno : c.checked ? emp : dueno === emp ? 0 : dueno;
+            q.textContent = nombres[queda] || 'Sin empleado';
+            if (queda !== dueno && dueno) q.textContent += ` (era de ${nombres[dueno]})`;
+            q.className = queda !== dueno ? 'nuevo' : queda ? '' : 'falta';
+            x.classList.toggle('marcada', c.checked);
+        });
+        main().querySelectorAll('.grupo').forEach(g => {
+            const v = [...g.querySelectorAll('.as-fila:not(.d-none) [data-casa]')], n = v.filter(c => c.checked).length;
+            const t = g.querySelector('[data-todas]');
+            t.checked = !!n && n === v.length;
+            t.indeterminate = !!n && n < v.length;
+        });
+        main().querySelectorAll('[data-emp]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.emp === emp));
+        const c = cambios(), partes = [];
+        if (c.agregar.length) partes.push(`${casas(c.agregar.length)} más`);
+        if (c.quitar.length) partes.push(`${casas(c.quitar.length)} menos`);
+        const txt = $('barraTxt');
+        txt.textContent = '';
+        const fuerte = document.createElement('strong');
+        if (emp) {
+            fuerte.textContent = `${nombres[emp]}: ${casas(marcas.size)}`;
+            txt.append(fuerte, partes.length ? ` (${partes.join(', ')})` : '. Marcá o desmarcá las que quieras cambiar.');
+            if (c.ajenas) txt.append(document.createElement('br'), `${casas(c.ajenas)} ${c.ajenas === 1 ? 'pasa' : 'pasan'} de otro empleado.`);
+        } else {
+            fuerte.textContent = `${casas(marcas.size)} marcada${marcas.size === 1 ? '' : 's'}`;
+            txt.append(fuerte, '. Elegí un empleado para asignarlas, o cambiales los días.');
+        }
+        $('barraOk').textContent = emp ? 'Guardar' : 'Cambiar días';
+        $('barraOk').disabled = !!emp && !partes.length;
+        $('barra').classList.toggle('d-none', !emp && !marcas.size);
     }
 
-    const limpio = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
     function filtrar() {
-        if (!$('asBuscar')) return;
-        const q = limpio(buscar.trim());
+        const q = limpio(f.buscar.trim());
         let total = 0;
         main().querySelectorAll('.grupo').forEach(g => {
             let n = 0;
-            g.querySelectorAll('.as-fila').forEach(f => {
-                const ve = limpio(f.dataset.nombre).includes(q) && (!filtro || f.dataset.estado.split(' ').includes(filtro));
-                f.classList.toggle('d-none', !ve);
-                if (ve) n++; else f.querySelector('[data-casa]').checked = false;
+            g.querySelectorAll('.as-fila').forEach(x => {
+                const dias = x.dataset.dias.split(',').filter(Boolean);
+                const ve = limpio(x.dataset.nombre).includes(q) && (!f.quien || x.dataset.dueno === f.quien)
+                    && (!f.dia || (f.dia === 'sin' ? !dias.length : dias.includes(f.dia)));
+                x.classList.toggle('d-none', !ve);
+                n += ve;
             });
             g.querySelector('[data-cuenta]').textContent = n;
-            g.querySelector('[data-todas]').checked = false;
             g.classList.toggle('d-none', !n);
             total += n;
         });
         $('asNada').classList.toggle('d-none', !!total);
-        contar();
+        pintar();
+    }
+
+    function elegir(id) {
+        const sueltas = emp ? [] : [...marcas];
+        if (sucio() && !confirm(`No guardaste los cambios de ${nombres[emp]}. ¿Seguir sin guardar?`)) return;
+        emp = id === emp ? 0 : id;
+        marcas = new Set(emp ? [...sueltas, ...filas().filter(x => +x.dataset.dueno === emp).map(x => +caja(x).dataset.casa)] : []);
+        pintar();
     }
 
     function preparar() {
         if ($('asBuscar')) {
-            $('asBuscar').value = buscar;
-            $('asFiltro').value = filtro;
+            $('asBuscar').value = f.buscar;
+            $('asFiltro').value = f.quien;
+            $('asDia').value = f.dia;
             filtrar();
         }
         if (typeof Sortable === 'undefined') return;
@@ -236,8 +300,8 @@ document.addEventListener('DOMContentLoaded', () => {
             handle: '.as-mover', animation: 150, forceFallback: true,
             onEnd: ev => {
                 if (ev.oldIndex === ev.newIndex) return;
-                const casas = [...g.querySelectorAll('.as-mover')].map(m => +m.closest('.as-fila').querySelector('[data-casa]').dataset.casa);
-                enviar('orden', { dia: +main().dataset.dia, user_id: +g.dataset.orden, casas }).then(ok => { if (!ok) refrescar(); });
+                const ids = [...g.querySelectorAll('.as-mover')].map(m => +m.closest('.as-fila').dataset.id);
+                enviar('orden', { dia: +main().dataset.dia, user_id: +g.dataset.orden, casas: ids }).then(ok => { if (!ok) refrescar(); });
             }
         }));
     }
@@ -248,14 +312,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const nuevo = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('asMain');
         if (n !== pedido) return;
         if (!r.ok || !nuevo) { location.href = url || location.href; return; }
-        const x = main().querySelector('.as-dias').scrollLeft;
+        const tira = main().querySelector('.as-dias'), x = tira ? tira.scrollLeft : 0;
         main().replaceWith(nuevo);
-        main().querySelector('.as-dias').scrollLeft = x;
+        if (tira && main().querySelector('.as-dias')) main().querySelector('.as-dias').scrollLeft = x;
         if (url) history.replaceState(null, '', url);
         preparar();
     }
 
-    async function enviar(accion, datos, boton) {
+    async function enviar(accion, datos, boton, alGuardar) {
         if (boton) boton.disabled = true;
         try {
             const r = await fetch('/semana/' + accion, {
@@ -265,7 +329,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             const j = await r.json();
             avisar(j.mensaje, j.ok);
-            if (j.ok) await refrescar();
+            if (j.ok) {
+                if (alGuardar) alGuardar();
+                await refrescar();
+            }
             return j.ok;
         } catch (e) {
             avisar('No se pudo guardar. Revisá la conexión y probá de nuevo.', false);
@@ -275,38 +342,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function abrirCasa(b) {
-        editando = +b.dataset.editar;
-        const quien = JSON.parse(b.dataset.quien);
-        $('casaTit').textContent = b.closest('.as-fila').dataset.nombre;
-        document.querySelectorAll('[data-cd]').forEach(c => {
-            const s = document.querySelector(`[data-cu="${c.dataset.cd}"]`);
-            c.checked = c.dataset.cd in quien;
-            s.disabled = !c.checked;
-            s.value = quien[c.dataset.cd] || '';
-        });
-        $('casaGuia').href = `/casas/edit/${editando}#guia`;
-        modal('modalCasa').show();
+    function abrirDias(ids, titulo, dias) {
+        paraDias = ids;
+        $('diasTit').textContent = titulo;
+        $('formDias').querySelectorAll('[name=dias]').forEach(i => { i.checked = dias.includes(i.value); });
+        $('diasNota').classList.toggle('d-none', ids.length === 1);
+        $('casaGuia').classList.toggle('d-none', ids.length > 1);
+        $('casaGuia').href = `/casas/edit/${ids[0]}#guia`;
+        modal('modalDias').show();
     }
 
     document.addEventListener('input', ev => {
-        if (ev.target.id === 'asBuscar') { buscar = ev.target.value; filtrar(); }
+        if (ev.target.id === 'asBuscar') { f.buscar = ev.target.value; filtrar(); }
     });
 
     document.addEventListener('change', ev => {
         const t = ev.target;
-        if (t.id === 'asFiltro') { filtro = t.value; filtrar(); }
-        if (t.matches('[data-todas]'))
-            t.closest('.grupo').querySelectorAll('.as-fila:not(.d-none) [data-casa]').forEach(c => { c.checked = t.checked; });
-        if (t.matches('[data-todas],[data-casa]')) contar();
-        if (t.matches('[data-cd]')) {
-            const s = document.querySelector(`[data-cu="${t.dataset.cd}"]`);
-            s.disabled = !t.checked;
-            if (t.checked && !s.value) {
-                const otro = [...document.querySelectorAll('[data-cu]')].find(x => x !== s && !x.disabled && x.value);
-                if (otro) s.value = otro.value;
-            }
-        }
+        if (t.id === 'asFiltro') { f.quien = t.value; filtrar(); }
+        if (t.id === 'asDia') { f.dia = t.value; filtrar(); }
+        const tocadas = t.matches('[data-todas]') ? [...t.closest('.grupo').querySelectorAll('.as-fila:not(.d-none) [data-casa]')]
+            : t.matches('[data-casa]') ? [t] : [];
+        if (!tocadas.length) return;
+        tocadas.forEach(c => marcas[t.checked ? 'add' : 'delete'](+c.dataset.casa));
+        pintar();
     });
 
     document.addEventListener('click', ev => {
@@ -318,18 +376,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const b = ev.target.closest('button');
         if (!b) return;
-        if (b.dataset.editar) {
-            abrirCasa(b);
-        } else if (b.id === 'barraVarias') {
-            const m = marcadas();
-            if (m.length === 1) { abrirCasa(main().querySelector(`[data-editar="${m[0]}"]`)); return; }
-            $('formVarias').reset();
-            $('variasTit').textContent = `Asignar ${m.length} casas`;
-            modal('modalVarias').show();
+        if (b.dataset.emp) {
+            elegir(+b.dataset.emp);
+        } else if (b.dataset.editar) {
+            const x = b.closest('.as-fila');
+            abrirDias([+b.dataset.editar], x.dataset.nombre, x.dataset.dias.split(','));
+        } else if (b.id === 'barraNo') {
+            emp = 0;
+            marcas = new Set();
+            pintar();
+        } else if (b.id === 'barraOk' && !emp) {
+            abrirDias([...marcas], `Días de ${casas(marcas.size)}`, []);
         } else if (b.id === 'barraOk') {
-            const u = $('barraUser').value;
-            if (u === '') { avisar('Elegí quién va.', false); return; }
-            enviar('asignar', { casas: marcadas(), dia: +main().dataset.dia, user_id: +u || null }, b);
+            const { agregar, quitar } = cambios();
+            enviar('empleado', { user_id: emp, agregar, quitar }, b, () => { emp = 0; marcas = new Set(); }).then(ok => { if (!ok) pintar(); });
         } else if (b.dataset.falto) {
             ausente = +b.dataset.falto;
             const fuera = [ausente, ...[...main().querySelectorAll('[data-deshacer]')].map(x => +x.dataset.deshacer)];
@@ -343,21 +403,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    $('formCasa').addEventListener('submit', async ev => {
-        ev.preventDefault();
-        const dias = {};
-        document.querySelectorAll('[data-cd]:checked').forEach(c => {
-            dias[c.dataset.cd] = +document.querySelector(`[data-cu="${c.dataset.cd}"]`).value || null;
-        });
-        if (await enviar('casa', { casa: editando, dias }, ev.submitter)) modal('modalCasa').hide();
-    });
-
-    $('formVarias').addEventListener('submit', async ev => {
+    $('formDias').addEventListener('submit', async ev => {
         ev.preventDefault();
         const dias = [...ev.target.querySelectorAll('[name=dias]:checked')].map(i => +i.value);
-        const u = $('variasUser').value;
-        if (!dias.length && u === 'igual') { avisar('Elegí los días o quién va.', false); return; }
-        if (await enviar('varias', { casas: marcadas(), dias, user_id: u === 'igual' ? u : (+u || null) }, ev.submitter)) modal('modalVarias').hide();
+        if (!dias.length && paraDias.length > 1) { avisar('Elegí al menos un día.', false); return; }
+        const limpiar = () => { if (!emp && paraDias.length > 1) marcas = new Set(); };
+        if (await enviar('dias', { casas: paraDias, dias }, ev.submitter, limpiar)) modal('modalDias').hide();
     });
 
     $('formFalto').addEventListener('submit', async ev => {
@@ -366,6 +417,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!van.length) { avisar('Elegí quién va.', false); return; }
         if (await enviar('falto', { fecha: main().dataset.fecha, user_id: ausente, van }, ev.submitter)) modal('modalFalto').hide();
     });
+
+    window.addEventListener('beforeunload', ev => { if (sucio()) ev.preventDefault(); });
 
     preparar();
 });

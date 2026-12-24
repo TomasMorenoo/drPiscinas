@@ -58,20 +58,17 @@ def casas():
         dia = svc.semana(svc.lunes_de(fecha))[sel]
         return render_template("semana/asignar.html", **{**ctx, 'sel': sel, 'dia': dia, 'grupos': _grupos(dia, gente)})
 
-    fijas = svc.quien_va()
-    zonas, total, sin_dia, sin_persona = {}, 0, 0, 0
+    zonas, cuentas, total, sin_dia = {}, {}, 0, 0
     for casa in svc.casas_vigentes():
-        dias = [(d, u if u in nombres else None) for d in svc.dias_de(casa) for u in [fijas.get((casa.id, d))]]
-        falta = any(u is None for _, u in dias)
-        estado = ['sindia'] if not dias else sorted({str(u) for _, u in dias if u}) + (['falta'] if falta else [])
+        dias = svc.dias_de(casa)
+        dueno = casa.empleado_id if casa.empleado_id in nombres else None
+        cuentas[dueno] = cuentas.get(dueno, 0) + 1
         total += 1
         sin_dia += not dias
-        sin_persona += falta
-        zonas.setdefault(casa.country.nombre, []).append({
-            'id': casa.id, 'nombre': casa.nombre_formateado(), 'dias': dias,
-            'quien': {str(d): u for d, u in dias}, 'estado': ' '.join(estado)})
+        zonas.setdefault(casa.country.nombre, []).append(
+            {'id': casa.id, 'nombre': casa.nombre_formateado(), 'dias': dias, 'dueno': dueno})
     return render_template("semana/asignar.html", zonas=[{'nombre': n, 'casas': cs} for n, cs in zonas.items()],
-                           total=total, sin_dia=sin_dia, sin_persona=sin_persona, **ctx)
+                           cuentas=cuentas, total=total, sin_dia=sin_dia, sin_persona=cuentas.get(None, 0), **ctx)
 
 
 def _accion(f):
@@ -97,16 +94,26 @@ def _fecha(d):
     return datetime.strptime(d['fecha'], '%Y-%m-%d').date()
 
 
-@semana_bp.route("/asignar", methods=["POST"])
+@semana_bp.route("/empleado", methods=["POST"])
 @login_required
-def asignar():
+def empleado():
     def f(d):
-        dia = int(d['dia'])
-        casas, persona = svc.asignar([int(i) for i in d['casas']], dia, int(d['user_id']) if d.get('user_id') else None)
-        quien = persona.username if persona else 'sin asignar'
-        registrar_auditoria(current_user.username, 'ASIGNAR_CASAS',
-                            f"{svc.DIAS[dia]} → {quien}: {', '.join(c.nombre_formateado() for c in casas)}")
-        return f"{_plural(len(casas))} de los {svc.DIAS[dia].lower()}: {quien}."
+        persona, nuevas, fuera = svc.asignar(int(d['user_id']), [int(i) for i in d['agregar']], [int(i) for i in d['quitar']])
+        partes = [f"{t}: {', '.join(c.nombre_formateado() for c in cs)}" for t, cs in (('suma', nuevas), ('deja', fuera)) if cs]
+        if partes:
+            registrar_auditoria(current_user.username, 'ASIGNAR_CASAS', f"{persona.username} {'; '.join(partes)}")
+        return f"Listo. Guardaste las casas de {persona.username}."
+    return _accion(f)
+
+
+@semana_bp.route("/dias", methods=["POST"])
+@login_required
+def dias():
+    def f(d):
+        cs, ds = svc.poner_dias([int(i) for i in d['casas']], [int(x) for x in d['dias']])
+        txt = ', '.join(svc.DIAS[x] for x in ds) or 'sin día'
+        registrar_auditoria(current_user.username, 'DIAS_VISITA', f"{txt}: {', '.join(c.nombre_formateado() for c in cs)}")
+        return f"{cs[0].nombre_formateado() if len(cs) == 1 else _plural(len(cs))}: {txt}."
     return _accion(f)
 
 
@@ -116,35 +123,6 @@ def orden():
     def f(d):
         svc.ordenar(int(d['dia']), int(d['user_id']), [int(i) for i in d['casas']])
         return "Orden guardado."
-    return _accion(f)
-
-
-@semana_bp.route("/casa", methods=["POST"])
-@login_required
-def casa():
-    def f(d):
-        quien = {int(k): int(u) if u else None for k, u in d['dias'].items()}
-        c = svc.editar_casa(int(d['casa']), quien)
-        nombres = {p.id: p.username for p in svc.personas()}
-        txt = ', '.join(f"{svc.DIAS[x]} ({nombres.get(quien[x], 'sin asignar')})" for x in sorted(quien)) or 'sin día'
-        registrar_auditoria(current_user.username, 'DIAS_VISITA', f"{c.nombre_formateado()}: {txt}")
-        return f"{c.nombre_formateado()}: {txt}."
-    return _accion(f)
-
-
-@semana_bp.route("/varias", methods=["POST"])
-@login_required
-def varias():
-    def f(d):
-        u = d.get('user_id')
-        dias = [int(x) for x in d['dias']]
-        cs, persona = svc.editar_varias([int(i) for i in d['casas']], dias, u if u == 'igual' else int(u) if u else None)
-        partes = [', '.join(svc.DIAS[x] for x in sorted(set(dias)))] if dias else []
-        if u != 'igual':
-            partes.append(persona.username if persona else 'sin asignar')
-        txt = ' → '.join(partes)
-        registrar_auditoria(current_user.username, 'ASIGNAR_CASAS', f"{txt}: {', '.join(c.nombre_formateado() for c in cs)}")
-        return f"{_plural(len(cs))}: {txt}."
     return _accion(f)
 
 

@@ -349,6 +349,16 @@ def migrar_base_de_datos():
         """)
         _run("CREATE INDEX IF NOT EXISTS idx_casa_guia_casa ON casa_guias(casa_id);")
 
+        print("Un empleado por casa...")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS empleado_id INTEGER REFERENCES users(id) ON DELETE SET NULL;")
+        _run("""
+            UPDATE casas c SET empleado_id = (
+                SELECT a.user_id FROM asignaciones a WHERE a.casa_id = c.id
+                GROUP BY a.user_id ORDER BY COUNT(*) DESC, MIN(a.dia) LIMIT 1
+            )
+            WHERE c.empleado_id IS NULL AND EXISTS (SELECT 1 FROM asignaciones a WHERE a.casa_id = c.id);
+        """)
+
         print("Listo.")
 
 if __name__ == "__main__":
