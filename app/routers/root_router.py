@@ -184,6 +184,10 @@ def panel():
 
     tipo_dolar = Configuracion.get('tipo_dolar', 'blue')
 
+    from app.services import semana
+    hora_cierre = semana.hora_cierre()
+    horas_cierre = list(semana.HORAS_CIERRE)
+
     return render_template(
         "root/panel.html",
         modo_mantenimiento=modo_mantenimiento,
@@ -194,6 +198,8 @@ def panel():
         total_admins=total_admins,
         usuarios=usuarios,
         tipo_dolar=tipo_dolar,
+        hora_cierre=hora_cierre,
+        horas_cierre=horas_cierre,
     )
 
 
@@ -223,6 +229,27 @@ def set_tipo_dolar():
         db.session.commit()
         labels = {"blue": "Dólar Blue", "mep": "Dólar MEP"}
         flash(f"Cotización cambiada a {labels[tipo]}.", "success")
+    return redirect(url_for("root.panel"))
+
+
+# ================================================
+# HORA DE CIERRE DEL RECORRIDO
+# ================================================
+@root_bp.route("/hora-cierre", methods=["POST"])
+@login_required
+@root_required
+def set_hora_cierre():
+    from app.services import semana
+    try:
+        hora = int(request.form.get("hora_cierre", ""))
+    except ValueError:
+        hora = None
+    if hora not in semana.HORAS_CIERRE:
+        flash("Hora de cierre inválida.", "error")
+    else:
+        Configuracion.set("hora_cierre", hora)
+        db.session.commit()
+        flash(f"El recorrido ahora cierra a las {hora}:00.", "success")
     return redirect(url_for("root.panel"))
 
 

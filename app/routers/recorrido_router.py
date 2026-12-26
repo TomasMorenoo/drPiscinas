@@ -63,7 +63,7 @@ def _hoy(d):
     if d['fecha'] != date.today().isoformat():
         raise semana.ErrorSemana("La lista es de otro día. Ya la actualizamos.")
     if semana.cerrado():
-        raise semana.ErrorSemana(f"El recorrido de hoy cerró a las {semana.HORA_CIERRE}:00.")
+        raise semana.ErrorSemana(f"El recorrido de hoy cerró a las {semana.hora_cierre()}:00.")
 
 
 @recorrido_bp.route("/no-voy", methods=["POST"])

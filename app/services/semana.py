@@ -11,7 +11,8 @@ from app.utils import natural_sort_key
 
 DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 HORAS_EN_CURSO = 3
-HORA_CIERRE = 19
+HORA_CIERRE = 19  # por defecto; root la cambia en su panel (Configuracion "hora_cierre")
+HORAS_CIERRE = range(12, 24)
 COLORES = ['#2563eb', '#c2570c', '#7c3aed', '#0e7490', '#be185d', '#854d0e', '#475569']
 
 
@@ -34,9 +35,18 @@ def personas():
     return sorted(User.query.filter(User.username != 'root', User.rol != 'demo'), key=lambda u: u.visible.lower())
 
 
+def hora_cierre():
+    from app.models.configuracion import Configuracion
+    try:
+        h = int(Configuracion.get('hora_cierre', HORA_CIERRE))
+    except (TypeError, ValueError):
+        return HORA_CIERRE
+    return h if h in HORAS_CIERRE else HORA_CIERRE
+
+
 def cerrado():
-    """Desde HORA_CIERRE no se empiezan ni se agarran casas hasta el día siguiente."""
-    return datetime.now().hour >= HORA_CIERRE
+    """Desde hora_cierre() no se empiezan ni se agarran casas hasta el día siguiente."""
+    return datetime.now().hour >= hora_cierre()
 
 
 def colores():

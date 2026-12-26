@@ -42,7 +42,7 @@ def resumen(user):
     libres = [i for i in otras if i['libre']]
     return {'total': len(mias), 'hechas': sum(i['hecha'] for i in mias),
             'faltan': sum(not i['hecha'] and not i['motivo'] for i in mias),
-            'cerrado': semana.cerrado(), 'cierra': semana.HORA_CIERRE,
+            'cerrado': semana.cerrado(), 'cierra': semana.hora_cierre(),
             'falta': user.id in dia['faltaron'], 'otras': len(otras), 'libres': len(libres),
             'ausentes': sorted({nombres.get(i['user_id'], 'otro') for i in libres})}
 
@@ -68,7 +68,7 @@ def datos(user):
         'fecha': date.today().isoformat(),
         'user_id': user.id,
         'falta': user.id in dia['faltaron'],
-        'cierra': semana.HORA_CIERRE,
+        'cierra': semana.hora_cierre(),
         'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(),
                    'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
                    'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'],

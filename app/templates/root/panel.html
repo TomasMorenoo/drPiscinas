@@ -174,6 +174,30 @@
         </div>
     </div>
 
+    {# ── Hora de cierre del recorrido ── #}
+    <div class="col-12 col-sm-6 col-xl-4">
+        <div class="rp-control-card">
+            <div class="d-flex align-items-center gap-3 flex-grow-1">
+                <div class="rp-ctrl-icon rp-ctrl-icon-info">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+                <div>
+                    <p class="rp-ctrl-title">Cierre del recorrido</p>
+                    <p class="rp-ctrl-status" style="color:#0284c7;">A las {{ hora_cierre }}:00</p>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('root.set_hora_cierre') }}" class="d-flex align-items-center gap-2 flex-shrink-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <select name="hora_cierre" class="form-select form-select-sm w-auto" aria-label="Hora de cierre del recorrido">
+                    {% for h in horas_cierre %}<option value="{{ h }}" {% if h == hora_cierre %}selected{% endif %}>{{ '%02d' % h }}:00</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn btn-info btn-sm fw-semibold text-white">
+                    <i class="bi bi-floppy2"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
     {# ── WhatsApp Errores ── #}
     <div class="col-12 col-sm-6 col-xl-4">
         <div class="rp-control-card rp-control-card-tall">

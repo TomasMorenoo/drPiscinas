@@ -4,23 +4,23 @@ from app import db
 from app.models.configuracion import Configuracion
 from app.services import pendientes, semana
 
-HORA_AVISO = semana.HORA_CIERRE
 CLAVE = 'sin_hacer'
 CLAVE_AVISO = 'sin_hacer_aviso'
 
 
 def cerrar_dia():
-    """Una vez por día, desde HORA_AVISO: casas sin hacer y piletas sin frenar. Las casas sin empleado no cuentan."""
+    """Una vez por día, desde la hora de cierre del recorrido: casas sin hacer y piletas sin frenar. Las casas sin empleado no cuentan."""
     ahora = pendientes.ahora()
     hoy = ahora.date()
-    if ahora.hour < HORA_AVISO or Configuracion.get(CLAVE_AVISO) == hoy.isoformat():
+    hora = semana.hora_cierre()
+    if ahora.hour < hora or Configuracion.get(CLAVE_AVISO) == hoy.isoformat():
         return 0
     casas = {str(i['casa'].id): i['user_id'] for i in semana.del_dia(hoy)['items']
              if not i['hecha'] and i['user_id'] is not None}
     Configuracion.set(CLAVE_AVISO, hoy.isoformat())
     if casas:
         Configuracion.set(CLAVE, {'fecha': hoy.isoformat(), 'casas': casas})
-    sin_frenar = pendientes.fin_del_dia(datetime.combine(hoy, time(HORA_AVISO)))
+    sin_frenar = pendientes.fin_del_dia(datetime.combine(hoy, time(hora)))
     db.session.commit()
     from app.push_utils import enviar_push_novedades
     n = len(casas)

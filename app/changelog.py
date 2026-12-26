@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.21.0",
+        "fecha": "24/12/2026",
+        "items": [
+            {"texto": "La hora en que cierra el recorrido ya no es fija a las 19:00: se elige desde el panel root. El aviso de casas sin hacer sale a esa misma hora. Si cierra a las 17:00 o antes, reemplaza a la alerta de las 17:00 de las piletas sin frenar.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.20.0",
         "fecha": "23/12/2026",
         "items": [

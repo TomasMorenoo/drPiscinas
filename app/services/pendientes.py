@@ -122,12 +122,12 @@ def avisar_empleados(ps):
 
 def avisar():
     """Cada minuto: a la hora que puso el empleado y, a las 17, una alerta con todo lo que sigue andando.
-    La tercera, la del fin del día, sale de sin_hacer.cerrar_dia."""
+    La tercera, la del fin del día, sale de sin_hacer.cerrar_dia. Si el recorrido cierra a las 17 o antes, esa reemplaza a la de las 17."""
     hora = ahora()
     abiertos = _abiertos().with_for_update(skip_locked=True).all()
     repaso = datetime.combine(hora.date(), time(HORA_REPASO))
     ultima = []
-    if repaso <= hora < repaso + 2 * MARGEN and Configuracion.get(CLAVE_REPASO) != hora.date().isoformat():
+    if semana.hora_cierre() > HORA_REPASO and repaso <= hora < repaso + 2 * MARGEN and Configuracion.get(CLAVE_REPASO) != hora.date().isoformat():
         Configuracion.set(CLAVE_REPASO, hora.date().isoformat())
         ultima = _sin_frenar(abiertos, repaso)
     sueltos = [p for p in abiertos if p.hasta <= hora and not p.avisado and p not in ultima]
