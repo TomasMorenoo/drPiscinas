@@ -31,7 +31,7 @@ def parada():
         d = json.loads(request.form['datos'])
         if int(d['user_id']) != current_user.id:
             return jsonify(ok=False, mensaje="Esta visita es de otro usuario."), 409
-        fotos = {m: request.files[m].read() for m in ('antes', 'despues') if m in request.files}
+        fotos = {m: request.files[m].read() for m in svc.MOMENTOS if m in request.files}
         p, nueva = svc.guardar(d, fotos, current_user)
     except svc.ErrorRecorrido as e:
         return jsonify(ok=False, mensaje=str(e)), 409

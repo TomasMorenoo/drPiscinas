@@ -15,8 +15,9 @@ from app.services import pendientes, semana
 from app.utils import registrar_auditoria
 
 TZ_AR = timezone(timedelta(hours=-3))
-DIAS_FOTOS = 90
+DIAS_FOTOS = 30
 DIAS_ATRASO = 7
+MOMENTOS = ('antes', 'despues', 'motor')
 
 
 class ErrorRecorrido(Exception):
@@ -90,7 +91,8 @@ def _ruta(visit_id, filename=''):
 
 
 def guardar(d, fotos, user):
-    """fotos: {'antes': bytes, 'despues': bytes}. Devuelve (parada, nueva)."""
+    """fotos: {'antes': bytes, 'despues': bytes, 'motor': bytes}. Devuelve (parada, nueva).
+    El motor puede faltar: son visitas que quedaron en cola antes de que se pidiera."""
     uid = str(_uuid.UUID(str(d['uuid'])))
     previa = Parada.query.filter_by(uuid=uid).first()
     if previa:
@@ -121,7 +123,7 @@ def guardar(d, fotos, user):
             registrar_auditoria(user.username, 'VISITA_NO_REALIZADA',
                                 f"{casa.nombre_formateado()} — {fecha.strftime('%d/%m/%Y')}: {p.motivo}")
         elif d['estado'] == 'hecha':
-            if any(not (fotos.get(m) or b'').startswith(b'\xff\xd8') for m in ('antes', 'despues')):
+            if any(not (fotos.get(m) or b'').startswith(b'\xff\xd8') for m in {'antes', 'despues', *fotos}):
                 raise ErrorRecorrido("Faltan las fotos de la visita.")
             if not p.inicio or not p.fin:
                 raise ErrorRecorrido("Faltan los horarios de la visita.")
@@ -131,7 +133,7 @@ def guardar(d, fotos, user):
             db.session.add(p)
             quedaron = pendientes.dejar(casa, user, visit, [(int(q['tipo']), _hora(q['hasta'])) for q in d.get('quedo') or []], p.fin)
             os.makedirs(_ruta(visit.id), exist_ok=True)
-            for momento in ('antes', 'despues'):
+            for momento in (m for m in MOMENTOS if m in fotos):
                 nombre = f"{_uuid.uuid4().hex}.jpg"
                 escritos.append(_ruta(visit.id, nombre))
                 with open(escritos[-1], 'wb') as f:

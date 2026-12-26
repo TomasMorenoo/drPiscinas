@@ -219,10 +219,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const cerrado = () => new Date(Date.now() - 3 * 3600e3).getUTCHours() >= (datos.cierra ?? 24);
-    const esAntes = () => !act.fotos.antes;
+    const FOTOS = {
+        antes: ['Foto inicial', 'Cómo encontraste la pileta'],
+        despues: ['Foto de la pileta', 'Final 1 de 2: cómo quedó la pileta'],
+        motor: ['Foto del motor', 'Final 2 de 2: cómo quedó el motor']
+    };
+    const fotoQueFalta = () => Object.keys(FOTOS).find(m => !act.fotos[m]);
 
     async function verCamara() {
-        cab(act.nombre, esAntes() ? 'Foto inicial' : 'Foto final', esAntes() ? 'Cómo encontraste la pileta' : 'Cómo quedó la pileta');
+        const inicial = fotoQueFalta() === 'antes';
+        cab(act.nombre, ...FOTOS[fotoQueFalta()]);
         if (captura) {
             cuerpo.innerHTML = `<div class="cam mb-3"><img src="${captura.url}" alt="Foto recién sacada"></div>
                 <button type="button" class="btn btn-dark grande mb-2" data-a="usar">Usar esta foto</button>
@@ -231,7 +237,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         cuerpo.innerHTML = `<div class="cam mb-3" id="cam"><span>Abriendo cámara...</span></div>
             <button type="button" class="btn btn-dark grande mb-2" data-a="sacar" id="btnSacar" disabled><i class="bi bi-camera-fill me-2"></i>Sacar foto</button>
-            <button type="button" class="btn btn-link w-100" data-a="${esAntes() ? 'cancelar' : 'seguir'}">${esAntes() ? 'Cancelar' : 'Volver a la visita'}</button>`;
+            <button type="button" class="btn btn-link w-100" data-a="${inicial ? 'cancelar' : 'seguir'}">${inicial ? 'Cancelar' : 'Volver a la visita'}</button>`;
         const cam = $('cam');
         try {
             if (!navigator.mediaDevices) throw new Error('sin cámara');
@@ -452,11 +458,14 @@ document.addEventListener('DOMContentLoaded', () => {
         sacar,
         repetir: () => ir('camara'),
         usar: async () => {
-            if (esAntes()) { act.fotos.antes = captura.bytes; act.inicio = captura.hora; await recordar(); ir('visita'); avisarCurso(); }
-            else { act.fotos.despues = captura.bytes; act.fin = captura.hora; await recordar(); ir('cierre'); }
+            const m = fotoQueFalta();
+            act.fotos[m] = captura.bytes;
+            if (m === 'antes') { act.inicio = captura.hora; await recordar(); ir('visita'); avisarCurso(); }
+            else if (m === 'despues') { await recordar(); ir('camara'); }
+            else { act.fin = captura.hora; await recordar(); ir('cierre'); }
         },
         finalizar: () => ir('camara'),
-        seguir: () => ir('visita'),
+        seguir: async () => { delete act.fotos.despues; act.fin = null; await recordar(); ir('visita'); },
         cancelar: async () => {
             if (act.inicio && !confirm('¿Cancelar la visita? Se pierde la foto y el tiempo.')) return;
             if (act.avisada) pedir('deje', { casa_id: act.casa_id }).catch(() => {});
@@ -567,7 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         cola = await Cola.lista().catch(() => []);
         const a = await Cola.actual().catch(() => null);
-        if (a && a.fotos && a.fotos.antes) { act = a; paso = a.fotos.despues ? 'cierre' : 'visita'; }
+        if (a && a.fotos && a.fotos.antes) { act = a; paso = a.fotos.motor ? 'cierre' : a.fotos.despues ? 'camara' : 'visita'; }
         else if (datos.fecha === hoyLocal() && !datos.falta && location.hash === '#otros') paso = 'otros';
         else if (datos.fecha === hoyLocal() && !datos.falta && location.hash === '#falta' && datos.casas.some(c => !c.hecha)) paso = 'falta';
         ver();

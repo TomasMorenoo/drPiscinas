@@ -20,7 +20,11 @@
     .as-emp { display: flex; align-items: center; gap: 10px; width: 100%; background: #fff; border: 1px solid #ced4da; border-radius: 8px; padding: 13px 14px; text-align: left; color: #212529; }
     .as-emp .nom { flex: 1; min-width: 0; font-weight: 600; }
     .as-emp[aria-pressed=true] { background: #212529; border-color: #212529; color: #fff; }
-    @media (min-width: 992px) { .as-panel { position: sticky; top: 84px; } }
+    @media (min-width: 992px) {
+        .as-panel { position: sticky; top: 84px; display: flex; flex-direction: column; max-height: calc(100vh - 200px); }
+        .as-panel > .card:first-child { min-height: 110px; overflow-y: auto; }
+        .as-barra { flex-shrink: 0; }
+    }
     @media (max-width: 991px) {
         .as-emps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .as-emp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; padding: 9px 8px; }
@@ -267,7 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (c.ajenas) txt.append(document.createElement('br'), `${casas(c.ajenas)} ${c.ajenas === 1 ? 'pasa' : 'pasan'} de otro empleado.`);
         } else {
             fuerte.textContent = `${casas(marcas.size)} marcada${marcas.size === 1 ? '' : 's'}`;
-            txt.append(fuerte, '. Elegí un empleado para asignarlas, o cambiales los días.');
+            txt.append(fuerte, '. Elegí un empleado o cambiales los días.');
         }
         $('barraOk').textContent = emp ? 'Guardar' : 'Cambiar días';
         $('barraOk').disabled = !!emp && !partes.length;

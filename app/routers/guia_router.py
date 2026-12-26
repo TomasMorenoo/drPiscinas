@@ -5,12 +5,11 @@ from flask_login import current_user, login_required
 from app import db
 from app.models.casa import Casa
 from app.models.casa_guia import CasaGuia
+from app.services.guia import TIPOS, guardar_temporal
 from app.utils import registrar_auditoria
 
 guia_bp = Blueprint("guia", __name__, url_prefix="/guia")
 
-TIPOS = {**dict.fromkeys(('jpg', 'jpeg', 'png', 'gif', 'webp'), 'foto'),
-         **dict.fromkeys(('mp4', 'mov', 'webm'), 'video'), 'pdf': 'pdf'}
 MAX_MB = 100
 
 
@@ -18,22 +17,25 @@ def _error(mensaje, codigo=400):
     return jsonify(ok=False, mensaje=mensaje), codigo
 
 
+@guia_bp.route("/nueva/subir", methods=["POST"])
 @guia_bp.route("/<int:casa_id>/subir", methods=["POST"])
 @login_required
-def subir(casa_id):
+def subir(casa_id=None):
     if not current_user.is_admin():
         return _error("Solo el administrador puede cargar la guía.", 403)
     if (request.content_length or 0) > (MAX_MB + 1) * 1024 * 1024:
         return _error(f"El archivo pesa más de {MAX_MB} MB.", 413)
-    casa = db.session.get(Casa, casa_id)
+    casa = db.session.get(Casa, casa_id) if casa_id else None
     f = request.files.get('archivo')
-    if not casa or casa.eliminada or not f or not f.filename:
+    if (casa_id and (not casa or casa.eliminada)) or not f or not f.filename:
         return _error("No se recibió ningún archivo.")
     base, ext = os.path.splitext(f.filename)
     ext = ext.lstrip('.').lower()
     if ext not in TIPOS:
         return _error("Ese tipo de archivo no se puede cargar. Usá una foto, un video (MP4 o MOV) o un PDF.")
     nombre = (request.form.get('nombre') or '').strip() or base.strip() or 'Archivo'
+    if not casa:
+        return jsonify(ok=True, item=guardar_temporal(f, ext, nombre[:150]))
     g = CasaGuia(casa_id=casa.id, filename=f"{uuid.uuid4().hex}.{ext}", tipo=TIPOS[ext],
                  nombre=nombre[:150], subido_por=current_user.username)
     destino = os.path.join(current_app.static_folder, g.ruta)

@@ -638,7 +638,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 {% if current_user.is_authenticated %}
 <script src="{{ url_for('static', filename='offline-visits.js') }}?v=8"></script>
-<script src="{{ url_for('static', filename='recorrido-cola.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='recorrido-cola.js') }}?v=2"></script>
 <script>if (window.RecorridoCola) RecorridoCola.iniciar({{ current_user.id | tojson if current_user.is_authenticated else 'null' }});</script>
 {% endif %}
 

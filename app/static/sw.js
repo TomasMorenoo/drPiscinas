@@ -1,5 +1,5 @@
-const CACHE_STATIC = 'drp-static-v8';
-const CACHE_PAGES  = 'drp-pages-v8';
+const CACHE_STATIC = 'drp-static-v9';
+const CACHE_PAGES  = 'drp-pages-v9';
 
 const STATIC_ASSETS = [
   '/static/offline-visits.js',

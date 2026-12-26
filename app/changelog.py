@@ -5,6 +5,16 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.22.0",
+        "fecha": "26/12/2026",
+        "items": [
+            {"texto": "Al terminar una casa, el recorrido ahora pide dos fotos: una de cómo quedó la pileta y otra del motor. La del principio sigue igual."},
+            {"texto": "Las fotos del recorrido ahora se borran solas al mes, en vez de a los 3 meses. Las que se suben a mano en una visita no se borran.", "admin": True},
+            {"texto": "Al crear un cliente ya podés cargarle la info para el empleado y la guía con fotos, videos o PDF, sin tener que entrar después a editarlo.", "admin": True},
+            {"texto": "En Asignar casas, el cartel con las casas marcadas y sus botones ya no queda cortado en la computadora.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.21.0",
         "fecha": "24/12/2026",
         "items": [

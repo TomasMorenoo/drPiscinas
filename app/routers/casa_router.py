@@ -706,6 +706,7 @@ def crear_casa():
         nombre_cliente = nombre_propio(request.form.get("nombre_cliente", "").strip())
         telefono = request.form.get("telefono", "").strip()
         email = request.form.get("email", "").strip()
+        notas_empleado = request.form.get("notas_empleado", "").strip()[:1000] or None
         fecha_creacion_str = request.form.get("fecha_creacion", "").strip()
         try:
             fecha_creacion_obj = datetime.strptime(fecha_creacion_str, '%Y-%m-%d') if fecha_creacion_str else datetime.now()
@@ -754,6 +755,8 @@ def crear_casa():
                 if email:
                     c.email = email
                 c.no_usa_producto = "no_usa_producto" in request.form
+                if notas_empleado:
+                    c.notas_empleado = notas_empleado
                 _reactivar(c, dias_sel)
                 restauradas.append(c.numero)
             db.session.flush()
@@ -792,6 +795,7 @@ def crear_casa():
                 fecha_creacion=fecha_creacion_obj,
                 dia_visita=dia_visita,
                 no_usa_producto="no_usa_producto" in request.form,
+                notas_empleado=notas_empleado,
                 proporcional_pendiente=proporcional,
             )
             db.session.add(nueva_casa)
@@ -836,7 +840,20 @@ def crear_casa():
             )
             db.session.add(abono_alta)
 
-        db.session.commit()
+        from app.services import guia as guia_svc
+        con_guia = casas_creadas + (eliminadas if decision == "restaurar" else [])
+        copiados, usados, sin_archivo = [], [], 0
+        try:
+            if con_guia:
+                copiados, usados, sin_archivo = guia_svc.asignar(con_guia, request.form.getlist("guia"), current_user.username)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            guia_svc.borrar_archivos(copiados)
+            raise
+        guia_svc.borrar_archivos(usados)
+        if sin_archivo:
+            flash("Algunos archivos de la guía no se guardaron. Cargalos de nuevo desde Editar.", "warning")
 
         # --- AUDITORÍA ---
         if creados > 0:

@@ -54,7 +54,7 @@ window.RecorridoCola = (() => {
             const { fotos, error, ...datos } = p;
             const f = new FormData();
             f.append('datos', JSON.stringify(datos));
-            for (const m of ['antes', 'despues'])
+            for (const m of ['antes', 'despues', 'motor'])
                 if (fotos && fotos[m]) f.append(m, new Blob([fotos[m]], { type: 'image/jpeg' }), m + '.jpg');
             const r = await fetch('/recorrido/parada', { method: 'POST', headers: { 'X-CSRFToken': csrf, Accept: 'application/json' }, body: f });
             const j = await r.json().catch(() => null);
