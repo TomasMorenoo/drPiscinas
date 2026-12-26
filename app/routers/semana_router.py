@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user, login_required
 from app import db
 from app.decorators import admin_required
-from app.services import semana as svc, sin_hacer
+from app.services import equipos as svc_equipos, rotacion, semana as svc, sin_hacer
 from app.utils import registrar_auditoria
 
 semana_bp = Blueprint("semana", __name__, url_prefix="/semana")
@@ -60,6 +60,11 @@ def casas():
         return render_template("semana/asignar.html", **{**ctx, 'sel': sel, 'dia': dia, 'grupos': _grupos(dia, gente)})
 
     zonas, cuentas, total, sin_dia = {}, {}, 0, 0
+    pedidas, ultimas = rotacion.pendientes(), rotacion.ultimas()
+    equipos = [{'id': e.id, 'nombre': e.nombre, 'gente': [p for p in gente if p.equipo_id == e.id],
+                'pedida': pedidas.get(e.id), 'ultima': ultimas.get(e.id)} for e in svc_equipos.activos()]
+    equipos = [e for e in equipos if e['gente']]
+    en_equipo = {p.id for e in equipos for p in e['gente']}
     for casa in svc.casas_vigentes():
         dias = svc.dias_de(casa)
         dueno = casa.empleado_id if casa.empleado_id in nombres else None
@@ -67,9 +72,10 @@ def casas():
         total += 1
         sin_dia += not dias
         zonas.setdefault(casa.country.nombre, []).append(
-            {'id': casa.id, 'nombre': casa.nombre_formateado(), 'dias': dias, 'dueno': dueno})
+            {'id': casa.id, 'nombre': casa.nombre_formateado(), 'dias': dias, 'dueno': dueno, 'equipo': casa.equipo_id})
     return render_template("semana/asignar.html", zonas=[{'nombre': n, 'casas': cs} for n, cs in zonas.items()],
-                           cuentas=cuentas, total=total, sin_dia=sin_dia, sin_persona=cuentas.get(None, 0), **ctx)
+                           equipos=equipos, sueltos=[p for p in gente if p.id not in en_equipo], rotacion_texto=rotacion.texto,
+                           nombres_equipos={e.id: e.nombre for e in svc_equipos.activos()}, cuentas=cuentas, total=total, sin_dia=sin_dia, sin_persona=cuentas.get(None, 0), **ctx)
 
 
 def _accion(f):
@@ -105,6 +111,47 @@ def empleado():
             registrar_auditoria(current_user.username, 'ASIGNAR_CASAS', f"{persona.visible} {'; '.join(partes)}")
         return f"Listo. Guardaste las casas de {persona.visible}."
     return _accion(f)
+
+
+def _avisar_cambio(ids, titulo, cuerpo):
+    from app.push_utils import enviar_push_novedades
+    enviar_push_novedades(titulo, cuerpo, tuple(ids), False)
+
+
+@semana_bp.route("/rotar", methods=["POST"])
+@login_required
+def rotar():
+    avisos = []
+
+    def f(d):
+        pares = [[int(de), int(a)] for de, a in d['pares']]
+        equipo, r = rotacion.programar(int(d['equipo_id']), pares, current_user.username)
+        nombres = {p.id: p.visible for p in svc.personas()}
+        registrar_auditoria(current_user.username, 'ROTAR_CASAS',
+                            f"{equipo.nombre}, desde el {r.desde.strftime('%d/%m/%Y')}: {rotacion.texto(pares, nombres)}")
+        avisos.extend(de for de, a in pares if de != a)
+        return f"Listo. {equipo.nombre} rota desde mañana."
+    res = _accion(f)
+    if not isinstance(res, tuple):
+        _avisar_cambio(avisos, "Desde mañana cambian tus casas", "Hoy terminá con las que tenés. Mañana vas a ver las nuevas en tu recorrido.")
+    return res
+
+
+@semana_bp.route("/cancelar-rotacion", methods=["POST"])
+@login_required
+def cancelar_rotacion():
+    avisos = []
+
+    def f(d):
+        avisos.extend(rotacion.cancelar(int(d['equipo_id'])))
+        if not avisos:
+            raise svc.ErrorSemana("Esa rotación ya no está pendiente. Recargá la página.")
+        registrar_auditoria(current_user.username, 'ROTAR_CASAS', "Rotación cancelada")
+        return "Rotación cancelada. Cada uno sigue con sus casas."
+    res = _accion(f)
+    if not isinstance(res, tuple):
+        _avisar_cambio(avisos, "Seguís con las mismas casas", "Se canceló el cambio de mañana.")
+    return res
 
 
 @semana_bp.route("/dias", methods=["POST"])

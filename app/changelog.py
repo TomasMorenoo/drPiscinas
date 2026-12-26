@@ -5,6 +5,17 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.23.0",
+        "fecha": "26/12/2026",
+        "items": [
+            {"texto": "Al asignarle una casa a un empleado, queda asignada también a su camioneta.", "admin": True},
+            {"texto": "En Asignar casas, cada camioneta tiene un botón \"Rotar\": las casas del 1 pasan al 2, las del 2 al 3 y las del 3 al 1. También podés elegir a mano a quién pasan las de cada uno.", "admin": True},
+            {"texto": "La rotación empieza al día siguiente, se puede cancelar antes y después volver a como estaba.", "admin": True},
+            {"texto": "Si un empleado cambia de camioneta, sus casas quedan en la anterior, sin empleado, para repartirlas.", "admin": True},
+            {"texto": "Cuando te cambian las casas, te llega un aviso el día anterior."},
+        ],
+    },
+    {
         "version": "V2.22.0",
         "fecha": "26/12/2026",
         "items": [

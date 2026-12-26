@@ -404,6 +404,24 @@ def migrar_base_de_datos():
         for tabla in ('users', 'visits', 'paradas'):
             _run(f"ALTER TABLE {tabla} ADD COLUMN IF NOT EXISTS equipo_id INTEGER REFERENCES equipos(id) ON DELETE SET NULL;")
 
+        print("Camioneta de cada casa y rotaciones...")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS equipo_id INTEGER REFERENCES equipos(id) ON DELETE SET NULL;")
+        _run("""
+            UPDATE casas c SET equipo_id = u.equipo_id FROM users u
+            WHERE u.id = c.empleado_id AND u.equipo_id IS NOT NULL AND c.equipo_id IS NULL;
+        """)
+        _run("""
+            CREATE TABLE IF NOT EXISTS rotaciones (
+                id SERIAL PRIMARY KEY,
+                equipo_id INTEGER NOT NULL REFERENCES equipos(id) ON DELETE CASCADE,
+                desde DATE NOT NULL,
+                pares JSON NOT NULL,
+                creada_por VARCHAR(100),
+                aplicada_en TIMESTAMP
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS ix_rotaciones_equipo_id ON rotaciones (equipo_id);")
+
         print("Nombre visible de los usuarios...")
         _run("ALTER TABLE users ADD COLUMN IF NOT EXISTS nombre VARCHAR(64);")
 

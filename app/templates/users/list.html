@@ -43,7 +43,7 @@
                         <td>
                             <form action="{{ url_for('users.cambiar_equipo', id=u.id) }}" method="POST" class="m-0">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                <select name="equipo_id" class="form-select form-select-sm" style="min-width:140px;" aria-label="Equipo de {{ u.visible }}" onchange="this.form.submit()">
+                                <select name="equipo_id" class="form-select form-select-sm" style="min-width:140px;" aria-label="Equipo de {{ u.visible }}" data-casas="{{ casas.get(u.id, 0) if u.equipo_id else 0 }}" onchange="cambiarEquipo(this)">
                                     <option value="">Sin equipo</option>
                                     {% for e in equipos %}<option value="{{ e.id }}" {{ 'selected' if u.equipo_id == e.id }}>{{ e.nombre }}</option>{% endfor %}
                                 </select>
@@ -138,7 +138,7 @@
             <h2 class="h5 fw-bold mb-0">Equipos</h2>
             {% if equipos %}<a href="{{ url_for('estadisticas.equipos') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-bar-chart-fill me-1"></i>Ver estadísticas</a>{% endif %}
         </div>
-        <p class="text-muted">Sirven para ver estadísticas por camioneta. No cambian las casas que tiene cada empleado.</p>
+        <p class="text-muted">Cada casa queda en la camioneta de su empleado. Podés rotarlas entre ellos desde <a href="{{ url_for('semana.casas') }}">Asignar casas</a> y ver las estadísticas de cada una.</p>
         {% for e in equipos %}
         <div class="d-flex flex-wrap align-items-center gap-2 py-2 border-top">
             <form action="{{ url_for('users.guardar_equipo', id=e.id) }}" method="POST" class="d-flex gap-2 m-0">
@@ -147,7 +147,7 @@
                 <button type="submit" class="btn btn-outline-dark">Renombrar</button>
             </form>
             <span class="text-muted flex-grow-1">{{ e.miembros | map(attribute='visible') | join(', ') or 'Sin empleados' }}</span>
-            <form action="{{ url_for('users.quitar_equipo', id=e.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Quitar este equipo? Sus empleados quedan sin equipo.');">
+            <form action="{{ url_for('users.quitar_equipo', id=e.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Quitar este equipo? Sus empleados quedan sin equipo, pero conservan sus casas.');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                 <button type="submit" class="btn btn-outline-danger" aria-label="Quitar {{ e.nombre }}"><i class="bi bi-trash"></i></button>
             </form>
@@ -160,4 +160,14 @@
         </form>
     </div>
 </div>
+<script>
+function cambiarEquipo(s) {
+    const n = +s.dataset.casas;
+    if (n && !confirm(`Tiene ${n} casa${n === 1 ? '' : 's'}. Si cambia de camioneta, ${n === 1 ? 'queda' : 'quedan'} en la anterior sin empleado, desde hoy. ¿Cambiarlo igual?`)) {
+        s.value = [...s.options].find(o => o.defaultSelected)?.value || '';
+        return;
+    }
+    s.form.submit();
+}
+</script>
 {% endblock %}

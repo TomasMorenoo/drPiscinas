@@ -128,7 +128,7 @@ def _casa(casa_id):
     return c
 
 
-def _olvidar(casa_ids, dias=range(7)):
+def olvidar(casa_ids, dias=range(7)):
     """Borra el orden guardado y los reemplazos pendientes de esas casas en esos días."""
     Asignacion.query.filter(Asignacion.casa_id.in_(casa_ids), Asignacion.dia.in_(list(dias))).delete(synchronize_session=False)
     for r in Reemplazo.query.filter(Reemplazo.fecha >= date.today(), Reemplazo.casa_id.in_(casa_ids)):
@@ -137,18 +137,18 @@ def _olvidar(casa_ids, dias=range(7)):
 
 
 def asignar(user_id, agregar, quitar):
-    """La casa tiene un solo empleado para todos sus días. quitar solo saca las que siguen siendo de user_id."""
+    """La casa tiene un solo empleado para todos sus días y va a la camioneta de él. quitar solo saca las que siguen siendo de user_id."""
     persona = _persona(user_id)
     nuevas = [c for c in map(_casa, sorted(set(agregar))) if c.empleado_id != persona.id]
     fuera = [c for c in map(_casa, sorted(set(quitar) - set(agregar))) if c.empleado_id == persona.id]
     if not agregar and not quitar:
         raise ErrorSemana("No hay cambios para guardar.")
     for c in nuevas:
-        c.empleado_id = persona.id
+        c.empleado_id, c.equipo_id = persona.id, persona.equipo_id
     for c in fuera:
-        c.empleado_id = None
+        c.empleado_id = c.equipo_id = None
     if nuevas or fuera:
-        _olvidar([c.id for c in nuevas + fuera])
+        olvidar([c.id for c in nuevas + fuera])
     return persona, nuevas, fuera
 
 
@@ -165,7 +165,7 @@ def poner_dias(casa_ids, dias):
         sacados = set(dias_de(c)) - set(dias)
         c.dia_visita = ','.join(map(str, dias)) or None
         if sacados:
-            _olvidar([c.id], sacados)
+            olvidar([c.id], sacados)
     return casas, dias
 
 

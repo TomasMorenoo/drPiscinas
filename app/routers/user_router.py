@@ -3,6 +3,7 @@ from flask_login import login_required, current_user
 from werkzeug.security import generate_password_hash
 from app.decorators import admin_required
 from app import db
+from app.models.casa import Casa
 from app.models.equipo import Equipo
 from app.models.user import User
 from app.services import equipos as svc_equipos
@@ -15,7 +16,9 @@ user_bp = Blueprint("users", __name__, url_prefix="/users")
 @admin_required
 def listar_usuarios():
     usuarios = User.query.filter(User.username != 'root').order_by(User.username).all()
-    return render_template("users/list.html", usuarios=usuarios, equipos=svc_equipos.activos())
+    casas = dict(db.session.query(Casa.empleado_id, db.func.count(Casa.id)).filter(
+        Casa.empleado_id.isnot(None), Casa.activo.is_(True), Casa.eliminada.is_(False)).group_by(Casa.empleado_id))
+    return render_template("users/list.html", usuarios=usuarios, casas=casas, equipos=svc_equipos.activos())
 
 
 def _nombre_ok(nombre, usuario=None):
@@ -90,11 +93,16 @@ def quitar_equipo(id):
 def cambiar_equipo(id):
     usuario = User.query.get_or_404(id)
     equipo = _equipo_elegido()
-    usuario.equipo_id = equipo.id if equipo else None
+    n, cancelada = svc_equipos.mover(usuario, equipo)
     nombre = equipo.nombre if equipo else "Sin equipo"
-    registrar_auditoria(current_user.username, 'EQUIPO', f"{usuario.visible} → {nombre}")
+    registrar_auditoria(current_user.username, 'EQUIPO', f"{usuario.visible} → {nombre}" + (f" (dejó {n} casas)" if n else ""))
     db.session.commit()
     flash(f"{usuario.visible}: {nombre}.", "success")
+    if n:
+        flash(f"Las {n} casas que tenía quedaron sin empleado en su camioneta anterior. Repartilas en Asignar casas." if n > 1
+              else "La casa que tenía quedó sin empleado en su camioneta anterior. Asignala en Asignar casas.", "warning")
+    if cancelada:
+        flash("Se canceló la rotación que estaba pedida, porque cambiaron los empleados de la camioneta.", "warning")
     return redirect(url_for("users.listar_usuarios"))
 
 @user_bp.route("/create", methods=["GET", "POST"])

@@ -2,10 +2,12 @@
 from datetime import date
 from app import db
 from app.models.asignacion import Reemplazo
+from app.models.casa import Casa
 from app.models.equipo import Equipo
 from app.models.parada import Parada
 from app.models.user import User
 from app.models.visit import Visit
+from app.services import rotacion, semana
 
 
 class ErrorEquipo(Exception):
@@ -29,9 +31,31 @@ def guardar(nombre, equipo=None):
     return equipo
 
 
+def mover(usuario, equipo):
+    """Al dejar una camioneta, sus casas quedan en ella sin empleado; si no tenía, las lleva a la nueva.
+    Devuelve (cuántas casas dejó, si se canceló una rotación)."""
+    nuevo = equipo.id if equipo else None
+    viejo = usuario.equipo_id
+    if viejo == nuevo:
+        return 0, False
+    casas = Casa.query.filter_by(empleado_id=usuario.id).all()
+    for c in casas:
+        if viejo:
+            c.empleado_id = None
+        else:
+            c.equipo_id = nuevo
+    if viejo and casas:
+        semana.olvidar([c.id for c in casas])
+    usuario.equipo_id = nuevo
+    canceladas = [rotacion.cancelar(e) for e in (viejo, nuevo) if e]
+    return len(casas) if viejo else 0, any(canceladas)
+
+
 def quitar(equipo):
     """Con visitas cargadas se archiva, para no perder sus estadísticas. Devuelve True si se archivó."""
     User.query.filter_by(equipo_id=equipo.id).update({'equipo_id': None}, synchronize_session=False)
+    Casa.query.filter_by(equipo_id=equipo.id).update({'equipo_id': None}, synchronize_session=False)
+    rotacion.cancelar(equipo.id)
     con_datos = any(db.session.query(M.id).filter_by(equipo_id=equipo.id).first() for M in (Visit, Parada))
     if con_datos:
         equipo.activo = False
