@@ -249,7 +249,7 @@ def set_hora_cierre():
     else:
         Configuracion.set("hora_cierre", hora)
         db.session.commit()
-        flash(f"El recorrido ahora cierra a las {hora}:00.", "success")
+        flash("El recorrido ahora no cierra." if hora == semana.SIN_CIERRE else f"El recorrido ahora cierra a las {hora}:00.", "success")
     return redirect(url_for("root.panel"))
 
 

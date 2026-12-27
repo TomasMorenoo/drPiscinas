@@ -12,7 +12,8 @@ from app.utils import natural_sort_key
 DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 HORAS_EN_CURSO = 3
 HORA_CIERRE = 19  # por defecto; root la cambia en su panel (Configuracion "hora_cierre")
-HORAS_CIERRE = range(12, 24)
+SIN_CIERRE = 24
+HORAS_CIERRE = range(12, SIN_CIERRE + 1)
 COLORES = ['#2563eb', '#c2570c', '#7c3aed', '#0e7490', '#be185d', '#854d0e', '#475569']
 
 

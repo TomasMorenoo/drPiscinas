@@ -5,6 +5,14 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.23.2",
+        "fecha": "26/12/2026",
+        "items": [
+            {"texto": "En Asignar casas, en la computadora, el cartel con el empleado elegido y el botón Guardar ahora está arriba de la lista de empleados, siempre a la vista.", "admin": True},
+            {"texto": "El cierre del recorrido se puede desactivar desde el panel root, eligiendo \"Sin cierre\". Mientras está así, no llega el aviso de casas sin hacer.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.23.1",
         "fecha": "26/12/2026",
         "items": [
