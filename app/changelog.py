@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.23.1",
+        "fecha": "26/12/2026",
+        "items": [
+            {"texto": "Los avisos de la página de pruebas ya no llegan a los celulares que usan la página real.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.23.0",
         "fecha": "26/12/2026",
         "items": [
