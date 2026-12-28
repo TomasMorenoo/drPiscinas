@@ -114,9 +114,11 @@
             <div class="card border-0 shadow-sm mt-4">
                 <div class="card-header bg-light py-3 d-flex justify-content-between align-items-center">
                     <h6 class="fw-bold mb-0"><i class="bi bi-images me-2"></i>Fotos y Videos</h6>
+                    {% if current_user.puede_editar(visit) %}
                     <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('inputMedia').click()">
                         <i class="bi bi-upload me-1"></i> Subir
                     </button>
+                    {% endif %}
                 </div>
                 <div class="card-body">
                     <form action="{{ url_for('visits.upload_media', id=visit.id) }}" method="POST" enctype="multipart/form-data" id="formMedia">
@@ -141,6 +143,7 @@
                                 <source src="{{ url_for('static', filename='uploads/visits/' ~ visit.id ~ '/' ~ m.filename) }}">
                             </video>
                             {% endif %}
+                            {% if current_user.puede_editar(visit) %}<button type="button" class="btn btn-danger x-foto" aria-label="Borrar" title="Borrar" data-borrar-foto="{{ url_for('visits.delete_media', visit_id=visit.id, media_id=m.id) }}" data-src="{{ url_for('static', filename='uploads/visits/' ~ visit.id ~ '/' ~ m.filename) }}"><i class="bi bi-x-lg"></i></button>{% endif %}
                         </div>
                         {% endfor %}
                     </div>
@@ -150,16 +153,19 @@
                 </div>
             </div>
 
+            {% if current_user.puede_editar(visit) %}
             <div class="text-center mt-4 mb-2">
                 <a href="{{ url_for('visits.editar_visit', id=visit.id) }}" class="btn btn-outline-primary shadow-sm rounded-pill px-4">
                     <i class="bi bi-pencil-fill me-2"></i> Editar Visita
                 </a>
             </div>
+            {% endif %}
 
         </div>
     </div>
 </div>
 
+{% if current_user.puede_editar(visit) %}{% include 'visits/_borrar_foto.html' %}{% endif %}
 <div class="modal fade" id="modalVisor" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content bg-dark border-0">

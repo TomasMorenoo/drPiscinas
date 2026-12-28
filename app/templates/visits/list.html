@@ -314,6 +314,7 @@
 
                         <td class="text-end pe-4">
                             {% if not mes_congelado %}
+                            {% if current_user.puede_editar(visit) %}
                             <div class="btn-group btn-group-sm">
                                 <a href="{{ url_for('visits.editar_visit', id=visit.id) }}" class="btn btn-outline-primary border-0" onclick="event.stopPropagation();">
                                     <i class="bi bi-pencil"></i>
@@ -325,6 +326,7 @@
                                     </button>
                                 </form>
                             </div>
+                            {% endif %}
                             {% else %}
                             <span class="text-muted small fst-italic"><i class="bi bi-lock"></i> Bloqueado</span>
                             {% endif %}

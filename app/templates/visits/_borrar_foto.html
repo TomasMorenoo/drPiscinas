@@ -1,0 +1,61 @@
+<style>.x-foto { position: absolute; top: 4px; right: 12px; width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 1.2rem; line-height: 1; z-index: 2; }</style>
+<div class="modal" id="modalBorrarFoto" tabindex="-1" aria-labelledby="bfTit" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formBorrarFoto">
+        <div class="modal-header"><h5 class="modal-title fw-bold" id="bfTit">¿Por qué la borrás?</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+            {% for clave, texto in motivos_foto.items() %}
+            <div class="form-check py-1">
+                <input class="form-check-input" type="radio" name="motivo" id="bf_{{ clave }}" value="{{ clave }}" required>
+                <label class="form-check-label w-100" for="bf_{{ clave }}">{{ texto }}</label>
+            </div>
+            {% endfor %}
+            <input type="text" class="form-control mt-2 d-none" name="detalle" id="bfDetalle" maxlength="200" placeholder="Escribí el motivo" aria-label="Motivo" autocomplete="off">
+            <p class="text-danger mb-0 mt-2" id="bfError" aria-live="polite"></p>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-danger w-100 py-2">Borrar</button></div>
+    </form></div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const $ = id => document.getElementById(id), form = $('formBorrarFoto'), modal = $('modalBorrarFoto');
+    let boton = null;
+    const otro = () => {
+        const si = form.motivo.value === 'otro';
+        $('bfDetalle').classList.toggle('d-none', !si);
+        $('bfDetalle').required = si;
+        if (si) $('bfDetalle').focus();
+    };
+    form.addEventListener('change', otro);
+    document.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-borrar-foto]');
+        if (!b) return;
+        boton = b;
+        form.reset();
+        otro();
+        $('bfError').textContent = '';
+        bootstrap.Modal.getOrCreateInstance(modal).show();
+    });
+    form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const b = form.querySelector('[type=submit]');
+        b.disabled = true;
+        $('bfError').textContent = '';
+        try {
+            const r = await fetch(boton.dataset.borrarFoto, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+                body: JSON.stringify({ motivo: form.motivo.value, detalle: form.detalle.value })
+            });
+            const j = await r.json();
+            if (!j.ok) { $('bfError').textContent = j.mensaje; return; }
+            if (window.caches) caches.open('drp-fotos').then(c => c.delete(boton.dataset.src)).catch(() => {});
+            boton.parentElement.remove();
+            bootstrap.Modal.getInstance(modal).hide();
+        } catch (e) {
+            $('bfError').textContent = 'No se pudo borrar. Revisá la conexión y probá de nuevo.';
+        } finally {
+            b.disabled = false;
+        }
+    });
+});
+</script>

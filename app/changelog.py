@@ -5,6 +5,15 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.26.0",
+        "fecha": "28/12/2026",
+        "items": [
+            {"texto": "Para borrar una foto de una visita, tocá la X y elegí el motivo."},
+            {"texto": "Cada empleado puede editar o borrar solo las visitas que cargó."},
+            {"texto": "El motivo de cada foto borrada queda en Auditoría, con quién la borró y quién la había subido.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.25.1",
         "fecha": "28/12/2026",
         "items": [

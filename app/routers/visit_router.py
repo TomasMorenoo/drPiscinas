@@ -319,10 +319,33 @@ def crear_visit():
         promos_auto=promo_svc.promos_auto()
     )
 
+MOTIVOS_FOTO = {
+    'consigna': 'No cumple con la consigna',
+    'equivocada': 'La foto está equivocada',
+    'mal': 'Se ve mal (borrosa, oscura o cortada)',
+    'otro': 'Otro',
+}
+
+
+def _ajena():
+    flash("Solo podés modificar las visitas que cargaste vos.", "error")
+    return redirect(url_for("visits.listar_visits"))
+
+
+def _borrar_archivo(visit_id, nombre):
+    import os
+    from flask import current_app
+    ruta = os.path.join(current_app.static_folder, 'uploads', 'visits', str(visit_id), nombre)
+    if os.path.exists(ruta):
+        os.remove(ruta)
+
+
 @visit_bp.route("/delete/<int:id>", methods=["POST"])
 @login_required
 def eliminar_visit(id):
     visit = Visit.query.get_or_404(id)
+    if not current_user.puede_editar(visit):
+        return _ajena()
     
     if is_mes_cerrado(visit.fecha.month, visit.fecha.year):
         flash("❌ No podés eliminar una visita de un mes cerrado.", "error")
@@ -334,10 +357,13 @@ def eliminar_visit(id):
         mover_stock(vp.product_id, float(vp.cantidad), 'ajuste', current_user.username, motivo='visita eliminada')
         db.session.delete(vp)
     MovimientoStock.query.filter_by(visit_id=id).delete()
+    archivos = [m.filename for m in VisitMedia.query.filter_by(visit_id=id)]
     VisitMedia.query.filter_by(visit_id=id).delete()
     db.session.delete(visit)
     registrar_auditoria(current_user.username, 'ELIMINAR_VISITA', detalle_elim)
     db.session.commit()
+    for nombre in archivos:
+        _borrar_archivo(id, nombre)
     flash("Visita eliminada", "success")
     return redirect(url_for("visits.listar_visits"))
 
@@ -345,6 +371,8 @@ def eliminar_visit(id):
 @login_required
 def editar_visit(id):
     visit = Visit.query.get_or_404(id)
+    if not current_user.puede_editar(visit):
+        return _ajena()
     
     if is_mes_cerrado(visit.fecha.month, visit.fecha.year):
         flash("🔒 Este mes está cerrado. No se puede editar la visita.", "warning")
@@ -416,7 +444,7 @@ def editar_visit(id):
         q_edit = q_edit.filter(db.func.lower(Product.nombre) != 'deuda')
     products = q_edit.all()
     promos = Promo.query.filter_by(activo=True).all()
-    return render_template("visits/edit.html", visit=visit, casas=casas, products=products, promos=promos,
+    return render_template("visits/edit.html", visit=visit, motivos_foto=MOTIVOS_FOTO, casas=casas, products=products, promos=promos,
                            equipos=acomp_svc.opciones(visit.usuario_id, visit.equipo_id),
                            acompanantes=[a.user_id for a in visit.acompanantes],
                            servicios=serv_svc.catalogo_activo())
@@ -425,7 +453,7 @@ def editar_visit(id):
 @login_required
 def detalle_visit(id):
     visit = Visit.query.get_or_404(id)
-    return render_template("visits/detalle.html", visit=visit)
+    return render_template("visits/detalle.html", visit=visit, motivos_foto=MOTIVOS_FOTO)
 
 
 ALLOWED_FOTO = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic'}
@@ -458,7 +486,8 @@ def _guardar_media_visita(visit_id, files, username):
 @visit_bp.route("/detalle/<int:id>/media/upload", methods=["POST"])
 @login_required
 def upload_media(id):
-    Visit.query.get_or_404(id)
+    if not current_user.puede_editar(Visit.query.get_or_404(id)):
+        return _ajena()
     _guardar_media_visita(id, request.files.getlist('archivos'), current_user.username)
     return redirect(url_for("visits.detalle_visit", id=id))
 
@@ -466,17 +495,31 @@ def upload_media(id):
 @visit_bp.route("/detalle/<int:visit_id>/media/<int:media_id>/delete", methods=["POST"])
 @login_required
 def delete_media(visit_id, media_id):
-    import os
-    from flask import current_app
-    from app.models.visit_media import VisitMedia
+    media = VisitMedia.query.filter_by(id=media_id, visit_id=visit_id).first()
+    if not media:
+        return jsonify(ok=False, mensaje="Esa foto ya no está. Recargá la página."), 404
+    visit = media.visit
+    if not current_user.puede_editar(visit):
+        return jsonify(ok=False, mensaje="Solo podés borrar fotos de las visitas que cargaste vos."), 403
+    d = request.get_json(silent=True) or {}
+    motivo = MOTIVOS_FOTO.get(d.get('motivo'))
+    if d.get('motivo') == 'otro':
+        motivo = ' '.join(str(d.get('detalle') or '').split())[:200]
+    if not motivo:
+        return jsonify(ok=False, mensaje="Falta el motivo."), 400
 
-    media = VisitMedia.query.get_or_404(media_id)
-    filepath = os.path.join(current_app.static_folder, 'uploads', 'visits', str(visit_id), media.filename)
-    if os.path.exists(filepath):
-        os.remove(filepath)
+    momento = {'antes': 'de antes', 'despues': 'de después', 'motor': 'del motor'}.get(media.momento, '')
+    que = 'Video' if media.tipo == 'video' else f"Foto {momento}".strip()
+    registrar_auditoria(
+        current_user.username, 'BORRAR_FOTO',
+        f"{visit.casa.nombre_formateado()} — {visit.fecha.strftime('%d/%m/%Y')}: {que}"
+        f"{f', subida por {media.subido_por}' if media.subido_por else ''}. Motivo: {motivo}"
+    )
+    nombre = media.filename
     db.session.delete(media)
     db.session.commit()
-    return redirect(url_for("visits.detalle_visit", id=visit_id))
+    _borrar_archivo(visit_id, nombre)
+    return jsonify(ok=True)
 
 @visit_bp.route("/sync-offline", methods=["POST"])
 @csrf.exempt

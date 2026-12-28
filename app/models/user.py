@@ -45,6 +45,9 @@ class User(UserMixin, db.Model):
         """Solo ve y descarga las fotos de las visitas."""
         return self.rol == 'cm'
 
+    def puede_editar(self, visit):
+        return self.is_admin() or visit.usuario_id == self.id
+
     def ve_montos(self):
         return self.is_admin()
 

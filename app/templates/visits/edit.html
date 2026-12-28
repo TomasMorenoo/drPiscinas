@@ -189,11 +189,7 @@
                                 <source src="{{ url_for('static', filename='uploads/visits/' ~ visit.id ~ '/' ~ m.filename) }}">
                             </video>
                             {% endif %}
-                            <button type="button" class="btn btn-danger btn-sm py-0 px-1"
-                                    style="position:absolute;top:4px;right:8px;font-size:.7rem;"
-                                    onclick="eliminarMedia({{ m.id }}, {{ visit.id }})">
-                                <i class="bi bi-x"></i>
-                            </button>
+                            <button type="button" class="btn btn-danger x-foto" aria-label="Borrar" title="Borrar" data-borrar-foto="{{ url_for('visits.delete_media', visit_id=visit.id, media_id=m.id) }}" data-src="{{ url_for('static', filename='uploads/visits/' ~ visit.id ~ '/' ~ m.filename) }}"><i class="bi bi-x-lg"></i></button>
                         </div>
                         {% endfor %}
                     </div>
@@ -211,6 +207,7 @@
             </div>
         </form>
 
+{% include 'visits/_borrar_foto.html' %}
 <!-- Visor -->
 <div class="modal fade" id="modalVisor" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -232,14 +229,6 @@ function abrirVisor(src, tipo) {
         contenido.innerHTML = `<video controls class="w-100 rounded" style="max-height:70vh;"><source src="${src}"></video>`;
     }
     new bootstrap.Modal(document.getElementById('modalVisor')).show();
-}
-
-function eliminarMedia(mediaId, visitId) {
-    if (!confirm('¿Eliminar este archivo?')) return;
-    fetch(`/visits/detalle/${visitId}/media/${mediaId}/delete`, {
-        method: 'POST',
-        headers: {'X-CSRFToken': document.querySelector('[name=csrf_token]').value}
-    }).then(r => { if (r.ok || r.redirected) document.getElementById('media-' + mediaId).remove(); });
 }
 </script>
     </div>
