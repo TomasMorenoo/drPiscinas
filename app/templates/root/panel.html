@@ -432,15 +432,13 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-center">
-                                    {% if u.is_cm %}<a href="{{ url_for('fotos.index') }}" class="btn btn-sm btn-outline-secondary fw-semibold">Ver fotos</a>{% else %}
-                                    <form method="POST" action="{{ url_for('root.toggle_rol', id=u.id) }}"
-                                          onsubmit="return confirm('¿Cambiar rol de {{ u.username }}?')">
+                                    <form method="POST" action="{{ url_for('root.toggle_rol', id=u.id) }}">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                        <button type="submit" class="btn btn-sm {% if u.rol == 'admin' %}btn-outline-secondary{% else %}btn-outline-primary{% endif %} fw-semibold">
-                                            {% if u.rol == 'admin' %}→ Empleado{% else %}→ Admin{% endif %}
-                                        </button>
+                                        <select name="rol" class="form-select form-select-sm" style="min-width:150px;" aria-label="Rol de {{ u.username }}" data-usuario="{{ u.username }}" onchange="cambiarRol(this)">
+                                            {% if u.rol not in roles %}<option value="" selected>{{ u.rol }}</option>{% endif %}
+                                            {% for clave, texto in roles.items() %}<option value="{{ clave }}" {{ 'selected' if u.rol == clave }}>{{ texto }}</option>{% endfor %}
+                                        </select>
                                     </form>
-                                    {% endif %}
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-outline-warning fw-semibold"
@@ -506,6 +504,14 @@
 
     </div>
 </div>{# /tab-usuarios #}
+<script>
+function cambiarRol(s) {
+    const antes = [...s.options].findIndex(o => o.defaultSelected);
+    let msg = '¿Cambiar el rol de ' + s.dataset.usuario + ' a ' + s.selectedOptions[0].text + '?';
+    if (s.value === 'cm') msg += '\nSolo va a poder ver las fotos. Si tiene casas asignadas, quedan sin empleado.';
+    if (confirm(msg)) s.form.submit(); else s.selectedIndex = antes;
+}
+</script>
 
 
 </div>{# /tab-content #}

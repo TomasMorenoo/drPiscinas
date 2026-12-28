@@ -111,6 +111,8 @@ def crear_usuario():
         username = request.form.get("username").strip()
         password = request.form.get("password").strip()
         rol = request.form.get("rol").strip()
+        if rol not in svc_usuarios.ROLES or (rol == 'cm' and current_user.username != 'root'):
+            rol = 'empleado'
         
         if not username or not password:
             flash("Usuario y contraseña son obligatorios.", "error")
@@ -126,7 +128,7 @@ def crear_usuario():
             flash(str(e), "error")
             return redirect(url_for("users.crear_usuario"))
         nuevo_user = User(username=username, rol=rol, nombre=nombre)
-        nuevo_user.equipo = _equipo_elegido()
+        nuevo_user.equipo = None if nuevo_user.is_cm else _equipo_elegido()
         nuevo_user.set_password(password)
         
         db.session.add(nuevo_user)

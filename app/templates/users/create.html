@@ -40,6 +40,7 @@
                         <select name="rol" class="form-select border-primary bg-primary border-opacity-25 bg-opacity-10 fw-bold">
                             <option value="empleado" selected>👷‍♂️ EMPLEADO (Solo carga visitas, no ve plata)</option>
                             <option value="admin">👑 ADMINISTRADOR (Acceso total al negocio)</option>
+                            {% if current_user.username == 'root' %}<option value="cm">📷 CM (Solo ve y descarga las fotos)</option>{% endif %}
                         </select>
                     </div>
 

@@ -11,6 +11,7 @@ from werkzeug.utils import secure_filename
 from app.decorators import root_required
 from app.models.user import User
 from app.services import usuarios
+from app.services.usuarios import ROLES
 from app.utils import registrar_auditoria
 from app.models.casa import Casa
 from app.models.abono_historico import AbonoHistorico
@@ -199,6 +200,7 @@ def panel():
         total_usuarios=total_usuarios,
         total_admins=total_admins,
         usuarios=usuarios,
+        roles=ROLES,
         tipo_dolar=tipo_dolar,
         hora_cierre=hora_cierre,
         horas_cierre=horas_cierre,
@@ -287,14 +289,19 @@ def toggle_rol(id):
         flash("No podés modificar al usuario root.", "error")
         return redirect(url_for('root.panel'))
 
-    if usuario.is_cm:
-        flash("El rol CM no se cambia. Borrá el usuario y crealo de nuevo.", "error")
+    rol = request.form.get("rol")
+    if rol not in ROLES:
+        flash("Elegí un rol válido.", "error")
         return redirect(url_for('root.panel'))
-
-    usuario.rol = 'empleado' if usuario.rol == 'admin' else 'admin'
+    n, cancelada = usuarios.cambiar_rol(usuario, rol)
+    registrar_auditoria(current_user.username, 'ROL_USUARIO', f"{usuario.username}: {ROLES[rol]}")
     db.session.commit()
-    nuevo = "Administrador" if usuario.rol == 'admin' else "Empleado"
-    flash(f"Rol actualizado: {usuario.username} ahora es {nuevo}.", "success")
+    flash(f"Rol actualizado: {usuario.username} ahora es {ROLES[rol]}.", "success")
+    if n:
+        flash(f"Quedaron {n} casas sin empleado. Repartilas en Equipo, Asignar." if n > 1
+              else "Quedó una casa sin empleado. Asignala en Equipo, Asignar.", "warning")
+    if cancelada:
+        flash("Se canceló la rotación que estaba pedida.", "warning")
     return redirect(url_for('root.panel'))
 
 
@@ -331,7 +338,7 @@ def crear_usuario():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "").strip()
     rol = request.form.get("rol", "empleado").strip()
-    if rol not in ('empleado', 'admin', 'cm'):
+    if rol not in ROLES:
         rol = 'empleado'
 
     if not username or not password:

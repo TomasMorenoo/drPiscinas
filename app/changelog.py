@@ -5,6 +5,14 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.25.1",
+        "fecha": "28/12/2026",
+        "items": [
+            {"texto": "En computadora, Equipo tiene un menú al costado con todas sus secciones. En el celular siguen las pestañas arriba.", "admin": True},
+            {"texto": "Desde root, el rol CM ahora también se elige al crear un usuario en Empleados, y se le puede poner a alguien que ya existe.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.25.0",
         "fecha": "28/12/2026",
         "items": [

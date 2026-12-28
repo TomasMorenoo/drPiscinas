@@ -1,8 +1,7 @@
-{% extends "base.html" %}
+{% extends "semana/_equipo.html" %}
 {% block title %}Equipo: empleados{% endblock %}
 
-{% block content %}
-{% with pestana = 'empleados' %}{% include 'semana/_pestanas.html' %}{% endwith %}
+{% block cuerpo %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h5 mb-0 fw-bold">Empleados y accesos</h1>
     <a href="{{ url_for('users.crear_usuario') }}" class="btn btn-primary shadow-sm fw-bold">

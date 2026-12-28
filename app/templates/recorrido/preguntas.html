@@ -1,7 +1,7 @@
-{% extends "base.html" %}
+{% extends "semana/_equipo.html" %}
 {% block title %}Preguntas del recorrido{% endblock %}
 
-{% block content %}
+{% block cuerpo %}
 {% macro campos(t=None) %}
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
 <div class="row g-2">
@@ -15,9 +15,8 @@
     </div>
 </div>
 {% endmacro %}
-<div class="mx-auto mt-2" style="max-width:760px;">
-    <a href="{{ url_for('semana.index') }}" class="btn btn-sm btn-outline-dark mb-3"><i class="bi bi-arrow-left me-1"></i>Equipo</a>
-    <h1 class="h3 fw-bold mb-1">Preguntas del recorrido</h1>
+<div style="max-width:760px;">
+    <h1 class="h5 fw-bold mb-1">Preguntas del recorrido</h1>
     <p class="text-muted">Al terminar cada casa, el empleado responde si dejó algo de esto andando y a qué hora hay que frenarlo.</p>
     {% for t in tipos %}
     <form method="POST" action="{{ url_for('recorrido.preguntas', id=t.id) }}" class="card border-0 shadow-sm mb-3"><div class="card-body">

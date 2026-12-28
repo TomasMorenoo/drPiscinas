@@ -1,5 +1,5 @@
-{% extends "base.html" %}
-{% block content %}
+{% extends "semana/_equipo.html" %}
+{% block cuerpo %}
 <style>
     .as-fila { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-top: 1px solid #eee; }
     .as-fila.marcada { background: #eef4ff; }
@@ -32,7 +32,6 @@
     }
 </style>
 
-{% with pestana = 'asignar' %}{% include 'semana/_pestanas.html' %}{% endwith %}
 <p class="text-muted mb-3">Elegí un empleado, marcá sus casas y guardá.</p>
 
 <div id="asMain">

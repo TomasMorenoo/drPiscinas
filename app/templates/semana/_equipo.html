@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .eqp-pest { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 4px; gap: 4px; max-width: 640px; }
+    .eqp-pest a { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 4px; border-radius: 7px; color: #495057; font-weight: 600; text-decoration: none; }
+    .eqp-pest a:hover { background: #f1f3f5; }
+    .eqp-pest a[aria-current] { background: #212529; color: #fff; }
+    .eqp-pest .eqp-pc { display: none; }
+    .eqp-cuerpo { min-width: 0; }
+    @media (max-width: 575px) { .eqp-pest a { flex-direction: column; gap: 1px; font-size: .8rem; padding: 7px 2px; } .eqp-pest i { font-size: 1.15rem; } }
+    @media (min-width: 1024px) {
+        .eqp { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 24px; align-items: start; }
+        .eqp-lado { position: sticky; top: 84px; }
+        .eqp-pest { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+        .eqp-pest a, .eqp-pest .eqp-pc { display: flex; justify-content: flex-start; gap: 10px; padding: 10px 12px; }
+        .eqp-pest .eqp-pc { position: relative; margin-top: 13px; }
+        .eqp-pest .eqp-pc::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; border-top: 1px solid #dee2e6; }
+        .eqp-movil { display: none !important; }
+    }
+</style>
+<div class="eqp">
+    <div class="eqp-lado mb-3">
+        <h2 class="fw-bold mb-2 pt-3 pt-lg-0">Equipo</h2>
+        <nav class="eqp-pest" aria-label="Secciones de Equipo">
+            {% for texto, icono, destino in [
+                ('Semana', 'calendar-week', 'semana.index'), ('Asignar', 'person-check', 'semana.casas'),
+                ('Números', 'bar-chart', 'estadisticas.equipos'), ('Empleados', 'people', 'users.listar_usuarios'),
+                ('Preguntas', 'question-circle', 'recorrido.preguntas')] %}
+            <a href="{{ url_for(destino) }}" {% if loop.last %}class="eqp-pc"{% endif %} {% if request.endpoint == destino %}aria-current="page"{% endif %}><i class="bi bi-{{ icono }}"></i>{{ texto }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+    <div class="eqp-cuerpo">{% block cuerpo %}{% endblock %}</div>
+</div>
+{% endblock %}
