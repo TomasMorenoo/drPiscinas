@@ -278,7 +278,8 @@
                 
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
-                    <a class="nav-link {{ 'active' if sec in ('semana', 'recorrido') }}" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i> Semana</a>
+                    {% if current_user.is_admin() %}<a class="nav-link {{ 'active' if sec in ('semana', 'recorrido') }}" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i> Semana</a>
+                    {% else %}<a class="nav-link {{ 'active' if sec == 'recorrido' }}" href="{{ url_for('recorrido.index') }}"><i class="bi bi-signpost-split"></i> Mi recorrido</a>{% endif %}
                 </li>
                 {% endif %}
                 {% if current_user.is_authenticated and current_user.is_admin() %}
@@ -428,10 +429,10 @@
     {% endif %}
 
     {% if not current_user.is_admin() %}
-    <a class="tab-item {% if request.endpoint and request.endpoint.startswith('semana.') %}active{% endif %}"
-       href="{{ url_for('semana.index') }}">
-        <i class="bi bi-calendar-week"></i>
-        <span>Semana</span>
+    <a class="tab-item {% if request.endpoint and request.endpoint.startswith('recorrido.') %}active{% endif %}"
+       href="{{ url_for('recorrido.index') }}">
+        <i class="bi bi-signpost-split"></i>
+        <span>Recorrido</span>
     </a>
     {% endif %}
 

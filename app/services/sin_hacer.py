@@ -16,7 +16,7 @@ def cerrar_dia():
     if ahora.hour < hora or Configuracion.get(CLAVE_AVISO) == hoy.isoformat():
         return 0
     casas = {str(i['casa'].id): i['user_id'] for i in semana.del_dia(hoy)['items']
-             if not i['hecha'] and i['user_id'] is not None}
+             if not i['hecha'] and i['user_id'] is not None and not i['adelantada']}
     Configuracion.set(CLAVE_AVISO, hoy.isoformat())
     if casas:
         Configuracion.set(CLAVE, {'fecha': hoy.isoformat(), 'casas': casas})

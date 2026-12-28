@@ -5,6 +5,17 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.24.0",
+        "fecha": "28/12/2026",
+        "items": [
+            {"texto": "Mi recorrido junta todo en una sola pantalla: tus casas de hoy, los próximos días y los botones Ayudar, Adelantar y Hoy no voy."},
+            {"texto": "Tus casas aparecen numeradas y las ordenás arrastrándolas, como una playlist. El orden queda guardado para ese día todas las semanas. Si querés saltear una, tocá la que vas a hacer."},
+            {"texto": "El orden que arma cada empleado se ve también en Semana y en Asignar casas. Si lo cambiás vos, le cambia a él.", "admin": True},
+            {"texto": "Podés adelantar casas tuyas de los próximos días. La que hacés hoy ya no aparece en su día, y si al final no la hacés, vuelve sola."},
+            {"texto": "En Semana, las casas adelantadas muestran de qué día son.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.23.3",
         "fecha": "27/12/2026",
         "items": [

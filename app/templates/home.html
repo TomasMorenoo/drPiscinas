@@ -125,18 +125,9 @@
                             {% else %}Terminaste las casas de hoy.{% endif %}
                         </p>
                         <div class="d-flex flex-wrap align-items-center gap-2">
-                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm {{ 'd-none' if not hoy.total and not hoy.falta }}">
-                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or hoy.cerrado or (hoy.total and not hoy.faltan) else 'Seguir recorrido' if hoy.faltan < hoy.total or not hoy.total else 'Empezar recorrido' }}</span>
+                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm">
+                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or hoy.cerrado or not hoy.faltan else 'Seguir recorrido' if hoy.faltan < hoy.total else 'Empezar recorrido' }}</span>
                         </a>
-                        {% if not hoy.total and not hoy.falta %}
-                        <button type="button" id="recNo" class="btn btn-secondary fw-bold px-4 py-2 rounded-1 text-uppercase" disabled>
-                            <i class="bi bi-lock-fill me-1"></i> Empezar recorrido
-                        </button>
-                        {% endif %}
-                        {% if not hoy.falta and not hoy.cerrado %}
-                        {% if hoy.otras %}<a href="{{ url_for('recorrido.index') }}#otros" class="btn btn-outline-light px-3 py-2 rounded-1">Ayudar a otro equipo</a>{% endif %}
-                        {% if hoy.faltan %}<a href="{{ url_for('recorrido.index') }}#falta" class="btn btn-link text-white">Hoy no voy</a>{% endif %}
-                        {% endif %}
                         </div>
                     </div>
                     <i class="bi bi-signpost-split-fill text-white ms-auto" style="font-size:4rem;flex-shrink:0;opacity:0.6;"></i>
@@ -325,19 +316,6 @@
 </div>
 
 </div>{# /home-wrap #}
-
-{% if not hoy.total and not hoy.falta %}
-<script>
-window.addEventListener('load', async () => {
-    try {
-        const c = window.RecorridoCola;
-        if (!c || !((await c.lista()).length || await c.actual())) return;
-        document.getElementById('recIr').classList.remove('d-none');
-        document.getElementById('recNo').classList.add('d-none');
-    } catch (e) {}
-});
-</script>
-{% endif %}
 
 <style>
     .hover-card {

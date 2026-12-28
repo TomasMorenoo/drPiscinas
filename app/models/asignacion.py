@@ -29,6 +29,7 @@ class Reemplazo(db.Model):
     de_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     tomada = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
+    orden = db.Column(db.Integer, nullable=True)
 
 
 class Falta(db.Model):
@@ -42,7 +43,7 @@ class Falta(db.Model):
 
 
 class Pase(db.Model):
-    """Casa que quedó sin hacer en de_fecha y se visita en a_fecha."""
+    """Casa de de_fecha que se visita en a_fecha: después si quedó sin hacer, antes si la adelantaron."""
     __tablename__ = "pases"
     __table_args__ = (db.UniqueConstraint("casa_id", "a_fecha", name="uq_pase_casa_fecha"),)
 
@@ -50,6 +51,7 @@ class Pase(db.Model):
     casa_id = db.Column(db.Integer, db.ForeignKey("casas.id", ondelete="CASCADE"), nullable=False)
     de_fecha = db.Column(db.Date, nullable=False)
     a_fecha = db.Column(db.Date, nullable=False)
+    orden = db.Column(db.Integer, nullable=True)
 
 
 class EnCurso(db.Model):

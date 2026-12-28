@@ -1,5 +1,5 @@
 from datetime import date, datetime, timedelta
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from app import db
 from app.decorators import admin_required
@@ -12,6 +12,8 @@ semana_bp = Blueprint("semana", __name__, url_prefix="/semana")
 @semana_bp.route("/")
 @login_required
 def index():
+    if not current_user.is_admin():
+        return redirect(url_for("recorrido.index"))
     hoy = date.today()
     prox = request.args.get("prox") == "1"
     lunes = svc.lunes_de(hoy) + timedelta(days=7 if prox else 0)
@@ -19,18 +21,13 @@ def index():
     if sel not in range(7):
         sel = 0 if prox else hoy.weekday()
 
-    admin = current_user.is_admin()
-    dias = svc.semana(lunes, None if admin else current_user.id)
+    dias = svc.semana(lunes)
     dia = dias[sel]
     gente = svc.personas()
-    if admin:
-        grupos = _grupos(dia, gente)
-    else:
-        grupos = [{'id': current_user.id, 'nombre': 'Tus casas', 'items': dia['items']}] if dia['items'] else []
 
     return render_template(
         "semana/index.html", dias=dias, dia=dia, sel=sel, prox=prox, hoy=hoy, lunes=lunes,
-        domingo=lunes + timedelta(days=6), admin=admin, grupos=grupos, nombres={p.id: p.visible for p in gente},
+        domingo=lunes + timedelta(days=6), admin=True, grupos=_grupos(dia, gente), nombres={p.id: p.visible for p in gente},
         colores=svc.colores(), iniciales=svc.iniciales,
     )
 

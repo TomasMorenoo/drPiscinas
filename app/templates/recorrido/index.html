@@ -13,7 +13,21 @@
     #rec .casa { display: flex; align-items: center; background: #fff; border: 1px solid #dee2e6; border-radius: 10px; margin-bottom: 8px; user-select: none; -webkit-user-select: none; }
     #rec .casa .abrir { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 14px 4px 14px 16px; font-weight: 600; color: #212529; }
     #rec .casa .abrir small { display: block; font-weight: 400; color: #6c757d; }
-    #rec .mover { padding: 12px 14px; color: #868e96; font-size: 1.4rem; cursor: grab; touch-action: none; }
+    #rec .num { width: 32px; height: 32px; border-radius: 50%; background: #212529; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: 12px; }
+    #rec .mover { padding: 10px 14px; color: #6c757d; font-size: 1.6rem; line-height: 1; cursor: grab; touch-action: none; }
+    #recLista { position: relative; }
+    #recLista.moviendo .casa { transition: transform .15s; }
+    #recLista .casa.volando { position: relative; z-index: 2; transition: none; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+    #rec .lista .num { background: #198754; }
+    #rec .num + .abrir { padding-left: 12px; }
+    #rec .dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+    #rec .dias button { border: 1px solid #dee2e6; background: #fff; border-radius: 10px; padding: 7px 0; line-height: 1.25; color: #212529; }
+    #rec .dias button b { display: block; font-size: 1.2rem; }
+    #rec .dias button small { color: #6c757d; }
+    #rec .dias button[aria-pressed=true] { background: #212529; border-color: #212529; color: #fff; }
+    #rec .dias button[aria-pressed=true] small { color: #dee2e6; }
+    #rec .opciones { display: flex; gap: 8px; }
+    #rec .opciones .btn { flex: 1 1 0; padding: 12px 4px; font-weight: 600; border-radius: 10px; }
     #rec .casa.lista { opacity: .75; }
     #rec .anda { background: #fff; border: 2px solid #ffc107; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
     #rec .anda.venc { border-color: #dc3545; }
@@ -50,7 +64,6 @@
     </div></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" crossorigin="anonymous"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     let datos = {{ datos | tojson }};
@@ -59,17 +72,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
     const cuerpo = $('recCuerpo');
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const claveOrden = () => `recorrido_orden_${datos.user_id}_${datos.fecha}`;
     const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 
-    let paso = 'lista', casa = null, act = null, cola = [], captura = null, stream = null, reloj = null, guardando = false;
+    let paso = 'lista', casa = null, act = null, cola = [], captura = null, stream = null, reloj = null, guardando = false, diaSel = null, hecho = '', arrastrando = false, ordenando = false;
 
     const nuevoId = () => crypto.randomUUID ? crypto.randomUUID()
         : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 
     function infoActual() {
-        const c = ['lista', 'otros', 'falta'].includes(paso) ? null : ['casa', 'motivo'].includes(paso) ? casa : act;
+        const c = ['lista', 'otros', 'falta', 'dia'].includes(paso) ? null : ['casa', 'motivo'].includes(paso) ? casa : act;
         if (!c) return null;
         const id = c.casa_id || c.id, d = datos.casas.find(x => x.id === id) || c;
         const i = { nombre: c.nombre, notas: d.notas || '', guia: d.guia || [] };
@@ -108,16 +120,92 @@ document.addEventListener('DOMContentLoaded', () => {
         }));
     }
 
-    function casasOrdenadas() {
-        let guardado = [];
-        try { guardado = JSON.parse(localStorage.getItem(claveOrden())) || []; } catch (e) {}
-        const pos = id => { const n = guardado.indexOf(id); return n < 0 ? 1e6 : n; };
-        return datos.casas.map((c, n) => {
+    const PEND = `orden_pend_${datos.user_id}_`;
+    const ordenPendiente = f => { try { return JSON.parse(localStorage.getItem(PEND + f)); } catch (e) { return null; } };
+    const enOrden = (casas, f) => {
+        const ids = ordenPendiente(f);
+        if (!ids) return casas;
+        const pos = c => { const n = ids.indexOf(c.id); return n < 0 ? 1e6 : n; };
+        return [...casas].sort((a, b) => pos(a) - pos(b));
+    };
+
+    async function mandarOrden() {
+        if (ordenando || !navigator.onLine) return;
+        ordenando = true;
+        try {
+            for (const k of Object.keys(localStorage).filter(k => k.startsWith(PEND))) {
+                const f = k.slice(PEND.length);
+                if (f < hoyLocal()) { localStorage.removeItem(k); continue; }
+                for (let v; (v = localStorage.getItem(k));) {
+                    const j = await pedir('orden', { dia: f, casas: JSON.parse(v) });
+                    if (!j || !(j.ok || j.datos)) return;
+                    if (localStorage.getItem(k) === v) localStorage.removeItem(k);
+                    if (j.datos) tomar(j.datos);
+                }
+            }
+        } catch (e) {} finally { ordenando = false; }
+    }
+
+    const MOVER = '<span class="mover" title="Arrastrar para ordenar"><i class="bi bi-list"></i></span>';
+    function arrastrable(f) {
+        const l = $('recLista');
+        if (!l) return;
+        l.addEventListener('pointerdown', ev => {
+            const h = ev.target.closest('.mover');
+            if (!h || arrastrando || ev.button) return;
+            ev.preventDefault();
+            const filas = [...l.children], fila = h.closest('.casa'), de = filas.indexOf(fila);
+            const cajas = filas.map(x => ({ top: x.offsetTop, alto: x.offsetHeight }));
+            const tope = cajas[cajas.length - 1], y0 = ev.clientY + scrollY;
+            let y = ev.clientY, a = de, cuadro;
+            arrastrando = true;
+            h.setPointerCapture(ev.pointerId);
+            l.classList.add('moviendo');
+            fila.classList.add('volando');
+            if (navigator.vibrate) navigator.vibrate(15);
+
+            const mover = () => {
+                const dy = Math.max(-cajas[de].top, Math.min(y + scrollY - y0, tope.top + tope.alto - cajas[de].top - cajas[de].alto));
+                const arriba = cajas[de].top + dy, abajo = arriba + cajas[de].alto;
+                const pasa = (b, n) => n < de ? arriba < b.top + b.alto / 2 : n > de && abajo > b.top + b.alto / 2;
+                a = de + cajas.reduce((t, b, n) => t + (pasa(b, n) ? Math.sign(n - de) : 0), 0);
+                filas.forEach((x, n) => {
+                    const corre = n === de ? dy : n >= a && n < de ? cajas[de].alto + 8 : n <= a && n > de ? -cajas[de].alto - 8 : 0;
+                    x.style.transform = corre ? `translateY(${corre}px)` : '';
+                });
+            };
+            const seguir = () => {
+                if (!fila.isConnected) { fin(false); return; }
+                const v = y < 100 ? -8 : y > innerHeight - 110 ? 8 : 0;
+                if (v) { scrollBy({ top: v, behavior: 'instant' }); mover(); }
+                cuadro = requestAnimationFrame(seguir);
+            };
+            const fin = vale => {
+                if (h.onpointerup === null) return;
+                h.onpointermove = h.onpointerup = h.onpointercancel = h.onlostpointercapture = null;
+                cancelAnimationFrame(cuadro);
+                arrastrando = false;
+                if (vale && a !== de) {
+                    filas.splice(a, 0, filas.splice(de, 1)[0]);
+                    localStorage.setItem(PEND + f, JSON.stringify(filas.map(x => +x.dataset.id)));
+                    mandarOrden();
+                }
+                ver();
+            };
+            h.onpointermove = e => { y = e.clientY; mover(); };
+            h.onpointerup = e => { y = e.clientY; mover(); fin(true); };
+            h.onpointercancel = h.onlostpointercapture = () => fin(false);
+            cuadro = requestAnimationFrame(seguir);
+        });
+    }
+
+    function casasNumeradas() {
+        return enOrden(datos.casas, datos.fecha).map((c, n) => {
             const enCola = cola.filter(p => p.casa_id === c.id && p.fecha === datos.fecha);
             const hecha = enCola.find(p => p.estado === 'hecha');
             const no = enCola.filter(p => p.estado === 'no_se_pudo').pop();
-            return { ...c, plan: n, hecha: c.hecha || !!hecha, subiendo: !!hecha && !c.hecha, motivo: c.motivo || (no && no.motivo) || null };
-        }).sort((a, b) => pos(a.id) - pos(b.id) || a.plan - b.plan);
+            return { ...c, num: n + 1, hecha: c.hecha || !!hecha, subiendo: !!hecha && !c.hecha, motivo: c.motivo || (no && no.motivo) || null };
+        });
     }
 
     function cab(sobre, tit, sub) {
@@ -142,6 +230,27 @@ document.addEventListener('DOMContentLoaded', () => {
         <small class="${p.vencido ? 'text-danger fw-bold' : 'text-muted'}">${p.vencido ? 'Había' : 'Hay'} que frenarlo ${esc(p.hasta)}</small><small class="d-block text-muted">Lo dejó ${esc(p.quien)} ${esc(p.desde)}</small>
         <button type="button" class="btn btn-dark w-100 py-2 mt-2" data-a="frenar" data-id="${p.id}">${esc(p.corte)}</button></div>`).join('');
 
+    const proximos = () => datos.proximos || [];
+    const tira = () => {
+        if (!datos.dia) return '';
+        const chip = (f, nombre, abajo, n) => `<button type="button" data-a="dia" data-f="${f}" aria-pressed="${f === (paso === 'dia' ? diaSel : datos.fecha)}" aria-label="${esc(nombre)}, ${plural(n, 'casa')}">${esc(nombre.slice(0, 3))}<b>${n}</b><small>${abajo}</small></button>`;
+        return `<div class="dias mb-3">${chip(datos.fecha, datos.dia, 'Hoy', datos.casas.length)}${proximos().map(d => chip(d.fecha, d.nombre, d.corta, d.casas.length)).join('')}</div>`;
+    };
+
+    function verDia() {
+        const d = proximos().find(x => x.fecha === diaSel);
+        if (!d || datos.fecha !== hoyLocal()) { paso = 'lista'; verLista(); return; }
+        const puede = !cerrado() && !datos.falta && d.casas.some(c => !c.hecha);
+        cab('Tus próximos días', `${d.nombre} ${d.corta}`, d.casas.length ? plural(d.casas.length, 'casa') : 'No tenés casas ese día');
+        cuerpo.innerHTML = tira() + (hecho ? `<div class="alert alert-success" role="status">${esc(hecho)}</div>` : '') +
+            (puede ? '<p class="text-muted small mb-2">Tocá Adelantar para hacerla hoy. Si al final no la hacés, vuelve sola a su día.</p>' : '') +
+            (d.casas.length > 1 ? `<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para ordenar. Queda guardado para los ${d.nombre.toLowerCase()}${/s$/.test(d.nombre) ? '' : 's'}.</p>` : '') +
+            '<div id="recLista">' + enOrden(d.casas, d.fecha).map((c, n) => `<div class="casa ${c.hecha ? 'lista' : ''}" data-id="${c.id}"><span class="num">${n + 1}</span><span class="abrir">${esc(c.nombre)}</span>
+                ${c.hecha ? '<span class="badge bg-success me-3">Hecha</span>' : puede ? `<button type="button" class="btn btn-dark me-2" data-a="adelantar" data-id="${c.id}">Adelantar</button>` : ''}${d.casas.length > 1 && !c.hecha ? MOVER : ''}</div>`).join('') +
+            '</div><button type="button" class="btn btn-link w-100 mt-2" data-a="lista">Volver a hoy</button>';
+        arrastrable(d.fecha);
+    }
+
     function verLista() {
         if (datos.fecha !== hoyLocal()) {
             cab('Recorrido del día', 'Falta actualizar', 'Las casas guardadas son de otro día');
@@ -152,34 +261,27 @@ document.addEventListener('DOMContentLoaded', () => {
         const nOtros = datos.otros.reduce((t, g) => t + g.casas.length, 0);
         const ausentes = datos.otros.filter(g => g.falta), libres = ausentes.reduce((t, g) => t + g.casas.length, 0);
         const cartel = libres && !datos.falta && !cerro ? `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-2"><span><strong>${plural(libres, 'casa')} sin atender.</strong> Hoy no va ${esc(ausentes.map(g => g.nombre).join(', '))}.</span><button type="button" class="btn btn-sm btn-danger text-nowrap" data-a="otros">Ver casas</button></div>` : '';
-        const casas = casasOrdenadas(), hechas = casas.filter(c => c.hecha), faltan = casas.filter(c => !c.hecha);
+        const casas = casasNumeradas(), hechas = casas.filter(c => c.hecha), faltan = casas.filter(c => !c.hecha);
         const sig = faltan.find(c => !c.motivo) || faltan[0];
         cab('Recorrido del día', !casas.length ? 'Sin casas para hoy' : faltan.length ? 'Tus casas de hoy' : 'Día terminado',
             casas.length ? `${hechas.length} de ${casas.length} hechas` : 'El administrador todavía no te asignó casas');
         if (datos.falta) cab('Recorrido del día', 'Hoy no vas', 'Tus casas pendientes quedaron libres para otro equipo');
         if (cerro) cab('Recorrido del día', 'Recorrido cerrado', `${casas.length ? `${hechas.length} de ${casas.length} hechas. ` : ''}Cerró a las ${datos.cierra}:00 y vuelve a abrir mañana`);
-        const fila = (c, mover) => `<div class="casa ${c.hecha ? 'lista' : ''}" data-id="${c.id}">
-            <button type="button" class="abrir" ${c.hecha || cerro ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.de ? `<small>En lugar de ${esc(c.de)}</small>` : c.tomada ? '<small>La agarraste hoy</small>' : ''}${c.viene_de ? `<small>Quedó del ${esc(c.viene_de)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
-            ${c.hecha ? `<span class="badge ${c.subiendo ? 'bg-secondary' : 'bg-success'} me-3">${c.subiendo ? 'Falta subir' : 'Hecha'}</span>` : ''}
-            ${mover ? '<span class="mover" title="Arrastrar para ordenar"><i class="bi bi-grip-vertical"></i></span>' : ''}</div>`;
-        cuerpo.innerHTML = andando() + cartel +
+        const mueve = faltan.length && casas.length > 1 && !cerro && !datos.falta;
+        const fila = c => `<div class="casa ${c.hecha ? 'lista' : ''}" data-id="${c.id}">
+            <span class="num">${c.hecha ? '<i class="bi bi-check-lg"></i>' : c.num}</span>
+            <button type="button" class="abrir" ${c.hecha || cerro ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.de ? `<small>En lugar de ${esc(c.de)}</small>` : c.tomada ? '<small>La agarraste hoy</small>' : ''}${c.adelantada ? `<small>Adelantada del ${esc(c.adelantada)}</small>` : ''}${c.viene_de ? `<small>Quedó del ${esc(c.viene_de)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
+            ${c.hecha ? `<span class="badge ${c.subiendo ? 'bg-secondary' : 'bg-success'} me-3">${c.subiendo ? 'Falta subir' : 'Hecha'}</span>` : mueve ? MOVER : ''}</div>`;
+        cuerpo.innerHTML = tira() + andando() + cartel +
             (datos.falta && !cerro ? '<button type="button" class="btn btn-dark grande mb-3" data-a="voy">Al final voy</button>' : '') +
-            (sig && !cerro ? `<button type="button" class="btn btn-dark grande mb-3" data-a="casa" data-id="${sig.id}"><i class="bi bi-play-fill me-1"></i>Ir a ${esc(sig.nombre)}</button>` : '') +
-            (faltan.length > 1 && !cerro ? '<p class="text-muted small mb-2">Arrastrá <i class="bi bi-grip-vertical"></i> para cambiar el orden.</p>' : '') +
-            `<div id="recFaltan">${faltan.map(c => fila(c, faltan.length > 1 && !cerro)).join('')}</div>` +
-            (localStorage.getItem(claveOrden()) && faltan.length > 1 && !cerro ? '<button type="button" class="btn btn-link btn-sm p-0 mb-3" data-a="original">Volver al orden original</button>' : '') +
-            (hechas.length ? `<h6 class="fw-bold mt-3">Hechas</h6>${hechas.map(c => fila(c)).join('')}` : '') +
-            (nOtros && !datos.falta && !cerro ? `<button type="button" class="btn btn-outline-dark grande mt-3" data-a="otros">Ayudar a otro equipo (${plural(nOtros, 'casa')})</button>` : '') +
-            (faltan.length && !datos.falta && !cerro ? '<button type="button" class="btn btn-link text-danger w-100 mt-2" data-a="falta">Hoy no voy</button>' : '');
-        if (window.Sortable && faltan.length > 1 && !cerro) Sortable.create($('recFaltan'), {
-            handle: '.mover', animation: 150, forceFallback: true,
-            onEnd: ev => {
-                if (ev.oldIndex === ev.newIndex) return;
-                const ids = [...$('recFaltan').children].map(x => +x.dataset.id);
-                localStorage.setItem(claveOrden(), JSON.stringify([...ids, ...hechas.map(c => c.id)]));
-                ver();
-            }
-        });
+            (sig && !cerro ? `<button type="button" class="btn btn-dark grande mb-3" data-a="casa" data-id="${sig.id}"><i class="bi bi-play-fill me-1"></i>Ir a la ${sig.num}: ${esc(sig.nombre)}</button>` : '') +
+            (mueve ? `<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para ordenar. Queda guardado para los ${datos.dia.toLowerCase()}${/s$/.test(datos.dia) ? '' : 's'}.</p>` : '') +
+            `<div id="recLista">${casas.map(fila).join('')}</div>` +
+            (datos.falta || cerro ? '' : `<div class="opciones mt-3">
+                ${nOtros ? '<button type="button" class="btn btn-outline-dark" data-a="otros">Ayudar</button>' : ''}
+                ${proximos().some(d => d.casas.some(c => !c.hecha)) ? '<button type="button" class="btn btn-outline-dark" data-a="verAdelantar">Adelantar</button>' : ''}
+                ${faltan.length ? '<button type="button" class="btn btn-outline-danger" data-a="falta">Hoy no voy</button>' : ''}</div>`);
+        if (mueve) arrastrable(datos.fecha);
     }
 
     function verCasa() {
@@ -189,7 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>Te vamos a pedir una foto de cómo encontraste la pileta.</p>
             <button type="button" class="btn btn-dark grande mb-2" data-a="empezar">Empezar</button>
             <button type="button" class="btn btn-outline-danger grande mb-2" data-a="nosepudo">No se pudo hacer</button>
-            ${casa.tomada ? '<button type="button" class="btn btn-outline-dark grande mb-2" data-a="soltar">Ya no la hago</button>' : ''}
+            ${casa.tomada || casa.adelantada ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="soltar">${casa.tomada ? 'Ya no la hago' : `Dejarla para el ${esc(casa.adelantada)}`}</button>` : ''}
             <button type="button" class="btn btn-link w-100" data-a="lista">Volver a la lista</button>`;
     }
 
@@ -356,15 +458,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function ver() {
+        if (arrastrando) return;
         clearInterval(reloj);
         apagar();
         if (['otros', 'falta', 'casa', 'motivo'].includes(paso) && cerrado()) { paso = 'lista'; casa = null; }
-        ({ lista: verLista, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre })[paso]();
+        ({ lista: verLista, dia: verDia, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre })[paso]();
         avisoCola();
     }
 
     function ir(p) {
         paso = p;
+        hecho = '';
+        arrastrando = false;
         if (captura) { URL.revokeObjectURL(captura.url); captura = null; }
         ver();
         scrollTo(0, 0);
@@ -376,12 +481,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function encolar(extra) {
-        const orden = casasOrdenadas().map(c => c.id);
-        const id = extra.casa_id;
-        const plan = datos.casas.findIndex(c => c.id === id), elegido = orden.indexOf(id);
+        const plan = datos.casas.findIndex(c => c.id === extra.casa_id);
         await Cola.agregar({
             user_id: datos.user_id, cierre: Date.now(), sin_senal: !navigator.onLine,
-            orden_plan: plan < 0 ? null : plan, orden_elegido: elegido < 0 ? null : elegido, ...extra
+            orden_plan: plan < 0 ? null : plan, orden_elegido: casasNumeradas().filter(c => c.hecha).length, ...extra
         });
     }
 
@@ -389,7 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const cambio = JSON.stringify(d) !== JSON.stringify(datos);
         datos = d;
         bajarFotos();
-        if (['lista', 'otros'].includes(paso)) ver();
+        if (['lista', 'otros', 'dia'].includes(paso)) ver();
         if (cambio && navigator.serviceWorker && navigator.serviceWorker.controller)
             navigator.serviceWorker.controller.postMessage({ type: 'CACHE_PAGE', url: '/recorrido/' });
     }
@@ -412,7 +515,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const j = await pedir(accion, d);
             if (!j) return;
-            if (j.ok) paso = seguir;
+            if (j.ok) { paso = seguir; hecho = j.aviso || ''; }
             if (j.datos) tomar(j.datos);
             if (j.ok) { ver(); scrollTo(0, 0); } else alert(j.mensaje);
         } catch (e) {
@@ -443,6 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (j.user_id !== datos.user_id) { location.reload(); return; }
             tomar(j.datos);
             avisarCurso();
+            mandarOrden();
         } catch (e) {}
     }
 
@@ -450,6 +554,9 @@ document.addEventListener('DOMContentLoaded', () => {
         lista: () => { casa = null; ir('lista'); },
         otros: () => { ir('otros'); actualizar(); },
         falta: () => ir('falta'),
+        dia: b => { diaSel = b.dataset.f; ir(diaSel === datos.fecha ? 'lista' : 'dia'); },
+        verAdelantar: () => { diaSel = proximos().find(d => d.casas.some(c => !c.hecha)).fecha; ir('dia'); },
+        adelantar: b => cambiar(b, 'adelantar', { casa_id: +b.dataset.id, de_fecha: diaSel }, 'dia'),
         novoy: b => {
             if (cola.some(p => !p.error)) { alert('Tenés casas esperando para subir. Esperá a que suban y probá de nuevo.'); Cola.subir(); return; }
             return cambiar(b, 'no-voy', {}, 'lista');
@@ -457,11 +564,10 @@ document.addEventListener('DOMContentLoaded', () => {
         voy: b => cambiar(b, 'al-final-voy', {}, 'lista'),
         agarrar: b => cambiar(b, 'agarrar', { casa_id: +b.dataset.id, de: +b.dataset.de || null }, 'otros'),
         soltar: b => cambiar(b, 'soltar', { casa_id: casa.id }, 'lista'),
-        casa: b => { casa = casasOrdenadas().find(c => c.id === +b.dataset.id) || casa; ir('casa'); },
+        casa: b => { casa = casasNumeradas().find(c => c.id === +b.dataset.id) || casa; ir('casa'); },
         subir: () => Cola.subir(),
         info: verInfo,
         actualizar,
-        original: () => { localStorage.removeItem(claveOrden()); ver(); },
         descartar: b => { if (confirm('¿Descartar esta visita? Se pierden las fotos y los productos cargados.')) Cola.descartar(b.dataset.id); },
         nosepudo: () => ir('motivo'),
         motivo: async b => {
@@ -567,7 +673,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(() => {
         if (cerrado() === estabaCerrado) return;
         estabaCerrado = !estabaCerrado;
-        if (['lista', 'otros', 'falta', 'casa', 'motivo'].includes(paso)) ver();
+        if (['lista', 'otros', 'falta', 'casa', 'motivo', 'dia'].includes(paso)) ver();
     }, 15000);
 
     let ocupado = false;
@@ -576,7 +682,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!b || ocupado) return;
         ocupado = true;
         try {
-            if (['empezar', 'motivo', 'agarrar', 'soltar', 'novoy', 'voy'].includes(b.dataset.a) && cerrado()) ver();
+            if (['empezar', 'motivo', 'agarrar', 'soltar', 'novoy', 'voy', 'adelantar'].includes(b.dataset.a) && cerrado()) ver();
             else await acciones[b.dataset.a](b);
         }
         catch (e) { console.error(e); alert('No se pudo guardar en el celular. Probá de nuevo.'); }
@@ -593,7 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) { if (act && act.inicio) recordar(); if (paso === 'camara') apagar(); }
         else if (paso === 'camara' && !captura) ver();
-        else if (['lista', 'otros'].includes(paso)) actualizar();
+        else if (['lista', 'otros', 'dia'].includes(paso)) actualizar();
     });
     window.addEventListener('pagehide', apagar);
 

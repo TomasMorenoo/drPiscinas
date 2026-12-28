@@ -385,6 +385,8 @@ def migrar_base_de_datos():
                 CONSTRAINT uq_pase_casa_fecha UNIQUE (casa_id, a_fecha)
             );
         """)
+        _run("ALTER TABLE pases ADD COLUMN IF NOT EXISTS orden INTEGER;")
+        _run("ALTER TABLE reemplazos ADD COLUMN IF NOT EXISTS orden INTEGER;")
         _run("""
             CREATE TABLE IF NOT EXISTS casas_en_curso (
                 casa_id INTEGER PRIMARY KEY REFERENCES casas(id) ON DELETE CASCADE,

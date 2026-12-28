@@ -37,6 +37,20 @@ def dia_de(user):
     return dia, mias, otras
 
 
+def proximos(user):
+    """Sus casas de los días que siguen, para verlas y adelantarlas."""
+    hoy = date.today()
+    fechas = [hoy + timedelta(days=n) for n in range(1, semana.DIAS_ADELANTO + 1)]
+    semanas = {lunes: semana.semana(lunes, user.id) for lunes in {semana.lunes_de(f) for f in fechas}}
+    return [{'fecha': f.isoformat(), 'nombre': semana.DIAS[f.weekday()], 'corta': f.strftime('%d/%m'),
+             'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'hecha': i['hecha']}
+                       for i in semanas[semana.lunes_de(f)][f.weekday()]['items']]} for f in fechas]
+
+
+def _dia_corto(fecha):
+    return f"{semana.DIAS[fecha.weekday()].lower()} {fecha.strftime('%d/%m')}"
+
+
 def resumen(user):
     """Lo que muestra el inicio."""
     dia, mias, otras = dia_de(user)
@@ -71,11 +85,14 @@ def datos(user):
         'user_id': user.id,
         'falta': user.id in dia['faltaron'],
         'cierra': semana.hora_cierre(),
+        'dia': semana.DIAS[date.today().weekday()],
+        'proximos': proximos(user),
         'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(),
                    'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
                    'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'],
                    'de': nombres.get(i['de_user_id']) if i['cambio'] else None,
-                   'viene_de': i['viene_de'].strftime('%d/%m') if i['viene_de'] else None} for i in mias],
+                   'viene_de': i['viene_de'].strftime('%d/%m') if i['viene_de'] else None,
+                   'adelantada': _dia_corto(i['adelantada']) if i['adelantada'] else None} for i in mias],
         'otros': sorted(grupos.values(), key=lambda g: (not g['falta'], g['id'] is None, g['nombre'])),
         'pendientes': pendientes.lista(),
         'tipos': [{'id': t.id, 'nombre': t.nombre} for t in pendientes.tipos()],

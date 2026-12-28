@@ -175,9 +175,10 @@
         <div class="as-fila" data-id="{{ i.casa.id }}">
             <span class="fw-semibold flex-grow-1 text-truncate py-2" style="line-height:1.5;">{{ i.casa.nombre_formateado() }}
                 {% if i.de_user_id %}<small class="text-muted fw-normal d-block">En lugar de {{ nombres.get(i.de_user_id, 'otro') }}</small>{% endif %}
+                {% if i.adelantada %}<small class="text-muted fw-normal d-block">Adelantada del {{ i.adelantada.strftime('%d/%m') }}</small>{% endif %}
                 {% if i.viene_de %}<small class="text-muted fw-normal d-block">Quedó del {{ i.viene_de.strftime('%d/%m') }}</small>{% endif %}</span>
             {% if i.libre %}<span class="badge bg-danger">Sin atender</span>{% endif %}
-            {% if g.id is not none and not i.cambio and not i.viene_de and g['items'] | length > 1 %}
+            {% if g.id is not none and not i.cambio and not i.viene_de and not i.adelantada and g['items'] | length > 1 %}
             <span class="as-mover" title="Arrastrar para ordenar"><i class="bi bi-grip-vertical"></i></span>
             {% endif %}
         </div>

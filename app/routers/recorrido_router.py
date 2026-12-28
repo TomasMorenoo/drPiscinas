@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from flask_wtf.csrf import generate_csrf
@@ -101,6 +101,25 @@ def agarrar():
         _hoy(d)
         c = semana.agarrar(int(d['casa_id']), current_user, int(d['de']) if d.get('de') else None)
         registrar_auditoria(current_user.username, 'AGARRAR_CASA', f"{c.nombre_formateado()}, {date.today().strftime('%d/%m/%Y')}")
+    return _accion(f)
+
+
+@recorrido_bp.route("/orden", methods=["POST"])
+@login_required
+def orden():
+    return _accion(lambda d: semana.ordenar_dia(
+        datetime.strptime(d['dia'], '%Y-%m-%d').date(), current_user.id, [int(c) for c in d['casas']]))
+
+
+@recorrido_bp.route("/adelantar", methods=["POST"])
+@login_required
+def adelantar():
+    def f(d):
+        _hoy(d)
+        de = datetime.strptime(d['de_fecha'], '%Y-%m-%d').date()
+        c = semana.adelantar(int(d['casa_id']), de, current_user)
+        registrar_auditoria(current_user.username, 'ADELANTAR_CASA', f"{c.nombre_formateado()}, del {de.strftime('%d/%m/%Y')} al {date.today().strftime('%d/%m/%Y')}")
+        return f"{c.nombre_formateado()} pasó a tu recorrido de hoy."
     return _accion(f)
 
 
