@@ -10,6 +10,8 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app.decorators import root_required
 from app.models.user import User
+from app.services import usuarios
+from app.utils import registrar_auditoria
 from app.models.casa import Casa
 from app.models.abono_historico import AbonoHistorico
 from app.models.configuracion import Configuracion
@@ -169,8 +171,8 @@ def panel():
 
     total_clientes = Casa.query.filter_by(activo=True).count()
     total_inactivos = Casa.query.filter_by(activo=False).count()
-    total_usuarios = User.query.filter(User.username != 'root').count()
-    total_admins = User.query.filter(User.username != 'root', User.rol == 'admin').count()
+    total_usuarios = User.activos().filter(User.username != 'root').count()
+    total_admins = User.activos().filter(User.username != 'root', User.rol == 'admin').count()
 
     # ── Imagen de login ──────────────────────────────────────────────────────
     login_filename = Configuracion.get('login_image_filename', None)
@@ -180,7 +182,7 @@ def panel():
         login_image_exists = os.path.exists(img_path)
 
     # ── Usuarios (sin root) ──────────────────────────────────────────────────
-    usuarios = User.query.filter(User.username != 'root').order_by(User.rol, User.username).all()
+    usuarios = User.activos().filter(User.username != 'root').order_by(User.rol, User.username).all()
 
     tipo_dolar = Configuracion.get('tipo_dolar', 'blue')
 
@@ -280,7 +282,7 @@ def toggle_mantenimiento():
 @login_required
 @root_required
 def toggle_rol(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     if usuario.username == 'root':
         flash("No podés modificar al usuario root.", "error")
         return redirect(url_for('root.panel'))
@@ -299,7 +301,7 @@ def toggle_rol(id):
 @login_required
 @root_required
 def reset_password(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     if usuario.username == 'root':
         flash("No podés modificar al usuario root desde aquí.", "error")
         return redirect(url_for('root.panel'))
@@ -330,7 +332,7 @@ def crear_usuario():
         flash("Usuario y contraseña son obligatorios.", "error")
         return redirect(url_for('root.panel'))
 
-    if User.query.filter_by(username=username).first():
+    if usuarios.ocupado(username):
         flash(f"El usuario '{username}' ya existe.", "error")
         return redirect(url_for('root.panel'))
 
@@ -349,13 +351,14 @@ def crear_usuario():
 @login_required
 @root_required
 def eliminar_usuario(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     if usuario.username == 'root':
         flash("No podés eliminar al usuario root.", "error")
         return redirect(url_for('root.panel'))
 
     nombre = usuario.username
-    db.session.delete(usuario)
+    usuarios.eliminar(usuario)
+    registrar_auditoria(current_user.username, 'ELIMINAR_USUARIO', nombre)
     db.session.commit()
     flash(f"Usuario '{nombre}' eliminado.", "info")
     return redirect(url_for('root.panel'))
@@ -652,11 +655,8 @@ def set_wa_error():
 def set_footer():
     texto    = request.form.get("footer_texto", "").strip()
     contacto = request.form.get("footer_contacto", "").strip()
-    version  = request.form.get("app_version", "").strip()
     Configuracion.set("footer_texto", texto)
     Configuracion.set("footer_contacto", contacto)
-    if version:
-        Configuracion.set("app_version", version)
     db.session.commit()
     cache.delete("_cfg_data")
     flash("✅ Footer actualizado.", "success")

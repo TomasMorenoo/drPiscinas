@@ -318,6 +318,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('') + `<button type="button" class="btn grande mb-2 ${q && !Object.keys(q).length ? 'btn-dark' : 'btn-outline-dark'}" data-a="nada">No, nada</button>`;
     }
 
+    const filaProducto = p => `<div class="prod ${act.cant[p.id] ? 'con' : ''}" data-p="${p.id}">
+                <span class="nom">${esc(p.nombre)}${p.unidad ? ` <small>${esc(p.unidad)}</small>` : ''}</span>
+                <button type="button" class="btn btn-outline-dark" data-a="menos" aria-label="Quitar ${esc(p.nombre)}">−</button>
+                <input type="number" class="form-control px-1" inputmode="decimal" min="0" step="any" value="${act.cant[p.id] || 0}" aria-label="Cantidad de ${esc(p.nombre)}">
+                <button type="button" class="btn btn-outline-dark" data-a="mas" aria-label="Agregar ${esc(p.nombre)}">+</button></div>`;
+
+    function listaProductos() {
+        const otros = datos.productos.filter(p => p.otro), abierto = act.masProductos;
+        return datos.productos.filter(p => !p.otro).map(filaProducto).join('') + (otros.length
+            ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="masProductos" aria-expanded="${!!abierto}">Otros <i class="bi bi-chevron-${abierto ? 'up' : 'down'}"></i></button>`
+                + otros.filter(p => abierto || act.cant[p.id] > 0).map(filaProducto).join('') : '');
+    }
+
+    const textoCon = () => (datos.gente || []).flatMap(g => g.gente).filter(p => (act.con || []).includes(p.id)).map(p => p.nombre).join(', ') || 'No, solo';
+
+    function preguntaCon() {
+        if (!(datos.gente || []).length) return '';
+        return `<p class="fw-bold mt-4 mb-2">¿La hiciste acompañado? <span class="fw-normal text-muted">(opcional)</span></p>
+            <button type="button" class="form-select form-select-lg text-start text-truncate mb-2" data-a="verCon" aria-expanded="${!!act.verCon}" id="conQuien">${esc(textoCon())}</button>` +
+            (act.verCon ? `<div class="bg-white border rounded-3 p-2 mb-3">` + datos.gente.map(g => `<div class="small fw-bold text-muted px-2 pt-2">${esc(g.nombre)}</div>` +
+                g.gente.map(p => `<label class="d-flex align-items-center gap-3 px-2 py-2 fw-semibold"><input type="checkbox" class="form-check-input m-0 fs-4" data-con="${p.id}" ${(act.con || []).includes(p.id) ? 'checked' : ''}>${esc(p.nombre)}</label>`).join('')).join('') + '</div>' : '');
+    }
+
     function verCierre() {
         cab('Antes de irte', act.nombre, 'Tiempo: ' + tiempo());
         cuerpo.innerHTML = `<p class="fw-bold mb-2">¿Se cargaron productos?</p>
@@ -325,12 +348,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 <button type="button" class="btn grande ${act.usa === true ? 'btn-dark' : 'btn-outline-dark'}" data-a="si">Sí</button>
                 <button type="button" class="btn grande ${act.usa === false ? 'btn-dark' : 'btn-outline-dark'}" data-a="no">No</button>
             </div>
-            ${act.usa ? datos.productos.map(p => `<div class="prod ${act.cant[p.id] ? 'con' : ''}" data-p="${p.id}">
-                <span class="nom">${esc(p.nombre)}${p.unidad ? ` <small>${esc(p.unidad)}</small>` : ''}</span>
-                <button type="button" class="btn btn-outline-dark" data-a="menos" aria-label="Quitar ${esc(p.nombre)}">−</button>
-                <input type="number" class="form-control px-1" inputmode="decimal" min="0" step="any" value="${act.cant[p.id] || 0}" aria-label="Cantidad de ${esc(p.nombre)}">
-                <button type="button" class="btn btn-outline-dark" data-a="mas" aria-label="Agregar ${esc(p.nombre)}">+</button></div>`).join('') : ''}
+            ${act.usa ? listaProductos() : ''}
             ${preguntaAndando()}
+            ${preguntaCon()}
             <button type="button" class="btn btn-success grande mt-2" data-a="guardar" id="btnGuardar"></button>`;
         textoGuardar();
     }
@@ -475,6 +495,8 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         si: async () => { act.usa = true; await recordar(); ver(); },
         no: async () => { act.usa = false; await recordar(); ver(); },
+        masProductos: async () => { act.masProductos = !act.masProductos; await recordar(); ver(); },
+        verCon: async () => { act.verCon = !act.verCon; await recordar(); ver(); },
         quedo: async b => {
             const q = act.quedo = act.quedo || {}, id = b.dataset.id;
             if (id in q) { delete q[id]; if (!Object.keys(q).length) act.quedo = null; } else q[id] = null;
@@ -493,7 +515,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     uuid: act.uuid, casa_id: act.casa_id, nombre: act.nombre, fecha: act.fecha, estado: 'hecha',
                     llegada: act.llegada, inicio: act.inicio, fin: act.fin, observaciones: act.observaciones, fotos: act.fotos,
                     productos: act.usa ? cargados().map(p => ({ id: p.id, cantidad: act.cant[p.id] })) : [],
-                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => ({ tipo: +tipo, hasta }))
+                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => ({ tipo: +tipo, hasta })),
+                    con: act.con || []
                 });
                 await Cola.borrarActual();
                 act = null;
@@ -516,6 +539,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let guardado = null;
     $('rec').addEventListener('input', ev => {
         if (ev.target.id === 'obs') act.observaciones = ev.target.value;
+        else if (ev.target.dataset.con) {
+            const id = +ev.target.dataset.con;
+            act.con = (act.con || []).filter(x => x !== id);
+            if (ev.target.checked) act.con.push(id);
+            $('conQuien').textContent = textoCon();
+        }
         else if (ev.target.dataset.hora) {
             const id = ev.target.dataset.hora, [h, m] = ev.target.value.split(':').map(Number);
             let d = null;

@@ -33,7 +33,7 @@ def casas_vigentes():
 
 
 def personas():
-    return sorted(User.query.filter(User.username != 'root', User.rol != 'demo'), key=lambda u: u.visible.lower())
+    return sorted(User.activos().filter(User.username != 'root', User.rol != 'demo'), key=lambda u: u.visible.lower())
 
 
 def hora_cierre():

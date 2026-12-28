@@ -19,4 +19,5 @@ from app.models.asignacion import Asignacion, EnCurso, Falta, Pase, Reemplazo
 from app.models.equipo import Equipo, Rotacion
 from app.models.pendiente import Pendiente, TipoPendiente
 from app.models.parada import Parada
+from app.models.acompanante import Acompanante
 from app.models.casa_guia import CasaGuia

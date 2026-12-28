@@ -460,6 +460,35 @@ def migrar_base_de_datos():
         _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_pendiente_abierto ON pendientes (casa_id, tipo_id) WHERE cerrado_en IS NULL;")
         _run("CREATE INDEX IF NOT EXISTS idx_pendiente_visit ON pendientes (visit_id);")
 
+        print("Usuarios eliminados que conservan su historial...")
+        _run("ALTER TABLE users ADD COLUMN IF NOT EXISTS eliminado BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_activo ON users (lower(btrim(username))) WHERE eliminado = false;")
+        _run("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_username_key;")
+
+        print("Id del usuario en la auditoría...")
+        _run("""
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                               WHERE table_name = 'auditoria_logs' AND column_name = 'usuario_id') THEN
+                    ALTER TABLE auditoria_logs ADD COLUMN usuario_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+                    UPDATE auditoria_logs a SET usuario_id = u.id FROM users u
+                    WHERE lower(u.username) = lower(a.usuario) AND NOT u.eliminado;
+                END IF;
+            END $$;
+        """)
+        _run("CREATE INDEX IF NOT EXISTS ix_auditoria_logs_usuario_id ON auditoria_logs (usuario_id);")
+
+        print("Acompañantes de cada visita...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS acompanantes (
+                visit_id INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                equipo_id INTEGER REFERENCES equipos(id) ON DELETE SET NULL,
+                PRIMARY KEY (visit_id, user_id)
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS ix_acompanantes_user_id ON acompanantes (user_id);")
+
         print("Listo.")
 
 if __name__ == "__main__":

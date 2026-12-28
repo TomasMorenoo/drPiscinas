@@ -1902,7 +1902,7 @@ def auditoria():
     fecha_h = request.args.get("fecha_hasta", "").strip()
     casa    = request.args.get("casa", "").strip()
 
-    q = AuditoriaLog.query.order_by(AuditoriaLog.fecha.desc())
+    q = AuditoriaLog.query.options(db.joinedload(AuditoriaLog.autor)).order_by(AuditoriaLog.fecha.desc())
 
     if current_user.username != 'root':
         q = q.filter(func.lower(AuditoriaLog.usuario).notin_(['root', 'sistema']))
@@ -1911,10 +1911,9 @@ def auditoria():
 
     if usuario:
         from app.models.user import User
-        con_ese_nombre = [u.username.lower() for u in User.query if usuario.lower() in u.visible.lower()]
-        otros = [u.username.lower() for u in User.query if u.username.lower() not in con_ese_nombre]
-        q = q.filter(db.or_(func.lower(AuditoriaLog.usuario).in_(con_ese_nombre),
-                            db.and_(AuditoriaLog.usuario.ilike(f"%{usuario}%"), func.lower(AuditoriaLog.usuario).notin_(otros))))
+        ids = [u.id for u in User.query if usuario.lower() in u.visible.lower()]
+        q = q.filter(db.or_(AuditoriaLog.usuario_id.in_(ids),
+                            db.and_(AuditoriaLog.usuario_id.is_(None), AuditoriaLog.usuario.ilike(f"%{usuario}%"))))
     if accion:
         q = q.filter(AuditoriaLog.accion == accion)
     if fecha_d:

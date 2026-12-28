@@ -282,7 +282,7 @@ def exportar_casas_csv():
     ws = wb.active
     ws.title = "Clientes"
 
-    headers = ["Dirección", "Cliente", "Teléfono", "Email", "Precio Base", "Estado"]
+    headers = ["Dirección", "Cliente", "Teléfono", "Email", "Precio Base", "Estado", "Productos"]
     ws.append(headers)
     header_fill = PatternFill("solid", fgColor="1F4E79")
     header_font = Font(bold=True, color="FFFFFF")
@@ -305,6 +305,7 @@ def exportar_casas_csv():
             casa.email or "",
             float(casa.precio_base or 0),
             estado_str,
+            "No" if casa.no_usa_producto else "Sí",
         ])
 
     for col in ws.columns:

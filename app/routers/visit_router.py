@@ -15,6 +15,7 @@ from app.models.auditoria import AuditoriaLog
 from app.models.servicio import VisitServicio
 from app.services import servicios as serv_svc
 from app.services import promos as promo_svc
+from app.services import acompanantes as acomp_svc
 from sqlalchemy import extract, func, case
 from sqlalchemy.orm import selectinload, joinedload
 from datetime import datetime, timedelta
@@ -396,6 +397,8 @@ def editar_visit(id):
             visit.servicios.remove(vs)
         db.session.flush()
         serv_svc.guardar_en_visita(visit, items_serv, previos)
+        if 'con_ok' in request.form:
+            acomp_svc.guardar(visit, request.form.getlist('con'))
 
         registrar_auditoria(
             current_user.username, 'EDITAR_VISITA',
@@ -414,6 +417,8 @@ def editar_visit(id):
     products = q_edit.all()
     promos = Promo.query.filter_by(activo=True).all()
     return render_template("visits/edit.html", visit=visit, casas=casas, products=products, promos=promos,
+                           equipos=acomp_svc.opciones(visit.usuario_id, visit.equipo_id),
+                           acompanantes=[a.user_id for a in visit.acompanantes],
                            servicios=serv_svc.catalogo_activo())
 
 @visit_bp.route("/detalle/<int:id>")

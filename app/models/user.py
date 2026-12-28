@@ -4,15 +4,24 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
+    __table_args__ = (
+        db.Index('uq_users_username_activo', db.text('lower(btrim(username))'), unique=True,
+                 postgresql_where=db.text('eliminado = false')),
+    )
     
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(64), unique=True, nullable=False)
+    username = db.Column(db.String(64), nullable=False)
     password_hash = db.Column(db.String(256))
     nombre = db.Column(db.String(64), nullable=True)
     
     # NUEVA COLUMNA DE JERARQUÍA
     rol = db.Column(db.String(20), default='empleado', nullable=False)
     equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="SET NULL"), nullable=True)
+    eliminado = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
+
+    @classmethod
+    def activos(cls):
+        return cls.query.filter(cls.eliminado.is_(False))
 
     # Función para crear la contraseña encriptada
     def set_password(self, password):

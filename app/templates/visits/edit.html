@@ -133,6 +133,36 @@
                 </div>
             </div>
 
+            {% if equipos %}
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-body p-3">
+                    <input type="hidden" name="con_ok" value="1">
+                    <div class="form-label fw-bold small text-muted">¿La hizo acompañado?</div>
+                    <div class="dropdown" id="conQuien">
+                        <button type="button" class="form-select text-start text-truncate" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">No, solo</button>
+                        <div class="dropdown-menu w-100 shadow-lg p-2" style="max-height:320px;overflow-y:auto;">
+                            {% for e in equipos %}
+                            <div class="small fw-bold text-muted px-2 {{ 'mt-2' if not loop.first }}">{{ e.nombre }}</div>
+                            {% for p in e.gente %}
+                            <label class="dropdown-item d-flex align-items-center gap-2 py-2 rounded">
+                                <input type="checkbox" class="form-check-input m-0" name="con" value="{{ p.id }}" data-nombre="{{ p.visible }}" {{ 'checked' if p.id in acompanantes }}>{{ p.visible }}
+                            </label>
+                            {% endfor %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <script>
+                    (() => {
+                        const c = document.getElementById('conQuien');
+                        const f = () => { c.querySelector('button').textContent = [...c.querySelectorAll(':checked')].map(x => x.dataset.nombre).join(', ') || 'No, solo'; };
+                        c.addEventListener('change', f);
+                        f();
+                    })();
+                    </script>
+                </div>
+            </div>
+            {% endif %}
+
             <div class="card shadow-sm border-0 mb-4">
                 <div class="card-body p-3">
                     <label class="form-label fw-bold small text-muted">Observaciones / Notas del trabajo</label>

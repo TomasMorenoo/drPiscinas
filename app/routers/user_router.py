@@ -6,7 +6,7 @@ from app import db
 from app.models.casa import Casa
 from app.models.equipo import Equipo
 from app.models.user import User
-from app.services import equipos as svc_equipos
+from app.services import equipos as svc_equipos, usuarios as svc_usuarios
 from app.utils import registrar_auditoria
 
 user_bp = Blueprint("users", __name__, url_prefix="/users")
@@ -15,7 +15,7 @@ user_bp = Blueprint("users", __name__, url_prefix="/users")
 @login_required
 @admin_required
 def listar_usuarios():
-    usuarios = User.query.filter(User.username != 'root').order_by(User.username).all()
+    usuarios = User.activos().filter(User.username != 'root').order_by(User.username).all()
     casas = dict(db.session.query(Casa.empleado_id, db.func.count(Casa.id)).filter(
         Casa.empleado_id.isnot(None), Casa.activo.is_(True), Casa.eliminada.is_(False)).group_by(Casa.empleado_id))
     return render_template("users/list.html", usuarios=usuarios, casas=casas, equipos=svc_equipos.activos())
@@ -24,10 +24,8 @@ def listar_usuarios():
 def _nombre_ok(nombre, usuario=None):
     """Nombre visible limpio, o None si quedó vacío. No puede confundirse con otro usuario."""
     nombre = ' '.join((nombre or '').split())[:64] or None
-    if nombre:
-        for u in User.query:
-            if u is not usuario and nombre.lower() in (u.username.lower(), u.visible.lower()):
-                raise ValueError(f"Ya hay alguien que figura como {nombre}.")
+    if nombre and svc_usuarios.ocupado(nombre, usuario.id if usuario else None):
+        raise ValueError(f"Ya hay alguien que figura como {nombre}.")
     return nombre
 
 
@@ -35,7 +33,7 @@ def _nombre_ok(nombre, usuario=None):
 @login_required
 @admin_required
 def cambiar_nombre(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     antes = usuario.visible
     try:
         usuario.nombre = _nombre_ok(request.form.get("nombre"), usuario)
@@ -91,7 +89,7 @@ def quitar_equipo(id):
 @login_required
 @admin_required
 def cambiar_equipo(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     equipo = _equipo_elegido()
     n, cancelada = svc_equipos.mover(usuario, equipo)
     nombre = equipo.nombre if equipo else "Sin equipo"
@@ -118,7 +116,7 @@ def crear_usuario():
             flash("Usuario y contraseña son obligatorios.", "error")
             return redirect(url_for("users.crear_usuario"))
             
-        if User.query.filter_by(username=username).first():
+        if svc_usuarios.ocupado(username):
             flash("El nombre de usuario ya existe.", "error")
             return redirect(url_for("users.crear_usuario"))
             
@@ -142,7 +140,7 @@ def crear_usuario():
 @login_required
 @admin_required
 def editar_usuario(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     
     if request.method == "POST":
         username = request.form.get("username").strip()
@@ -153,8 +151,7 @@ def editar_usuario(id):
             flash("El nombre de usuario no puede estar vacío.", "error")
             return redirect(url_for("users.editar_usuario", id=id))
             
-        check_user = User.query.filter(User.id != id, User.username == username).first()
-        if check_user:
+        if svc_usuarios.ocupado(username, id):
             flash("El nombre de usuario ya está en uso.", "error")
             return redirect(url_for("users.editar_usuario", id=id))
             
@@ -174,22 +171,28 @@ def editar_usuario(id):
 @login_required
 @admin_required
 def eliminar_usuario(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     
     if usuario.id == current_user.id:
         flash("No podés eliminar tu propio usuario mientras estás logueado.", "error")
         return redirect(url_for("users.listar_usuarios"))
         
-    db.session.delete(usuario)
+    n, cancelada = svc_usuarios.eliminar(usuario)
+    registrar_auditoria(current_user.username, 'ELIMINAR_USUARIO', usuario.visible)
     db.session.commit()
-    flash("Usuario eliminado correctamente.", "success")
+    flash("Usuario eliminado. Lo que hizo queda en el historial con su nombre.", "success")
+    if n:
+        flash("La casa que tenía quedó sin empleado. Asignala en Asignar casas." if n == 1
+              else f"Las {n} casas que tenía quedaron sin empleado. Repartilas en Asignar casas.", "warning")
+    if cancelada:
+        flash("Se canceló la rotación que estaba pedida en su camioneta.", "warning")
     return redirect(url_for("users.listar_usuarios"))
 
 @user_bp.route("/reset_password/<int:id>", methods=["POST"])
 @login_required
 @admin_required
 def reset_password(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     nueva_password = request.form.get("nueva_password", "").strip()
     
     if not nueva_password:
@@ -205,7 +208,7 @@ def reset_password(id):
 @login_required
 @admin_required
 def toggle_admin(id):
-    usuario = User.query.get_or_404(id)
+    usuario = User.activos().filter_by(id=id).first_or_404()
     
     # Protección de seguridad
     if usuario.id == current_user.id:

@@ -5,6 +5,18 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.23.3",
+        "fecha": "27/12/2026",
+        "items": [
+            {"texto": "El número de versión que aparece en la pantalla de ingreso ahora se actualiza solo.", "admin": True},
+            {"texto": "Al cargar productos en el recorrido aparecen solo Cloro, Clarificador, Granulado y Boya. El resto está en el botón \"Otros\"."},
+            {"texto": "El Excel de clientes tiene una columna nueva, \"Productos\", que dice Sí o No según si la casa usa productos.", "admin": True},
+            {"texto": "Al terminar una casa podés marcar con quién la hiciste. Es opcional: si no tocás nada, queda que la hiciste solo. Si te olvidaste, se corrige desde editar la visita."},
+            {"texto": "En las estadísticas de equipos, una casa hecha entre varios le suma a cada uno y cuenta una sola vez en el total del equipo.", "admin": True},
+            {"texto": "Al borrar un empleado ya no se pierde lo que hizo: sus visitas y estadísticas quedan con su nombre. Sus casas quedan sin empleado y podés crear otro con el mismo nombre.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.23.2",
         "fecha": "26/12/2026",
         "items": [

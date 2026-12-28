@@ -118,7 +118,8 @@ def create_app():
             return value
         if 'nombres_visibles' not in g:
             from app.models.user import User
-            g.nombres_visibles = {u.lower(): n for u, n in db.session.query(User.username, User.nombre) if n}
+            g.nombres_visibles = {u.lower(): n for u, n in db.session.query(User.username, User.nombre).order_by(
+                User.eliminado.desc(), User.id) if n}
         return g.nombres_visibles.get(str(value).lower(), value)
 
     # --- FILTRO JINJA2: número sin decimales innecesarios (1.0 → 1, 1.5 → 1.5) ---
@@ -152,7 +153,6 @@ def create_app():
 
                 app_name        = Configuracion.get('app_name', 'Dr. Piscinas')
                 app_description = Configuracion.get('app_description', 'Sistema de gestión de piletas')
-                app_version     = Configuracion.get('app_version', 'V2.23.2')
                 footer_texto    = Configuracion.get('footer_texto', '')
                 footer_contacto = Configuracion.get('footer_contacto', '')
                 wa_numero_error = Configuracion.get('wa_numero_error', '')
@@ -162,7 +162,6 @@ def create_app():
                 login_image     = False
                 app_name        = 'Dr. Piscinas'
                 app_description = 'Sistema de gestión de piletas'
-                app_version     = 'V2.23.2'
                 footer_texto    = ''
                 footer_contacto = ''
                 wa_numero_error = ''
@@ -171,7 +170,6 @@ def create_app():
             cfg_data = dict(
                 app_name=app_name,
                 app_description=app_description,
-                app_version=app_version,
                 app_icon_192=app_icon_192,
                 login_image=login_image,
                 footer_texto=footer_texto,
@@ -182,7 +180,8 @@ def create_app():
             cache.set("_cfg_data", cfg_data, timeout=300)
 
         from app.utils import es_entorno_local
-        cfg = SimpleNamespace(**cfg_data)
+        from app.changelog import version_actual
+        cfg = SimpleNamespace(**{**cfg_data, 'app_version': version_actual()})
         return dict(cfg=cfg, now=datetime.now(), is_local=es_entorno_local())
 
     @app.context_processor
@@ -323,4 +322,5 @@ def create_app():
 @login_manager.user_loader
 def load_user(user_id):
     from app.models.user import User
-    return User.query.get(int(user_id))
+    user = db.session.get(User, int(user_id))
+    return user if user and not user.eliminado else None

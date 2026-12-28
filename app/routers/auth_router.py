@@ -22,7 +22,7 @@ def login():
         password = request.form.get('password')
         
         # CAMBIO CLAVE: Usamos .ilike() para que ignore mayúsculas y minúsculas
-        user = User.query.filter(User.username.ilike(username)).first()
+        user = User.activos().filter(User.username.ilike(username)).first()
 
         # Verificamos credenciales
         if user and user.check_password(password):
@@ -56,7 +56,7 @@ def acceso_root():
     if request.method == 'POST':
         username = request.form.get('username').strip()
         password = request.form.get('password')
-        user = User.query.filter(User.username.ilike(username)).first()
+        user = User.activos().filter(User.username.ilike(username)).first()
         if user and user.check_password(password):
             login_user(user, remember=False)
             session.permanent = False

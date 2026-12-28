@@ -101,6 +101,9 @@
                                 Sistema (Anterior)
                             {% endif %}
                         </strong>
+                        {% if visit.acompanantes %}
+                        <br>Con: <strong class="text-dark">{{ visit.acompanantes | map(attribute='usuario.visible') | sort | join(', ') }}</strong>
+                        {% endif %}
                         {% if visit.parada and visit.parada.minutos %}
                         <br>Recorrido: {{ visit.parada.inicio.strftime('%H:%M') }} a {{ visit.parada.fin.strftime('%H:%M') }} ({{ visit.parada.minutos }} min)
                         {% endif %}

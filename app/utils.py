@@ -58,13 +58,22 @@ def proporcional_aplica(fecha_creacion, cfg=None):
     fc = fecha_creacion.date() if isinstance(fecha_creacion, datetime) else fecha_creacion
     return (fc.year, fc.month) >= (cfg_anio, cfg_mes)
 
+def _id_de(username):
+    from flask_login import current_user
+    from app import db
+    from app.models.user import User
+    if current_user and current_user.is_authenticated and current_user.username == username:
+        return current_user.id
+    with db.session.no_autoflush:
+        return User.activos().filter(db.func.lower(User.username) == str(username).lower()).with_entities(User.id).scalar()
+
 def registrar_auditoria(usuario, accion, detalle):
     from app.models.auditoria import AuditoriaLog
     from app import db
     from datetime import datetime, timedelta, timezone
     tz_ar = timezone(timedelta(hours=-3))
     ahora_ar = datetime.now(tz_ar).replace(tzinfo=None)
-    log = AuditoriaLog(fecha=ahora_ar, usuario=usuario, accion=accion, detalle=detalle)
+    log = AuditoriaLog(fecha=ahora_ar, usuario=usuario, usuario_id=_id_de(usuario), accion=accion, detalle=detalle)
     db.session.add(log)
 
 def es_entorno_local():

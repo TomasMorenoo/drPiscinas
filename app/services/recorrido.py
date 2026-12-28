@@ -11,13 +11,14 @@ from app.models.configuracion import Configuracion
 from app.models.parada import Parada
 from app.models.visit import Visit
 from app.models.visit_media import VisitMedia
-from app.services import pendientes, semana
+from app.services import acompanantes, pendientes, semana
 from app.utils import registrar_auditoria
 
 TZ_AR = timezone(timedelta(hours=-3))
 DIAS_FOTOS = 30
 DIAS_ATRASO = 7
 MOMENTOS = ('antes', 'despues', 'motor')
+PRINCIPALES = ('pastilla de cloro', 'pastillas de cloro', 'cloro', 'clarificador', 'granulado', 'boya')
 
 
 class ErrorRecorrido(Exception):
@@ -78,7 +79,10 @@ def datos(user):
         'otros': sorted(grupos.values(), key=lambda g: (not g['falta'], g['id'] is None, g['nombre'])),
         'pendientes': pendientes.lista(),
         'tipos': [{'id': t.id, 'nombre': t.nombre} for t in pendientes.tipos()],
-        'productos': [{'id': p.id, 'nombre': p.nombre, 'unidad': p.unidad or ''} for p in productos_ordenados(user)],
+        'gente': [{'nombre': g['nombre'], 'gente': [{'id': p.id, 'nombre': p.visible} for p in g['gente']]}
+                  for g in acompanantes.opciones(user.id, user.equipo_id)],
+        'productos': [{'id': p.id, 'nombre': p.nombre, 'unidad': p.unidad or '',
+                       'otro': p.nombre.strip().lower() not in PRINCIPALES} for p in productos_ordenados(user)],
     }
 
 
@@ -130,6 +134,7 @@ def guardar(d, fotos, user):
             p.segundos = max(0, int((p.fin - p.inicio).total_seconds()))
             visit, doble = _crear_visita(d, casa, fecha, user)
             p.visit_id = visit.id
+            acompanantes.guardar(visit, d.get('con') or [])
             db.session.add(p)
             quedaron = pendientes.dejar(casa, user, visit, [(int(q['tipo']), _hora(q['hasta'])) for q in d.get('quedo') or []], p.fin)
             os.makedirs(_ruta(visit.id), exist_ok=True)

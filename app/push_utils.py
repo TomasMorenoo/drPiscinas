@@ -16,7 +16,7 @@ def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True):
             if not vapid_private_key:
                 return
 
-            admin_ids = [u.id for u in User.query.filter(
+            admin_ids = [u.id for u in User.activos().filter(
                 db.or_(User.rol.in_(['admin', 'demo']), User.username == 'root')
             ).all()]
 
@@ -40,7 +40,7 @@ def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True):
                         timeout=4
                     )
                 except WebPushException as e:
-                    if e.response and e.response.status_code in (404, 410):
+                    if e.response is not None and e.response.status_code in (404, 410):
                         stale.append(sub.id)
                 except Exception:
                     pass

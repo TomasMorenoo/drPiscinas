@@ -1,6 +1,7 @@
 """Equipos y sus números: casas hechas, tiempos, las que no se pudieron y las ayudas."""
 from datetime import date
 from app import db
+from app.models.acompanante import Acompanante
 from app.models.asignacion import Reemplazo
 from app.models.casa import Casa
 from app.models.equipo import Equipo
@@ -101,6 +102,19 @@ def estadisticas(desde, hasta):
     for eq, uid, veces, _ in base.filter(Parada.estado == 'no_se_pudo'):
         sumar(eq, uid, no_se_pudo=veces)
 
+    repetidas = {}
+    vistas = set()
+    for vid, uid, eq, eq_visita, segundos in db.session.query(
+            Visit.id, Acompanante.user_id, Acompanante.equipo_id, Visit.equipo_id, Parada.segundos).join(
+            Acompanante, Acompanante.visit_id == Visit.id).outerjoin(Parada, Parada.visit_id == Visit.id).filter(en_fecha):
+        suma = {'casas': 1, 'medidas': int(segundos is not None), 'segundos': segundos or 0}
+        sumar(eq, uid, **suma)
+        if eq == eq_visita or (vid, eq) in vistas:
+            r = repetidas.setdefault(eq, _cero())
+            for k, v in suma.items():
+                r[k] += v
+        vistas.add((vid, eq))
+
     equipos = {e.id: e for e in Equipo.query.all()}
     nombres = {u.id: u.visible for u in User.query}
     for e in equipos.values():
@@ -114,6 +128,8 @@ def estadisticas(desde, hasta):
         for f in filas.values():
             for k in total:
                 total[k] += f[k]
+        for k, v in repetidas.get(eq, {}).items():
+            total[k] -= v
         e = equipos.get(eq)
         out.append({'id': eq, 'nombre': e.nombre if e else 'Sin equipo', 'archivado': bool(e and not e.activo),
                     **_tiempos(total),
