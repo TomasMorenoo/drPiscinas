@@ -287,6 +287,10 @@ def toggle_rol(id):
         flash("No podés modificar al usuario root.", "error")
         return redirect(url_for('root.panel'))
 
+    if usuario.is_cm:
+        flash("El rol CM no se cambia. Borrá el usuario y crealo de nuevo.", "error")
+        return redirect(url_for('root.panel'))
+
     usuario.rol = 'empleado' if usuario.rol == 'admin' else 'admin'
     db.session.commit()
     nuevo = "Administrador" if usuario.rol == 'admin' else "Empleado"
@@ -327,6 +331,8 @@ def crear_usuario():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "").strip()
     rol = request.form.get("rol", "empleado").strip()
+    if rol not in ('empleado', 'admin', 'cm'):
+        rol = 'empleado'
 
     if not username or not password:
         flash("Usuario y contraseña son obligatorios.", "error")

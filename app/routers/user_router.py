@@ -215,6 +215,10 @@ def toggle_admin(id):
         flash("No puedes cambiarte el rol a ti mismo por seguridad.", "warning")
         return redirect(url_for("users.listar_usuarios"))
 
+    if usuario.is_cm:
+        flash("El rol CM se maneja desde el panel root.", "warning")
+        return redirect(url_for("users.listar_usuarios"))
+
     # Como es un string, validamos la palabra y la cambiamos
     if usuario.rol == 'admin':
         usuario.rol = 'empleado'

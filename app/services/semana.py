@@ -34,7 +34,7 @@ def casas_vigentes():
 
 
 def personas():
-    return sorted(User.activos().filter(User.username != 'root', User.rol != 'demo'), key=lambda u: u.visible.lower())
+    return sorted(User.activos().filter(User.username != 'root', User.rol.notin_(['demo', 'cm'])), key=lambda u: u.visible.lower())
 
 
 def hora_cierre():
@@ -189,28 +189,14 @@ def poner_dias(casa_ids, dias):
     return casas, dias
 
 
-def ordenar(dia, user_id, casa_ids):
-    """Orden del recorrido que ve el empleado, según casa_ids."""
-    casas = [_casa(i) for i in dict.fromkeys(casa_ids)]
-    if dia not in range(7) or not casas or any(c.empleado_id != user_id or dia not in dias_de(c) for c in casas):
-        raise ErrorSemana("Las asignaciones cambiaron. Recargá la página.")
-    filas = {a.casa_id: a for a in Asignacion.query.filter(Asignacion.dia == dia, Asignacion.casa_id.in_([c.id for c in casas]))}
-    for n, c in enumerate(casas):
-        a = filas.get(c.id)
-        if not a:
-            a = Asignacion(casa_id=c.id, dia=dia)
-            db.session.add(a)
-        a.user_id, a.orden = user_id, n
-
-
-def ordenar_dia(fecha, user_id, casa_ids):
-    """Orden que arma el empleado. Las suyas quedan así todas las semanas; las de ese día solamente, ese día."""
-    if not date.today() <= fecha <= date.today() + timedelta(days=DIAS_ADELANTO):
+def ordenar_dia(fecha, user_id, casa_ids, hasta=DIAS_ADELANTO):
+    """Orden del recorrido de un empleado. Las suyas quedan así todas las semanas; las de ese día solamente, ese día."""
+    if not date.today() <= fecha <= date.today() + timedelta(days=hasta):
         raise ErrorSemana("Ese día ya no se puede ordenar.")
     pos = {c: n for n, c in enumerate(dict.fromkeys(casa_ids))}
     items = [i for i in del_dia(fecha)['items'] if i['user_id'] == user_id]
     if not any(i['casa'].id in pos for i in items):
-        raise ErrorSemana("Tus casas de ese día cambiaron.")
+        raise ErrorSemana("Las casas de ese día cambiaron. Recargá la página.")
     items.sort(key=lambda i: pos.get(i['casa'].id, len(pos)))
     filas = {a.casa_id: a for a in Asignacion.query.filter_by(dia=fecha.weekday())}
     for n, i in enumerate(items):

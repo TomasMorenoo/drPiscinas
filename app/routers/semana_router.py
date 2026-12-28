@@ -26,8 +26,8 @@ def index():
     gente = svc.personas()
 
     return render_template(
-        "semana/index.html", dias=dias, dia=dia, sel=sel, prox=prox, hoy=hoy, lunes=lunes,
-        domingo=lunes + timedelta(days=6), admin=True, grupos=_grupos(dia, gente), nombres={p.id: p.visible for p in gente},
+        "semana/index.html", dias=dias, dia=dia, sel=sel, prox=prox, hoy=hoy, lunes=lunes, gente=gente,
+        domingo=lunes + timedelta(days=6), grupos=_grupos(dia, gente), nombres={p.id: p.visible for p in gente},
         colores=svc.colores(), iniciales=svc.iniciales,
     )
 
@@ -46,16 +46,11 @@ def _grupos(dia, gente):
 @login_required
 @admin_required
 def casas():
-    hoy = date.today()
+    sel = request.args.get("dia", type=int)
+    if sel in range(7):
+        return redirect(url_for("semana.index", dia=sel, prox=1 if sel < date.today().weekday() else None))
     gente = svc.personas()
     nombres = {p.id: p.visible for p in gente}
-    sel = request.args.get("dia", type=int)
-    ctx = dict(gente=gente, nombres=nombres, hoy=hoy, dias_nombres=svc.DIAS, colores=svc.colores(), iniciales=svc.iniciales, sel=None, dia=None)
-    if sel in range(7):
-        fecha = hoy + timedelta(days=(sel - hoy.weekday()) % 7)
-        dia = svc.semana(svc.lunes_de(fecha))[sel]
-        return render_template("semana/asignar.html", **{**ctx, 'sel': sel, 'dia': dia, 'grupos': _grupos(dia, gente)})
-
     zonas, cuentas, total, sin_dia = {}, {}, 0, 0
     pedidas, ultimas = rotacion.pendientes(), rotacion.ultimas()
     equipos = [{'id': e.id, 'nombre': e.nombre, 'gente': [p for p in gente if p.equipo_id == e.id],
@@ -72,7 +67,8 @@ def casas():
             {'id': casa.id, 'nombre': casa.nombre_formateado(), 'dias': dias, 'dueno': dueno, 'equipo': casa.equipo_id})
     return render_template("semana/asignar.html", zonas=[{'nombre': n, 'casas': cs} for n, cs in zonas.items()],
                            equipos=equipos, sueltos=[p for p in gente if p.id not in en_equipo], rotacion_texto=rotacion.texto,
-                           nombres_equipos={e.id: e.nombre for e in svc_equipos.activos()}, cuentas=cuentas, total=total, sin_dia=sin_dia, sin_persona=cuentas.get(None, 0), **ctx)
+                           nombres_equipos={e.id: e.nombre for e in svc_equipos.activos()}, cuentas=cuentas, total=total, sin_dia=sin_dia, sin_persona=cuentas.get(None, 0),
+                           gente=gente, nombres=nombres, dias_nombres=svc.DIAS, colores=svc.colores(), iniciales=svc.iniciales)
 
 
 def _accion(f):
@@ -166,7 +162,7 @@ def dias():
 @login_required
 def orden():
     def f(d):
-        svc.ordenar(int(d['dia']), int(d['user_id']), [int(i) for i in d['casas']])
+        svc.ordenar_dia(_fecha(d), int(d['user_id']), [int(i) for i in d['casas']], hasta=13)
         return "Orden guardado."
     return _accion(f)
 

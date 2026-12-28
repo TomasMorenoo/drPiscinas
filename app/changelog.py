@@ -5,6 +5,16 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.25.0",
+        "fecha": "28/12/2026",
+        "items": [
+            {"texto": "Nueva sección \"Equipo\" en el menú: junta Semana, Asignar, Números (las estadísticas de cada camioneta) y Empleados, con pestañas para pasar de una a otra.", "admin": True},
+            {"texto": "El orden de las casas y las faltas ahora se manejan desde Semana: arrastrás las casas de cada empleado y marcás quién no va, sin entrar a otra pantalla.", "admin": True},
+            {"texto": "Nuevo usuario CM: entra solo a las fotos de las visitas, ordenadas por día y por pileta, y las puede descargar. Se crea desde el panel root.", "admin": True},
+            {"texto": "Las fotos que se cargan a mano en una visita ahora también se borran a los 30 días, igual que las del recorrido. La copia que queda en el celular se borra al mismo tiempo."},
+        ],
+    },
+    {
         "version": "V2.24.0",
         "fecha": "28/12/2026",
         "items": [
@@ -435,6 +445,8 @@ def _resumen(ve):
 
 
 def pendientes(user):
+    if user.is_cm:
+        return []
     from app.models.configuracion import Configuracion
     visto = Configuracion.get(_clave(user))
     visto = str(visto).partition('#')[0] if visto else None

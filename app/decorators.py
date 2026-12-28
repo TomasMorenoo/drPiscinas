@@ -12,6 +12,15 @@ def admin_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+def fotos_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not current_user.is_authenticated or not (current_user.is_cm or current_user.username == 'root'):
+            flash("No tenés permisos para ver esta sección.", "error")
+            return redirect(url_for('main.home'))
+        return f(*args, **kwargs)
+    return decorated_function
+
 def root_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):

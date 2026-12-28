@@ -64,6 +64,7 @@
     </div></div>
 </div>
 
+<script src="{{ url_for('static', filename='arrastre.js') }}?v=1"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     let datos = {{ datos | tojson }};
@@ -148,54 +149,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const MOVER = '<span class="mover" title="Arrastrar para ordenar"><i class="bi bi-list"></i></span>';
     function arrastrable(f) {
-        const l = $('recLista');
-        if (!l) return;
-        l.addEventListener('pointerdown', ev => {
-            const h = ev.target.closest('.mover');
-            if (!h || arrastrando || ev.button) return;
-            ev.preventDefault();
-            const filas = [...l.children], fila = h.closest('.casa'), de = filas.indexOf(fila);
-            const cajas = filas.map(x => ({ top: x.offsetTop, alto: x.offsetHeight }));
-            const tope = cajas[cajas.length - 1], y0 = ev.clientY + scrollY;
-            let y = ev.clientY, a = de, cuadro;
-            arrastrando = true;
-            h.setPointerCapture(ev.pointerId);
-            l.classList.add('moviendo');
-            fila.classList.add('volando');
-            if (navigator.vibrate) navigator.vibrate(15);
-
-            const mover = () => {
-                const dy = Math.max(-cajas[de].top, Math.min(y + scrollY - y0, tope.top + tope.alto - cajas[de].top - cajas[de].alto));
-                const arriba = cajas[de].top + dy, abajo = arriba + cajas[de].alto;
-                const pasa = (b, n) => n < de ? arriba < b.top + b.alto / 2 : n > de && abajo > b.top + b.alto / 2;
-                a = de + cajas.reduce((t, b, n) => t + (pasa(b, n) ? Math.sign(n - de) : 0), 0);
-                filas.forEach((x, n) => {
-                    const corre = n === de ? dy : n >= a && n < de ? cajas[de].alto + 8 : n <= a && n > de ? -cajas[de].alto - 8 : 0;
-                    x.style.transform = corre ? `translateY(${corre}px)` : '';
-                });
-            };
-            const seguir = () => {
-                if (!fila.isConnected) { fin(false); return; }
-                const v = y < 100 ? -8 : y > innerHeight - 110 ? 8 : 0;
-                if (v) { scrollBy({ top: v, behavior: 'instant' }); mover(); }
-                cuadro = requestAnimationFrame(seguir);
-            };
-            const fin = vale => {
-                if (h.onpointerup === null) return;
-                h.onpointermove = h.onpointerup = h.onpointercancel = h.onlostpointercapture = null;
-                cancelAnimationFrame(cuadro);
+        window.arrastrarFilas($('recLista'), {
+            alEmpezar: () => { arrastrando = true; },
+            alTerminar: ids => {
                 arrastrando = false;
-                if (vale && a !== de) {
-                    filas.splice(a, 0, filas.splice(de, 1)[0]);
-                    localStorage.setItem(PEND + f, JSON.stringify(filas.map(x => +x.dataset.id)));
+                if (ids) {
+                    localStorage.setItem(PEND + f, JSON.stringify(ids));
                     mandarOrden();
                 }
                 ver();
-            };
-            h.onpointermove = e => { y = e.clientY; mover(); };
-            h.onpointerup = e => { y = e.clientY; mover(); fin(true); };
-            h.onpointercancel = h.onlostpointercapture = () => fin(false);
-            cuadro = requestAnimationFrame(seguir);
+            }
         });
     }
 

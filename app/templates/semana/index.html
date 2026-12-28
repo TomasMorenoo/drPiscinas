@@ -23,6 +23,10 @@
     .sem-casa .nom { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
     .sem-casa .nom small { display: block; font-weight: 400; color: #6c757d; }
     .sem-casa.lista { background: #f3faf6; }
+    .sem-filas { position: relative; }
+    .sem-filas.moviendo .sem-casa { transition: transform .15s; }
+    .sem-filas .sem-casa.volando { position: relative; z-index: 2; background: #fff; transition: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+    .sem-casa .mover { margin: -10px -16px -10px 0; padding: 8px 16px; color: #6c757d; font-size: 1.4rem; line-height: 1.1; cursor: grab; touch-action: none; }
     .corto { display: none; }
     @media (max-width: 575px) {
         .sem-dias { gap: 4px; }
@@ -34,22 +38,20 @@
     }
 </style>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pt-3 pt-lg-0">
-    <div>
-        <h2 class="fw-bold mb-0">{{ 'Semana' if admin else 'Tu semana' }}</h2>
-        <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ domingo.strftime('%d/%m') }}</span>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
+{% with pestana = 'semana' %}{% include 'semana/_pestanas.html' %}{% endwith %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <div class="btn-group">
             <a href="{{ url_for('semana.index') }}" class="btn btn-sm {{ 'btn-outline-dark' if prox else 'btn-dark' }}">Esta semana</a>
             <a href="{{ url_for('semana.index', prox=1) }}" class="btn btn-sm {{ 'btn-dark' if prox else 'btn-outline-dark' }}">Próxima</a>
         </div>
-        {% if admin %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-person-check me-1"></i>Asignar casas</a>
-        <a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>{% endif %}
+        <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ domingo.strftime('%d/%m') }}</span>
     </div>
+    <a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>
 </div>
 
-<div id="semMain">
+{% set abierto = dia.fecha >= hoy %}
+<div id="semMain" data-fecha="{{ dia.fecha.isoformat() }}">
     <div class="sem-dias mb-4">
         {% for d in dias %}
         <a href="{{ url_for('semana.index', dia=d.dia, prox=1 if prox else None) }}" data-ir {% if d.dia == sel %}aria-current="date"{% endif %}
@@ -57,7 +59,7 @@
             <div class="lbl"><span class="largo">{{ d.nombre }}</span><span class="corto">{{ d.nombre[:3] }}</span></div>
             <small>{{ 'Hoy' if d.fecha == hoy else d.fecha.strftime('%d/%m') }}</small>
             <div class="n">{{ d.total }}</div>
-            <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif admin and d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
+            <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
         </a>
         {% endfor %}
     </div>
@@ -66,9 +68,17 @@
         <h4 class="fw-bold mb-0">{{ dia.nombre }} {{ dia.fecha.strftime('%d/%m') }}</h4>
         {% if dia.total %}<span class="fw-semibold">{{ dia.hechas }} de {{ dia.total }} hechas</span>{% endif %}
     </div>
-    {% if admin and dia.total %}
+    {% if dia.total %}
     <div class="sem-barra mb-3 bg-white" role="progressbar" aria-label="Avance del día" aria-valuemin="0" aria-valuemax="{{ dia.total }}" aria-valuenow="{{ dia.hechas }}"><span class="bg-success" style="width:{{ (dia.hechas * 100 / dia.total) | round | int }}%"></span></div>
     {% endif %}
+
+    {% for uid in dia.faltaron if uid in nombres %}
+    <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
+        <span><strong>{{ nombres[uid] }}</strong> {{ 'no va' if abierto else 'faltó' }} el {{ dia.fecha.strftime('%d/%m') }}.</span>
+        {% if abierto %}<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-deshacer="{{ uid }}">Deshacer</button>{% endif %}
+    </div>
+    {% endfor %}
+    {% if abierto and grupos %}<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para cambiar el orden de cada empleado. Queda guardado para todas las semanas.</p>{% endif %}
 
     {% if grupos %}
     <div class="sem-cols {{ 'una' if grupos | length == 1 }}">
@@ -87,11 +97,14 @@
                     {% if g.id in dia.faltaron %}<span class="badge bg-danger">{{ 'Faltó' if dia.fecha < hoy else 'No va' }}</span>
                     {% elif g.id is none %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark">Asignar</a>
                     {% elif hechas == total %}<span class="badge bg-success">Terminó</span>{% endif %}
+                    {% if abierto and g.id is not none and g.pendientes %}<button type="button" class="btn btn-sm btn-outline-danger text-nowrap" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}" data-ya="{{ 1 if g.id in dia.faltaron }}">{{ 'Repartir' if g.id in dia.faltaron else 'Faltó' if dia.fecha == hoy else 'No va' }}</button>{% endif %}
                 </div>
                 <div class="sem-barra" role="progressbar" aria-label="Avance de {{ g.nombre }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ hechas }}"><span style="width:{{ (hechas * 100 / total) | round | int }}%;background:{{ color }}"></span></div>
             </div>
+            {% set mueve = abierto and g.id is not none and g.id not in dia.faltaron and total > 1 %}
+            <div class="sem-filas" {% if mueve %}data-orden="{{ g.id }}"{% endif %}>
             {% for i in g['items'] %}
-            <div class="sem-casa {{ 'lista' if i.hecha }}">
+            <div class="sem-casa {{ 'lista' if i.hecha }}" data-id="{{ i.casa.id }}">
                 {% if i.hecha %}<i class="bi bi-check-circle-fill text-success" title="Hecha"></i>
                 {% elif i.motivo %}<i class="bi bi-exclamation-circle-fill text-warning" title="No se pudo"></i>
                 {% elif i.libre %}<i class="bi bi-x-circle-fill text-danger" title="Sin atender"></i>
@@ -104,35 +117,128 @@
                     {% if i.viene_de %}<small>Quedó del {{ i.viene_de.strftime('%d/%m') }}</small>{% endif %}
                 </span>
                 {% if i.minutos %}<small class="text-muted text-nowrap">{{ i.minutos }} min</small>{% endif %}
+                {% if mueve and not i.hecha %}<span class="mover" title="Arrastrar para ordenar"><i class="bi bi-list"></i></span>{% endif %}
             </div>
             {% endfor %}
+            </div>
         </section>
         {% endfor %}
     </div>
     {% else %}
-    <div class="sem-col text-center text-muted py-5">{{ 'No hay casas para este día.' if admin else 'No tenés casas asignadas este día.' }}</div>
+    <div class="sem-col text-center text-muted py-5">No hay casas para este día.</div>
     {% endif %}
 </div>
 
+<div class="modal fade" id="modalFalto" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formFalto">
+        <div class="modal-header"><h5 class="modal-title fw-bold" id="faltoTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+            <p class="mb-2" id="faltoTxt"></p>
+            {% for p in gente %}
+            <div class="form-check py-1" data-persona="{{ p.id }}">
+                <input class="form-check-input" type="checkbox" name="van" value="{{ p.id }}" id="van{{ p.id }}">
+                <label class="form-check-label w-100" for="van{{ p.id }}">{{ p.visible }}</label>
+            </div>
+            {% endfor %}
+            <small class="text-muted">Si marcás a más de uno, se reparten en partes iguales. Es solo por ese día.</small>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2" value="repartir">Repartir casas</button>
+            <button type="submit" class="btn btn-outline-dark w-100 py-2" value="libres" id="faltoLibres">Dejarlas libres para el que pueda</button></div>
+    </form></div>
+</div>
+
+<div class="position-fixed top-0 start-50 translate-middle-x p-3" style="z-index:2000;"><div class="toast border-0 text-white" id="semToast" role="status"><div class="toast-body fw-semibold"></div></div></div>
+
+<script src="{{ url_for('static', filename='arrastre.js') }}?v=1"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    let pedido = 0;
-    document.addEventListener('click', async ev => {
-        const ir = ev.target.closest('[data-ir]');
-        if (!ir || ev.ctrlKey || ev.metaKey) return;
-        ev.preventDefault();
+    const $ = id => document.getElementById(id);
+    const main = () => $('semMain');
+    let pedido = 0, ausente = null;
+
+    function avisar(msg, ok) {
+        const t = $('semToast');
+        t.classList.toggle('bg-success', ok);
+        t.classList.toggle('bg-danger', !ok);
+        t.querySelector('.toast-body').textContent = msg;
+        bootstrap.Toast.getOrCreateInstance(t, { delay: ok ? 2500 : 5000 }).show();
+    }
+
+    function preparar() {
+        main().querySelectorAll('[data-orden]').forEach(l => {
+            let antes = [];
+            window.arrastrarFilas(l, {
+                alEmpezar: () => { pedido++; antes = [...l.children]; },
+                alTerminar: async ids => {
+                    if (ids && !await enviar('orden', { fecha: main().dataset.fecha, user_id: +l.dataset.orden, casas: ids })) l.append(...antes);
+                }
+            });
+        });
+    }
+
+    async function refrescar(url) {
         const n = ++pedido;
+        const r = await fetch(url || location.href);
+        const nuevo = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('semMain');
+        if (n !== pedido) return;
+        if (!r.ok || !nuevo) { location.href = url || location.href; return; }
+        main().replaceWith(nuevo);
+        if (url) history.replaceState(null, '', url);
+        preparar();
+    }
+
+    async function enviar(accion, datos, boton) {
+        if (boton) boton.disabled = true;
         try {
-            const r = await fetch(ir.href);
-            const nuevo = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('semMain');
-            if (n !== pedido) return;
-            if (!r.ok || !nuevo) throw 0;
-            document.getElementById('semMain').replaceWith(nuevo);
-            history.replaceState(null, '', ir.href);
+            const r = await fetch('/semana/' + accion, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+                body: JSON.stringify(datos)
+            });
+            const j = await r.json();
+            avisar(j.mensaje, j.ok);
+            if (j.ok || accion === 'orden') await refrescar();
+            return j.ok;
         } catch (e) {
-            location.href = ir.href;
+            avisar('No se pudo guardar. Revisá la conexión y probá de nuevo.', false);
+            return false;
+        } finally {
+            if (boton) boton.disabled = false;
+        }
+    }
+
+    document.addEventListener('click', ev => {
+        const ir = ev.target.closest('[data-ir]');
+        if (ir && !ev.ctrlKey && !ev.metaKey) {
+            ev.preventDefault();
+            refrescar(ir.href).catch(() => { location.href = ir.href; });
+            return;
+        }
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.dataset.falto) {
+            ausente = +b.dataset.falto;
+            const fuera = [ausente, ...[...main().querySelectorAll('[data-deshacer]')].map(x => +x.dataset.deshacer)];
+            $('formFalto').reset();
+            document.querySelectorAll('[data-persona]').forEach(p => p.classList.toggle('d-none', fuera.includes(+p.dataset.persona)));
+            $('faltoTit').textContent = b.textContent.trim() + ': ' + b.dataset.nombre;
+            $('faltoTxt').textContent = `Tiene ${b.dataset.n} casa${b.dataset.n === '1' ? '' : 's'} sin hacer. ¿Quién va?`;
+            $('faltoLibres').classList.toggle('d-none', !!b.dataset.ya);
+            bootstrap.Modal.getOrCreateInstance($('modalFalto')).show();
+        } else if (b.dataset.deshacer) {
+            enviar('deshacer-falta', { fecha: main().dataset.fecha, user_id: +b.dataset.deshacer }, b);
         }
     });
+
+    $('formFalto').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const libres = ev.submitter.value === 'libres';
+        const van = libres ? [] : [...ev.target.querySelectorAll('[name=van]:checked')].map(i => +i.value);
+        if (!libres && !van.length) { avisar('Elegí quién va.', false); return; }
+        if (await enviar('falto', { fecha: main().dataset.fecha, user_id: ausente, van }, ev.submitter)) bootstrap.Modal.getOrCreateInstance($('modalFalto')).hide();
+    });
+
+    preparar();
 });
 </script>
 {% endblock %}

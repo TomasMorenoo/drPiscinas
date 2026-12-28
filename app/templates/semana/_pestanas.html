@@ -1,0 +1,15 @@
+<h2 class="fw-bold mb-2 pt-3 pt-lg-0">Equipo</h2>
+<nav class="eqp-pest mb-3" aria-label="Secciones de Equipo">
+    {% for clave, texto, icono, destino in [
+        ('semana', 'Semana', 'calendar-week', 'semana.index'), ('asignar', 'Asignar', 'person-check', 'semana.casas'),
+        ('numeros', 'Números', 'bar-chart', 'estadisticas.equipos'), ('empleados', 'Empleados', 'people', 'users.listar_usuarios')] %}
+    <a href="{{ url_for(destino) }}" {% if pestana == clave %}aria-current="page"{% endif %}><i class="bi bi-{{ icono }}"></i>{{ texto }}</a>
+    {% endfor %}
+</nav>
+<style>
+    .eqp-pest { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 4px; gap: 4px; max-width: 640px; }
+    .eqp-pest a { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 4px; border-radius: 7px; color: #495057; font-weight: 600; text-decoration: none; }
+    .eqp-pest a:hover { background: #f1f3f5; }
+    .eqp-pest a[aria-current] { background: #212529; color: #fff; }
+    @media (max-width: 575px) { .eqp-pest a { flex-direction: column; gap: 1px; font-size: .8rem; padding: 7px 2px; } .eqp-pest i { font-size: 1.15rem; } }
+</style>

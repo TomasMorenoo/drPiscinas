@@ -69,6 +69,7 @@ def create_app():
     from app.routers.semana_router import semana_bp
     from app.routers.recorrido_router import recorrido_bp
     from app.routers.guia_router import guia_bp
+    from app.routers.fotos_router import fotos_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -89,6 +90,7 @@ def create_app():
     app.register_blueprint(semana_bp)
     app.register_blueprint(recorrido_bp)
     app.register_blueprint(guia_bp)
+    app.register_blueprint(fotos_bp)
 
     # --- GLOBALES JINJA2 ---
     from app.utils import MESES_CORTO, MESES_LARGO, nombre_mes
@@ -235,6 +237,19 @@ def create_app():
             return None
 
         return render_template('errors/mantenimiento.html'), 503
+
+    @app.before_request
+    def limitar_cm():
+        from flask import abort, redirect, request, url_for
+        from flask_login import current_user
+        if request.endpoint in (None, 'static', 'auth.logout', 'auth.acceso_root', 'main.sw', 'main.manifest', 'main.novedades_visto') \
+                or request.path in ('/root/icon/192', '/root/login-image') or request.blueprint == 'fotos':
+            return None
+        if not (current_user.is_authenticated and current_user.is_cm):
+            return None
+        if request.method != 'GET':
+            abort(403)
+        return redirect(url_for('fotos.index'))
 
     from flask_wtf.csrf import CSRFError
 

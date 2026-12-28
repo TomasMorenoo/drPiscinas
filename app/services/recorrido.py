@@ -215,11 +215,11 @@ def _avisar(p, casa, doble, quedaron=()):
 
 
 def purgar_fotos():
-    """Una vez por día borra las fotos de inicio y fin viejas. Las subidas a mano no se tocan."""
+    """Una vez por día borra las fotos viejas de las visitas, también las subidas a mano."""
     hoy = date.today().isoformat()
     if Configuracion.get('recorrido_purga') == hoy:
         return 0
-    viejas = VisitMedia.query.filter(VisitMedia.momento.isnot(None),
+    viejas = VisitMedia.query.filter(VisitMedia.tipo == 'foto',
                                      VisitMedia.fecha < datetime.utcnow() - timedelta(days=DIAS_FOTOS)).all()
     rutas = [_ruta(m.visit_id, m.filename) for m in viejas]
     for m in viejas:

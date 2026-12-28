@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Gestión de Usuarios{% endblock %}
+{% block title %}Equipo: empleados{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4 mt-2">
-    <h1 class="h3 mb-0 text-gray-800"><i class="bi bi-shield-lock me-2"></i>Gestión de Accesos</h1>
+{% with pestana = 'empleados' %}{% include 'semana/_pestanas.html' %}{% endwith %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 mb-0 fw-bold">Empleados y accesos</h1>
     <a href="{{ url_for('users.crear_usuario') }}" class="btn btn-primary shadow-sm fw-bold">
         <i class="bi bi-person-plus-fill"></i> <span class="d-none d-md-inline ms-1">Nuevo Usuario</span>
     </a>
@@ -35,19 +36,21 @@
                         <td>
                             {% if u.is_admin() %}
                                 <span class="badge bg-dark"><i class="bi bi-star-fill text-warning me-1"></i> Administrador</span>
+                            {% elif u.is_cm %}
+                                <span class="badge bg-secondary border border-secondary bg-opacity-10 text-secondary"><i class="bi bi-images me-1"></i> CM</span>
                             {% else %}
                                 <span class="badge bg-secondary border border-secondary bg-opacity-10 text-secondary"><i class="bi bi-person-badge me-1"></i> Empleado</span>
                             {% endif %}
                         </td>
                         {% if equipos %}
                         <td>
-                            <form action="{{ url_for('users.cambiar_equipo', id=u.id) }}" method="POST" class="m-0">
+                            {% if not u.is_cm %}<form action="{{ url_for('users.cambiar_equipo', id=u.id) }}" method="POST" class="m-0">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                 <select name="equipo_id" class="form-select form-select-sm" style="min-width:140px;" aria-label="Equipo de {{ u.visible }}" data-casas="{{ casas.get(u.id, 0) if u.equipo_id else 0 }}" onchange="cambiarEquipo(this)">
                                     <option value="">Sin equipo</option>
                                     {% for e in equipos %}<option value="{{ e.id }}" {{ 'selected' if u.equipo_id == e.id }}>{{ e.nombre }}</option>{% endfor %}
                                 </select>
-                            </form>
+                            </form>{% endif %}
                         </td>
                         {% endif %}
                         <td class="text-end pe-4">
@@ -57,7 +60,7 @@
                                     <i class="bi bi-key-fill"></i>
                                 </button>
                                 
-                                <form action="{{ url_for('users.toggle_admin', id=u.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Seguro de cambiar el rol de {{ u.visible }}?');">
+                                {% if not u.is_cm %}<form action="{{ url_for('users.toggle_admin', id=u.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Seguro de cambiar el rol de {{ u.visible }}?');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                     
                                     {% if u.id == current_user.id %}
@@ -75,7 +78,7 @@
                                             </button>
                                         {% endif %}
                                     {% endif %}
-                                </form>
+                                </form>{% endif %}
 
                                 <form action="{{ url_for('users.eliminar_usuario', id=u.id) }}" method="POST" class="m-0" onsubmit="return confirm('¿Borrar a {{ u.visible }}? No va a poder entrar más y no se puede deshacer. Lo que hizo queda en el historial.');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -135,10 +138,9 @@
 <div class="card shadow-sm border-0 mt-4" id="equipos">
     <div class="card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-            <h2 class="h5 fw-bold mb-0">Equipos</h2>
-            {% if equipos %}<a href="{{ url_for('estadisticas.equipos') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-bar-chart-fill me-1"></i>Ver estadísticas</a>{% endif %}
+            <h2 class="h5 fw-bold mb-0">Camionetas</h2>
         </div>
-        <p class="text-muted">Cada casa queda en la camioneta de su empleado. Podés rotarlas entre ellos desde <a href="{{ url_for('semana.casas') }}">Asignar casas</a> y ver las estadísticas de cada una.</p>
+        <p class="text-muted">Cada casa queda en la camioneta de su empleado. Podés rotarlas entre ellos desde <a href="{{ url_for('semana.casas') }}">Asignar</a>.</p>
         {% for e in equipos %}
         <div class="d-flex flex-wrap align-items-center gap-2 py-2 border-top">
             <form action="{{ url_for('users.guardar_equipo', id=e.id) }}" method="POST" class="d-flex gap-2 m-0">

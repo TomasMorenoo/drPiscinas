@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Estadísticas por equipo{% endblock %}
+{% block title %}Equipo: números{% endblock %}
 
 {% block content %}
 <style>
@@ -12,14 +12,10 @@
     .eq-datos dd { margin: 0; font-weight: 700; font-size: 1.1rem; }
     @media (max-width: 575px) { .eq-lista .table th, .eq-lista .table td { padding: .5rem .35rem; font-size: .8rem; letter-spacing: 0; text-transform: none; } }
 </style>
-<div class="container-fluid py-4">
-    <ul class="nav nav-pills gap-2 mb-3">
-        <li class="nav-item"><a class="nav-link bg-white text-dark border" href="{{ url_for('estadisticas.index') }}">General</a></li>
-        <li class="nav-item"><a class="nav-link active" href="{{ url_for('estadisticas.equipos') }}">Equipos</a></li>
-    </ul>
-
+{% with pestana = 'numeros' %}{% include 'semana/_pestanas.html' %}{% endwith %}
+<div class="pb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h1 class="h3 mb-0 fw-bold">Equipos</h1>
+        <h1 class="h5 mb-0 fw-bold">Casas hechas por equipo</h1>
         <form method="GET" class="d-flex gap-2">
             <select name="mes" class="form-select" aria-label="Mes" onchange="this.form.submit()">
                 <option value="0" {{ 'selected' if mes == 0 }}>Todo el año</option>

@@ -1,9 +1,38 @@
-const CACHE_STATIC = 'drp-static-v9';
-const CACHE_PAGES  = 'drp-pages-v9';
+const CACHE_STATIC = 'drp-static-v10';
+const CACHE_PAGES  = 'drp-pages-v10';
+const CACHE_FOTOS  = 'drp-fotos';
+const FOTOS_MS  = 30 * 864e5;
+const FOTOS_MAX = 300;
+
+// Las fotos de visitas duran lo mismo que en el servidor: 30 días desde que se subieron
+const fotoVigente = r => Date.now() - Date.parse(r.headers.get('Last-Modified')) < FOTOS_MS;
+
+async function limpiarFotos() {
+  const c = await caches.open(CACHE_FOTOS);
+  const quedan = [];
+  for (const k of await c.keys()) {
+    const r = await c.match(k);
+    if (r && fotoVigente(r)) quedan.push(k); else await c.delete(k);
+  }
+  await Promise.all(quedan.slice(0, -FOTOS_MAX).map(k => c.delete(k)));
+}
+
+async function verFoto(e) {
+  const c = await caches.open(CACHE_FOTOS);
+  const guardada = await c.match(e.request);
+  if (guardada && fotoVigente(guardada)) return guardada;
+  const r = await fetch(e.request);
+  if (r.status === 200 && fotoVigente(r)) {
+    const clone = r.clone();
+    e.waitUntil(c.put(e.request, clone).catch(() => {}));
+  }
+  return r;
+}
 
 const STATIC_ASSETS = [
   '/static/offline-visits.js',
   '/static/recorrido-cola.js',
+  '/static/arrastre.js',
   '/static/DRPiscinas2.png',
   '/static/manifest.json',
   '/static/drpiscina-192.png',
@@ -13,7 +42,6 @@ const STATIC_ASSETS = [
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js',
-  'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js',
 ];
 
 // ── Install ───────────────────────────────────────────────────────────────────
@@ -27,7 +55,7 @@ self.addEventListener('install', e => {
 
 // ── Activate ──────────────────────────────────────────────────────────────────
 self.addEventListener('activate', e => {
-  const keep = [CACHE_STATIC, CACHE_PAGES];
+  const keep = [CACHE_STATIC, CACHE_PAGES, CACHE_FOTOS];
   e.waitUntil(
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => !keep.includes(k)).map(k => caches.delete(k))))
@@ -58,6 +86,15 @@ self.addEventListener('fetch', e => {
 
   // Videos: directo a la red, para no llenar el celular ni romper la reproducción por partes
   if (/^\/static\/uploads\/.*\.(mp4|mov|webm|avi|mkv)$/i.test(url.pathname)) return;
+
+  if (url.pathname.startsWith('/static/uploads/visits/')) {
+    e.respondWith(verFoto(e));
+    return;
+  }
+
+  if (url.pathname === '/fotos/descargar') return;
+
+  if (e.request.mode === 'navigate') e.waitUntil(limpiarFotos().catch(() => {}));
 
   // CDN y assets estáticos → cache-first
   if (url.hostname.includes('jsdelivr') || url.pathname.startsWith('/static/')) {

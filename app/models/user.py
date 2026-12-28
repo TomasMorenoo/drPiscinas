@@ -40,6 +40,11 @@ class User(UserMixin, db.Model):
     def is_admin(self):
         return self.rol in ('admin', 'demo')
 
+    @property
+    def is_cm(self):
+        """Solo ve y descarga las fotos de las visitas."""
+        return self.rol == 'cm'
+
     def ve_montos(self):
         return self.is_admin()
 

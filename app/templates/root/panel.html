@@ -425,11 +425,14 @@
                                 <td class="text-center">
                                     {% if u.rol == 'admin' %}
                                     <span class="rp-badge-primary">Admin</span>
+                                    {% elif u.is_cm %}
+                                    <span class="rp-badge-neutral">CM</span>
                                     {% else %}
                                     <span class="rp-badge-neutral">Empleado</span>
                                     {% endif %}
                                 </td>
                                 <td class="text-center">
+                                    {% if u.is_cm %}<a href="{{ url_for('fotos.index') }}" class="btn btn-sm btn-outline-secondary fw-semibold">Ver fotos</a>{% else %}
                                     <form method="POST" action="{{ url_for('root.toggle_rol', id=u.id) }}"
                                           onsubmit="return confirm('¿Cambiar rol de {{ u.username }}?')">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -437,6 +440,7 @@
                                             {% if u.rol == 'admin' %}→ Empleado{% else %}→ Admin{% endif %}
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-outline-warning fw-semibold"
@@ -489,6 +493,7 @@
                             <select name="rol" class="form-select">
                                 <option value="empleado">Empleado</option>
                                 <option value="admin">Administrador</option>
+                                <option value="cm">CM (solo fotos)</option>
                             </select>
                         </div>
                         <button type="submit" class="btn btn-dark fw-semibold w-100">

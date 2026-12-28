@@ -259,7 +259,8 @@
 </head>
 <body>
 
-{% set sec = request.blueprint %}
+{% set es_cm = current_user.is_authenticated and current_user.is_cm %}
+{% set sec = 'equipo' if request.blueprint in ('semana', 'recorrido', 'users') or request.endpoint == 'estadisticas.equipos' else request.blueprint %}
 <nav class="navbar navbar-expand-xl navbar-dark mb-4">
     <div class="container">
         <a class="navbar-brand" href="{{ url_for('main.home') }}">
@@ -272,15 +273,21 @@
         
         <div class="collapse navbar-collapse" id="navbarMain">
             <ul class="navbar-nav nav-princ me-auto mb-2 mb-lg-0">
+                {% if es_cm %}
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if sec == 'fotos' }}" href="{{ url_for('fotos.index') }}"><i class="bi bi-images"></i> Fotos</a>
+                </li>
+                {% else %}
                 <li class="nav-item">
                     <a class="nav-link {{ 'active' if sec == 'visits' }}" href="{{ url_for('visits.listar_visits') }}"><i class="bi bi-calendar-check"></i> Visitas</a>
                 </li>
                 
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
-                    {% if current_user.is_admin() %}<a class="nav-link {{ 'active' if sec in ('semana', 'recorrido') }}" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i> Semana</a>
-                    {% else %}<a class="nav-link {{ 'active' if sec == 'recorrido' }}" href="{{ url_for('recorrido.index') }}"><i class="bi bi-signpost-split"></i> Mi recorrido</a>{% endif %}
+                    {% if current_user.is_admin() %}<a class="nav-link {{ 'active' if sec == 'equipo' }}" href="{{ url_for('semana.index') }}"><i class="bi bi-people"></i> Equipo</a>
+                    {% else %}<a class="nav-link {{ 'active' if sec == 'equipo' }}" href="{{ url_for('recorrido.index') }}"><i class="bi bi-signpost-split"></i> Mi recorrido</a>{% endif %}
                 </li>
+                {% endif %}
                 {% endif %}
                 {% if current_user.is_authenticated and current_user.is_admin() %}
                 <li class="nav-item">
@@ -290,17 +297,15 @@
                     <a class="nav-link {{ 'active' if sec in ('casas', 'grupos') }}" href="{{ url_for('casas.listar_casas') }}"><i class="bi bi-house-door"></i> Clientes</a>
                 </li>
                 <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle {{ 'active' if sec in ('estadisticas', 'stock', 'products', 'country', 'barrio', 'barrios', 'users', 'config', 'promo', 'promos', 'servicio', 'servicios') }}" href="#" role="button" data-bs-toggle="dropdown">
+                    <a class="nav-link dropdown-toggle {{ 'active' if sec in ('estadisticas', 'stock', 'products', 'country', 'barrio', 'barrios', 'config', 'promo', 'promos', 'servicio', 'servicios') }}" href="#" role="button" data-bs-toggle="dropdown">
                         <i class="bi bi-grid-3x3-gap"></i> Más
                     </a>
                     <ul class="dropdown-menu">
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('semana.casas') }}"><i class="bi bi-person-check-fill me-2 text-secondary"></i>Asignar casas</a></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('estadisticas.index') }}"><i class="bi bi-bar-chart-fill me-2 text-secondary"></i>Estadísticas</a></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('stock.index') }}"><i class="bi bi-boxes me-2 text-secondary"></i>Stock</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill me-2 text-secondary"></i>Catálogo</a></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill me-2 text-secondary"></i>Ubicaciones</a></li>
-                        <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('users.listar_usuarios') }}"><i class="bi bi-person-badge-fill me-2 text-secondary"></i>Empleados</a></li>
                         <li><a class="dropdown-item fw-semibold text-dark" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp me-2 text-secondary"></i>Cobros y mensajes</a></li>
                     </ul>
                 </li>
@@ -394,13 +399,11 @@
 
     <div class="drawer-grid">
         {% if current_user.is_admin() %}
-        <a class="drawer-cell" href="{{ url_for('semana.index') }}"><i class="bi bi-calendar-week"></i>Semana</a>
-        <a class="drawer-cell" href="{{ url_for('semana.casas') }}"><i class="bi bi-person-check-fill"></i>Asignar casas</a>
+        <a class="drawer-cell" href="{{ url_for('semana.index') }}"><i class="bi bi-people-fill"></i>Equipo</a>
         <a class="drawer-cell" href="{{ url_for('estadisticas.index') }}"><i class="bi bi-bar-chart"></i>Estadísticas</a>
         <a class="drawer-cell" href="{{ url_for('stock.index') }}"><i class="bi bi-boxes"></i>Stock</a>
         <a class="drawer-cell" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill"></i>Catálogo</a>
         <a class="drawer-cell" href="{{ url_for('country.listar_countries') }}"><i class="bi bi-geo-alt-fill"></i>Ubicaciones</a>
-        <a class="drawer-cell" href="{{ url_for('users.listar_usuarios') }}"><i class="bi bi-person-badge-fill"></i>Empleados</a>
         <a class="drawer-cell" href="{{ url_for('config.listar_plantillas') }}"><i class="bi bi-whatsapp"></i>Cobros y mensajes</a>
         <a class="drawer-cell" href="{{ url_for('dashboard.auditoria') }}"><i class="bi bi-shield-check"></i>Auditoría</a>
         {% endif %}
@@ -414,6 +417,10 @@
 
 {# ── Bottom tab bar ── #}
 <nav class="bottom-tab-bar">
+    {% if es_cm %}
+    <a class="tab-item {% if request.endpoint == 'fotos.index' %}active{% endif %}" href="{{ url_for('fotos.index') }}"><i class="bi bi-calendar3"></i><span>Por día</span></a>
+    <a class="tab-item {% if request.endpoint in ('fotos.piletas', 'fotos.pileta') %}active{% endif %}" href="{{ url_for('fotos.piletas') }}"><i class="bi bi-water"></i><span>Por pileta</span></a>
+    {% else %}
     <a class="tab-item {% if request.endpoint == 'main.home' %}active{% endif %}"
        href="{{ url_for('main.home') }}">
         <i class="bi bi-house-fill"></i>
@@ -450,6 +457,7 @@
     </a>
     {% endif %}
 
+    {% endif %}
     <button class="tab-item" id="btn-mas" onclick="toggleMas()">
         <i class="bi bi-grid-3x3-gap"></i>
         <span>Más</span>
@@ -637,7 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
-{% if current_user.is_authenticated %}
+{% if current_user.is_authenticated and not es_cm %}
 <script src="{{ url_for('static', filename='offline-visits.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='recorrido-cola.js') }}?v=2"></script>
 <script>if (window.RecorridoCola) RecorridoCola.iniciar({{ current_user.id | tojson if current_user.is_authenticated else 'null' }});</script>
