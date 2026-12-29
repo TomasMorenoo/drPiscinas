@@ -5,6 +5,14 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.30.2",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "En el celular, los empleados tienen Equipo en la barra de abajo."},
+            {"texto": "En el celular, Visitas muestra la misma tabla que en la computadora. Deslizala al costado para ver el resto."},
+        ],
+    },
+    {
         "version": "V2.30.1",
         "fecha": "29/12/2026",
         "items": [
