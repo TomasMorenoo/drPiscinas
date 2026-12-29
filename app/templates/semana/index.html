@@ -16,7 +16,11 @@
     .sem-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
     .sem-cols.una { max-width: 620px; }
     .sem-col { background: #fff; border-radius: 10px; box-shadow: 0 .125rem .25rem rgba(0,0,0,.075); overflow: hidden; }
-    .sem-cab { padding: 16px; }
+    .sem-cab { padding: 16px; cursor: pointer; }
+    .sem-cab .flecha { border: 0; background: none; padding: 6px 4px; line-height: 1; color: #495057; }
+    .sem-cab .flecha i { display: block; transition: transform .15s; }
+    .sem-col.abierta .flecha i { transform: rotate(180deg); }
+    .sem-col:not(.abierta) .sem-filas { display: none; }
     .sem-ini { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .sem-casa { display: flex; align-items: flex-start; gap: 10px; padding: 10px 16px; border-top: 1px solid #f1f3f5; }
     .sem-casa > i { font-size: 1.1rem; line-height: 1.35; flex-shrink: 0; }
@@ -78,7 +82,7 @@
         {% if edita %}<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-deshacer="{{ uid }}">Deshacer</button>{% endif %}
     </div>
     {% endfor %}
-    {% if edita and grupos %}<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para cambiar el orden de cada empleado. Queda guardado para todas las semanas.</p>{% endif %}
+    {% if grupos %}<p class="text-muted small mb-2">Tocá un empleado para ver sus casas.{% if edita %} Arrastrá <i class="bi bi-list"></i> para cambiar el orden: queda guardado para todas las semanas.{% endif %}</p>{% endif %}
 
     {% if grupos %}
     <div class="sem-cols {{ 'una' if grupos | length == 1 }}">
@@ -86,18 +90,21 @@
         {% set hechas = g['items'] | selectattr('hecha') | list | length %}
         {% set total = g['items'] | length %}
         {% set color = colores.get(g.id, '#6c757d') %}
-        <section class="sem-col">
+        {% set no_pudo = g['items'] | rejectattr('hecha') | selectattr('motivo') | list | length %}
+        {% set uno = grupos | length == 1 %}
+        <section class="sem-col {{ 'abierta' if uno }}" data-grupo="{{ g.id or 0 }}">
             <div class="sem-cab">
                 <div class="d-flex align-items-center gap-2 mb-2">
                     <span class="sem-ini" style="background:{{ color }}" aria-hidden="true">{% if g.id is none %}<i class="bi bi-question-lg"></i>{% else %}{{ iniciales(nombres.get(g.id, g.nombre)) }}{% endif %}</span>
                     <div class="flex-grow-1" style="min-width:0;">
                         <div class="fw-bold text-truncate">{{ g.nombre }}</div>
-                        <small class="text-muted">{{ hechas }} de {{ total }}</small>
+                        <small class="text-muted text-nowrap">{{ hechas }} de {{ total }}{% if no_pudo %}<span class="ms-2 text-dark fw-semibold" title="No se {{ 'pudo' if no_pudo == 1 else 'pudieron' }} hacer"><i class="bi bi-exclamation-circle-fill text-warning" role="img" aria-label="No se {{ 'pudo' if no_pudo == 1 else 'pudieron' }} hacer:"></i> {{ no_pudo }}</span>{% endif %}</small>
                     </div>
                     {% if g.id in dia.faltaron %}<span class="badge bg-danger">{{ 'Faltó' if dia.fecha < hoy else 'No va' }}</span>
                     {% elif g.id is none %}{% if current_user.is_admin() %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark">Asignar</a>{% endif %}
                     {% elif hechas == total %}<span class="badge bg-success">Terminó</span>{% endif %}
                     {% if edita and g.id is not none and g.pendientes %}<button type="button" class="btn btn-sm btn-outline-danger text-nowrap" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}" data-ya="{{ 1 if g.id in dia.faltaron }}">{{ 'Repartir' if g.id in dia.faltaron else 'Faltó' if dia.fecha == hoy else 'No va' }}</button>{% endif %}
+                    <button type="button" class="flecha" aria-expanded="{{ 'true' if uno else 'false' }}" aria-label="Casas de {{ g.nombre }}"><i class="bi bi-chevron-down"></i></button>
                 </div>
                 <div class="sem-barra" role="progressbar" aria-label="Avance de {{ g.nombre }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ hechas }}"><span style="width:{{ (hechas * 100 / total) | round | int }}%;background:{{ color }}"></span></div>
             </div>
@@ -155,6 +162,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
     const main = () => $('semMain');
     let pedido = 0, ausente = null;
+    const abiertas = new Set();
+    function abrir(col, si) {
+        col.classList.toggle('abierta', si);
+        col.querySelector('.flecha').setAttribute('aria-expanded', si);
+    }
 
     function avisar(msg, ok) {
         const t = $('semToast');
@@ -182,6 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const nuevo = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('semMain');
         if (n !== pedido) return;
         if (!r.ok || !nuevo) { location.href = url || location.href; return; }
+        nuevo.querySelectorAll('.sem-col[data-grupo]').forEach(c => { if (abiertas.has(c.dataset.grupo)) abrir(c, true); });
         main().replaceWith(nuevo);
         if (url) history.replaceState(null, '', url);
         preparar();
@@ -212,6 +225,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ir && !ev.ctrlKey && !ev.metaKey) {
             ev.preventDefault();
             refrescar(ir.href).catch(() => { location.href = ir.href; });
+            return;
+        }
+        const cab = ev.target.closest('.sem-cab');
+        if (cab && !ev.target.closest('a, button:not(.flecha)')) {
+            const col = cab.parentElement, si = !col.classList.contains('abierta');
+            abrir(col, si);
+            abiertas[si ? 'add' : 'delete'](col.dataset.grupo);
             return;
         }
         const b = ev.target.closest('button');

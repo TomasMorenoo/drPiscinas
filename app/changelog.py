@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.30.1",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "En Semana, las tarjetas de los empleados aparecen cerradas. Tocá una para ver sus casas."},
+        ],
+    },
+    {
         "version": "V2.30.0",
         "fecha": "29/12/2026",
         "items": [
