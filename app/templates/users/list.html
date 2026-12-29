@@ -89,50 +89,52 @@
                             </div>
                         </td>
                     </tr>
-
-                    <div class="modal fade" id="nombreModal{{ u.id }}" tabindex="-1">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <form action="{{ url_for('users.cambiar_nombre', id=u.id) }}" method="POST" class="modal-content">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                <div class="modal-header">
-                                    <h5 class="modal-title fw-bold">Nombre que se ve</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                                </div>
-                                <div class="modal-body">
-                                    <input type="text" name="nombre" class="form-control form-control-lg" value="{{ u.nombre or '' }}" placeholder="{{ u.username }}" maxlength="64" aria-label="Nombre que se ve">
-                                    <p class="text-muted mt-2 mb-0">Para entrar sigue usando <strong>{{ u.username }}</strong> y su misma contraseña. Si lo dejás vacío, se ve el usuario.</p>
-                                </div>
-                                <div class="modal-footer"><button type="submit" class="btn btn-dark w-100">Guardar</button></div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <div class="modal fade" id="resetModal{{ u.id }}" tabindex="-1">
-                        <div class="modal-dialog">
-                            <form action="{{ url_for('users.reset_password', id=u.id) }}" method="POST">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                <div class="modal-content">
-                                    <div class="modal-header bg-dark text-white">
-                                        <h5 class="modal-title"><i class="bi bi-key me-2"></i>Nueva clave para: {{ u.visible }}</h5>
-                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                    </div>
-                                    <div class="modal-body">
-                                        <label class="form-label fw-bold">Escribí la nueva contraseña:</label>
-                                        <input type="password" name="nueva_password" class="form-control form-control-lg" placeholder="***" required>
-                                    </div>
-                                    <div class="modal-footer">
-                                        <button type="submit" class="btn btn-primary w-100 fw-bold">Actualizar Contraseña</button>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+
+{% for u in usuarios %}
+<div class="modal fade" id="nombreModal{{ u.id }}" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{{ url_for('users.cambiar_nombre', id=u.id) }}" method="POST" class="modal-content">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Nombre que se ve</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="text" name="nombre" class="form-control form-control-lg" value="{{ u.nombre or '' }}" placeholder="{{ u.username }}" maxlength="64" aria-label="Nombre que se ve">
+                <p class="text-muted mt-2 mb-0">Para entrar sigue usando <strong>{{ u.username }}</strong> y su misma contraseña. Si lo dejás vacío, se ve el usuario.</p>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-dark w-100">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="resetModal{{ u.id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <form action="{{ url_for('users.reset_password', id=u.id) }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-key me-2"></i>Nueva clave para: {{ u.visible }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-bold">Escribí la nueva contraseña:</label>
+                    <input type="password" name="nueva_password" class="form-control form-control-lg" placeholder="***" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Actualizar Contraseña</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
 
 <div class="card shadow-sm border-0 mt-4" id="equipos">
     <div class="card-body">

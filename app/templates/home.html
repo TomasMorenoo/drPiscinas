@@ -126,7 +126,7 @@
                         </p>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                         <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm">
-                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or hoy.cerrado or not hoy.faltan else 'Seguir recorrido' if hoy.faltan < hoy.total else 'Empezar recorrido' }}</span>
+                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or hoy.cerrado or not hoy.faltan else 'Continuar recorrido' if hoy.faltan < hoy.total else 'Empezar recorrido' }}</span>
                         </a>
                         </div>
                     </div>
@@ -406,6 +406,15 @@
             el.style.setProperty('--ticker-duration', dur.toFixed(2) + 's');
         }
     });
+
+    const continuarRecorrido = async () => {
+        const b = document.querySelector('#recIr span');
+        if (!b || !window.RecorridoCola || !window.indexedDB) return;
+        const a = await RecorridoCola.actual().catch(() => null);
+        if (a && a.fotos && (a.fotos.antes || a.sinFotos)) b.textContent = 'Continuar recorrido';
+    };
+    document.addEventListener('DOMContentLoaded', continuarRecorrido);
+    window.addEventListener('pageshow', ev => { if (ev.persisted) continuarRecorrido(); });
 
     const fecha = new Date();
     const opciones = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };

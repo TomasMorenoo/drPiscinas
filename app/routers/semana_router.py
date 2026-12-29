@@ -12,8 +12,6 @@ semana_bp = Blueprint("semana", __name__, url_prefix="/semana")
 @semana_bp.route("/")
 @login_required
 def index():
-    if not current_user.is_admin():
-        return redirect(url_for("recorrido.index"))
     hoy = date.today()
     prox = request.args.get("prox") == "1"
     lunes = svc.lunes_de(hoy) + timedelta(days=7 if prox else 0)

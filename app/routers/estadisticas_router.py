@@ -183,7 +183,6 @@ def index():
 
 @estadisticas_bp.route("/equipos")
 @login_required
-@admin_required
 def equipos():
     from app.services import equipos as svc
     hoy = datetime.now()

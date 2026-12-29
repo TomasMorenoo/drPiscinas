@@ -5,6 +5,20 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.29.0",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "Si salís con el recorrido empezado, el botón del inicio dice \"Continuar recorrido\" y te lleva a la casa que estabas haciendo."},
+            {"texto": "Al terminar una casa, la pregunta ahora es \"¿Se bajaron productos de la camioneta?\"."},
+            {"texto": "Los empleados ahora pueden ver la sección Equipo: la semana de todos y los números, solo para mirar."},
+            {"texto": "Los motivos de \"No se pudo hacer\" ahora se pueden agregar, cambiar y quitar desde Equipo, en Preguntas.", "admin": True},
+            {"texto": "En Visitas, la doble visita se marca solo con el triángulo amarillo."},
+            {"texto": "Abajo a la derecha se ve la versión de la app."},
+            {"texto": "Restaurar un backup ya no falla si hay páginas abiertas usando la app.", "admin": True},
+            {"texto": "Se arregló el cuadro para cambiar el nombre que se ve de cada empleado, que aparecía desarmado.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.28.0",
         "fecha": "29/12/2026",
         "items": [

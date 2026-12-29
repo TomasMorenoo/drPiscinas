@@ -285,7 +285,10 @@
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
                     {% if current_user.is_admin() %}<a class="nav-link {{ 'active' if sec == 'equipo' }}" href="{{ url_for('semana.index') }}"><i class="bi bi-people"></i> Equipo</a>
-                    {% else %}<a class="nav-link {{ 'active' if sec == 'equipo' }}" href="{{ url_for('recorrido.index') }}"><i class="bi bi-signpost-split"></i> Mi recorrido</a>{% endif %}
+                    {% else %}<a class="nav-link {{ 'active' if request.blueprint == 'recorrido' }}" href="{{ url_for('recorrido.index') }}"><i class="bi bi-signpost-split"></i> Mi recorrido</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if sec == 'equipo' and request.blueprint != 'recorrido' }}" href="{{ url_for('semana.index') }}"><i class="bi bi-people"></i> Equipo</a>{% endif %}
                 </li>
                 {% endif %}
                 {% endif %}
@@ -382,9 +385,7 @@
                 &mdash; {{ cfg.footer_texto }}
             {% endif %}
         </span>
-        {% if cfg.footer_contacto %}
-        <span class="text-end text-secondary">{{ cfg.footer_contacto }}</span>
-        {% endif %}
+        <span class="text-end">{% if cfg.footer_contacto %}{{ cfg.footer_contacto }} &middot; {% endif %}{{ cfg.app_version }}</span>
     </div>
 </footer>
 
@@ -398,8 +399,10 @@
     <div class="drawer-user"><i class="bi bi-person-circle me-1"></i>{{ current_user.visible }}</div>
 
     <div class="drawer-grid">
-        {% if current_user.is_admin() %}
+        {% if not es_cm %}
         <a class="drawer-cell" href="{{ url_for('semana.index') }}"><i class="bi bi-people-fill"></i>Equipo</a>
+        {% endif %}
+        {% if current_user.is_admin() %}
         <a class="drawer-cell" href="{{ url_for('estadisticas.index') }}"><i class="bi bi-bar-chart"></i>Estadísticas</a>
         <a class="drawer-cell" href="{{ url_for('stock.index') }}"><i class="bi bi-boxes"></i>Stock</a>
         <a class="drawer-cell" href="{{ url_for('products.listar_products') }}"><i class="bi bi-box-seam-fill"></i>Catálogo</a>

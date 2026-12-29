@@ -26,7 +26,7 @@
         </form>
     </div>
 
-    {% if not hay_equipos %}
+    {% if not hay_equipos and current_user.is_admin() %}
     <div class="alert alert-info">Todavía no hay equipos. <a href="{{ url_for('users.listar_usuarios') }}#equipos" class="alert-link">Crealos en Empleados</a> y elegí quién va en cada uno.</div>
     {% endif %}
 

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import tempfile
+import time
 from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify, Response, send_file, abort, current_app
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
@@ -118,17 +119,20 @@ def _run_restore_bg(sql_path, cmd, env):
         trae_tablas = re.search(rb"^CREATE TABLE ", sql_content, re.MULTILINE | re.IGNORECASE)
         # session_replication_role = replica evita errores por el orden de las claves foráneas.
         # Requiere superusuario (drPiscinas lo es en Docker).
+        # deadlock_timeout largo: si choca con una página que está leyendo, Postgres corta esa consulta y no la restauración.
         sql = (
+            b"SET deadlock_timeout = '10s';\n"
             b"SET session_replication_role = replica;\n"
             + (_DROP_ALL_SQL if trae_tablas else _TRUNCATE_ALL_SQL)
             + _sin_datos(sql_content)
             + b"\nSET session_replication_role = DEFAULT;\n"
         )
         estricto = cmd + ["-X", "-q", "-1", "-v", "ON_ERROR_STOP=1"]
-        for intento in range(3):
+        for intento in range(6):
             resultado = subprocess.run(estricto, input=sql, capture_output=True, env=env, timeout=600)
             if b"deadlock detected" not in resultado.stderr:
                 break
+            time.sleep(1)
         if resultado.returncode != 0:
             terminar("error", f"No se restauró nada, la base quedó como estaba. Motivo: {_primer_error(resultado.stderr)}")
             return

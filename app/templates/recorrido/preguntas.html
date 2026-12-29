@@ -32,5 +32,27 @@
         {{ campos() }}
         <button type="submit" class="btn btn-dark mt-3">Agregar</button>
     </div></form>
+
+    <h2 class="h5 fw-bold mb-1 mt-5" id="motivos" style="scroll-margin-top:90px;">Motivos de "No se pudo hacer"</h2>
+    <p class="text-muted">Son los botones que ve el empleado cuando no puede hacer una casa. Siempre puede escribir otro motivo a mano.</p>
+    <div class="card border-0 shadow-sm"><div class="card-body">
+        {% for m in motivos %}
+        <form method="POST" action="{{ url_for('recorrido.motivos') }}" class="d-flex gap-2 mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <input type="hidden" name="viejo" value="{{ m }}">
+            <input type="text" class="form-control" style="min-width:0;" name="nombre" value="{{ m }}" maxlength="60" required aria-label="Motivo {{ m }}">
+            <button type="submit" class="btn btn-dark">Guardar</button>
+            <button type="submit" class="btn btn-outline-danger" name="quitar" value="1" formnovalidate onclick="return confirm('¿Quitar este motivo? Las casas que ya lo tienen lo conservan.');" aria-label="Quitar {{ m }}"><i class="bi bi-trash"></i></button>
+        </form>
+        {% endfor %}
+        <form method="POST" action="{{ url_for('recorrido.motivos') }}" class="{{ 'border-top pt-3' if motivos }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <label class="form-label fw-semibold mb-1" for="motivoNuevo">Agregar otro</label>
+            <div class="d-flex flex-wrap gap-2">
+                <input type="text" class="form-control" style="flex:1 1 200px;" id="motivoNuevo" name="nombre" maxlength="60" required placeholder="Ej: Portón cerrado">
+                <button type="submit" class="btn btn-dark">Agregar</button>
+            </div>
+        </form>
+    </div></div>
 </div>
 {% endblock %}

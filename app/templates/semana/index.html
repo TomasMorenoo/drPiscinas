@@ -46,10 +46,11 @@
         </div>
         <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ hasta.strftime('%d/%m') }}</span>
     </div>
-    <a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark eqp-movil"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>
+    {% if current_user.is_admin() %}<a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark eqp-movil"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>{% endif %}
 </div>
 
 {% set abierto = dia.fecha >= hoy %}
+{% set edita = abierto and current_user.is_admin() %}
 <div id="semMain" data-fecha="{{ dia.fecha.isoformat() }}">
     <div class="sem-dias mb-4">
         {% for d in dias %}
@@ -74,10 +75,10 @@
     {% for uid in dia.faltaron if uid in nombres %}
     <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
         <span><strong>{{ nombres[uid] }}</strong> {{ 'no va' if abierto else 'faltó' }} el {{ dia.fecha.strftime('%d/%m') }}.</span>
-        {% if abierto %}<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-deshacer="{{ uid }}">Deshacer</button>{% endif %}
+        {% if edita %}<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-deshacer="{{ uid }}">Deshacer</button>{% endif %}
     </div>
     {% endfor %}
-    {% if abierto and grupos %}<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para cambiar el orden de cada empleado. Queda guardado para todas las semanas.</p>{% endif %}
+    {% if edita and grupos %}<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para cambiar el orden de cada empleado. Queda guardado para todas las semanas.</p>{% endif %}
 
     {% if grupos %}
     <div class="sem-cols {{ 'una' if grupos | length == 1 }}">
@@ -94,13 +95,13 @@
                         <small class="text-muted">{{ hechas }} de {{ total }}</small>
                     </div>
                     {% if g.id in dia.faltaron %}<span class="badge bg-danger">{{ 'Faltó' if dia.fecha < hoy else 'No va' }}</span>
-                    {% elif g.id is none %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark">Asignar</a>
+                    {% elif g.id is none %}{% if current_user.is_admin() %}<a href="{{ url_for('semana.casas') }}" class="btn btn-sm btn-outline-dark">Asignar</a>{% endif %}
                     {% elif hechas == total %}<span class="badge bg-success">Terminó</span>{% endif %}
-                    {% if abierto and g.id is not none and g.pendientes %}<button type="button" class="btn btn-sm btn-outline-danger text-nowrap" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}" data-ya="{{ 1 if g.id in dia.faltaron }}">{{ 'Repartir' if g.id in dia.faltaron else 'Faltó' if dia.fecha == hoy else 'No va' }}</button>{% endif %}
+                    {% if edita and g.id is not none and g.pendientes %}<button type="button" class="btn btn-sm btn-outline-danger text-nowrap" data-falto="{{ g.id }}" data-nombre="{{ g.nombre }}" data-n="{{ g.pendientes }}" data-ya="{{ 1 if g.id in dia.faltaron }}">{{ 'Repartir' if g.id in dia.faltaron else 'Faltó' if dia.fecha == hoy else 'No va' }}</button>{% endif %}
                 </div>
                 <div class="sem-barra" role="progressbar" aria-label="Avance de {{ g.nombre }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ hechas }}"><span style="width:{{ (hechas * 100 / total) | round | int }}%;background:{{ color }}"></span></div>
             </div>
-            {% set mueve = abierto and g.id is not none and g.id not in dia.faltaron and total > 1 %}
+            {% set mueve = edita and g.id is not none and g.id not in dia.faltaron and total > 1 %}
             <div class="sem-filas" {% if mueve %}data-orden="{{ g.id }}"{% endif %}>
             {% for i in g['items'] %}
             <div class="sem-casa {{ 'lista' if i.hecha }}" data-id="{{ i.casa.id }}">
@@ -128,7 +129,7 @@
     {% endif %}
 </div>
 
-<div class="modal fade" id="modalFalto" tabindex="-1">
+{% if current_user.is_admin() %}<div class="modal fade" id="modalFalto" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered"><form class="modal-content border-0 shadow" id="formFalto">
         <div class="modal-header"><h5 class="modal-title fw-bold" id="faltoTit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
         <div class="modal-body">
@@ -144,7 +145,7 @@
         <div class="modal-footer"><button type="submit" class="btn btn-dark w-100 py-2" value="repartir">Repartir casas</button>
             <button type="submit" class="btn btn-outline-dark w-100 py-2" value="libres" id="faltoLibres">Dejarlas libres para el que pueda</button></div>
     </form></div>
-</div>
+</div>{% endif %}
 
 <div class="position-fixed top-0 start-50 translate-middle-x p-3" style="z-index:2000;"><div class="toast border-0 text-white" id="semToast" role="status"><div class="toast-body fw-semibold"></div></div></div>
 
@@ -229,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    $('formFalto').addEventListener('submit', async ev => {
+    if ($('formFalto')) $('formFalto').addEventListener('submit', async ev => {
         ev.preventDefault();
         const libres = ev.submitter.value === 'libres';
         const van = libres ? [] : [...ev.target.querySelectorAll('[name=van]:checked')].map(i => +i.value);

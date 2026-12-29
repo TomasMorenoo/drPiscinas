@@ -79,7 +79,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     let datos = {{ datos | tojson }};
-    const MOTIVOS = ['No había nadie', 'Lluvia', 'Perro suelto'];
     const Cola = window.RecorridoCola;
     const $ = id => document.getElementById(id);
     const cuerpo = $('recCuerpo');
@@ -276,7 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function verMotivo() {
         cab(casa.nombre, 'No se pudo hacer', 'Elegí el motivo');
-        cuerpo.innerHTML = MOTIVOS.map(m => `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="motivo" data-m="${esc(m)}">${esc(m)}</button>`).join('') +
+        cuerpo.innerHTML = (datos.motivos || []).map(m => `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="motivo" data-m="${esc(m)}">${esc(m)}</button>`).join('') +
             `<label class="fw-bold mt-2 mb-1" for="otro">Otro motivo</label><input class="form-control form-control-lg mb-2" id="otro" maxlength="200" autocomplete="off">
             <button type="button" class="btn btn-dark grande mb-2" data-a="motivo">Guardar motivo</button>
             <button type="button" class="btn btn-link w-100" data-a="casa" data-id="${casa.id}">Volver</button>`;
@@ -388,7 +387,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function textoGuardar() {
         const b = $('btnGuardar');
         if (!b) return;
-        const falta = act.usa === null ? 'Respondé si cargaste productos' : act.usa && !cargados().length ? 'Cargá al menos un producto'
+        const falta = act.usa === null ? 'Respondé si bajaste productos' : act.usa && !cargados().length ? 'Cargá al menos un producto'
             : tipos().length && !act.quedo ? 'Respondé si dejaste algo andando' : Object.values(act.quedo || {}).some(h => !h) ? 'Poné cuándo hay que frenarlo' : '';
         b.disabled = guardando || !!falta;
         b.textContent = falta || 'Terminar esta casa';
@@ -454,7 +453,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const nota = act.sinFotos ? 'Te olvidaste de sacar las fotos.' : act.motorPropio ? 'Se usó motor propio, sin foto del motor.' : '';
         cuerpo.innerHTML = (nota ? `<div class="alert alert-warning py-2 d-flex align-items-center justify-content-between gap-2"><span>${nota}</span><button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-a="volverFotos">Sacar ${act.sinFotos ? 'fotos' : 'foto'}</button></div>` : '') +
             (act.inicio ? '' : `<label class="fw-bold mb-1" for="obs">Observaciones <span class="fw-normal text-muted">(opcional)</span></label>
-            <textarea class="form-control mb-3" id="obs" rows="2" maxlength="255">${esc(act.observaciones)}</textarea>`) + `<p class="fw-bold mb-2">¿Se cargaron productos?</p>
+            <textarea class="form-control mb-3" id="obs" rows="2" maxlength="255">${esc(act.observaciones)}</textarea>`) + `<p class="fw-bold mb-2">¿Se bajaron productos de la camioneta?</p>
             <div class="d-flex gap-2 mb-3">
                 <button type="button" class="btn grande ${act.usa === true ? 'btn-dark' : 'btn-outline-dark'}" data-a="si">Sí</button>
                 <button type="button" class="btn grande ${act.usa === false ? 'btn-dark' : 'btn-outline-dark'}" data-a="no">No</button>

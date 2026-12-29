@@ -6,7 +6,7 @@ from flask_wtf.csrf import generate_csrf
 from app import db
 from app.decorators import admin_required
 from app.models.pendiente import TipoPendiente
-from app.services import pendientes, recorrido as svc, semana
+from app.services import motivos as motivos_svc, pendientes, recorrido as svc, semana
 from app.utils import registrar_auditoria
 
 recorrido_bp = Blueprint("recorrido", __name__, url_prefix="/recorrido")
@@ -181,4 +181,24 @@ def preguntas(id=None):
         db.session.commit()
         flash("Guardado.", "success")
         return redirect(url_for("recorrido.preguntas"))
-    return render_template("recorrido/preguntas.html", tipos=pendientes.tipos())
+    return render_template("recorrido/preguntas.html", tipos=pendientes.tipos(), motivos=motivos_svc.lista())
+
+
+@recorrido_bp.route("/motivos", methods=["POST"])
+@login_required
+@admin_required
+def motivos():
+    viejo, quitar = request.form.get('viejo'), bool(request.form.get('quitar'))
+    try:
+        if quitar and not viejo:
+            raise semana.ErrorSemana("Ese motivo ya no está en la lista.")
+        nombre = motivos_svc.guardar(request.form.get('nombre'), viejo, quitar)
+    except semana.ErrorSemana as e:
+        db.session.rollback()
+        flash(str(e), "error")
+    else:
+        registrar_auditoria(current_user.username, 'MOTIVOS_RECORRIDO',
+                            f"Quitado: {viejo}" if quitar else f"{viejo} → {nombre}" if viejo else f"Agregado: {nombre}")
+        db.session.commit()
+        flash("Guardado.", "success")
+    return redirect(url_for("recorrido.preguntas") + "#motivos")
