@@ -31,6 +31,10 @@ _restore_state = {"status": "idle", "message": ""}  # idle | running | ok | erro
 _restore_lock = threading.Lock()
 
 
+def restaurando():
+    return _restore_state["status"] == "running"
+
+
 _RESET_SEQUENCES_SQL = b"""
 DO $$
 DECLARE r RECORD;

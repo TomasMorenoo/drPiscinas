@@ -54,11 +54,13 @@ def iniciar(app):
 
     def loop():
         from app import db
+        from app.routers.root_router import restaurando
         while True:
             try:
-                with app.app_context():
-                    correr_pendientes()
-                    db.session.remove()
+                if not restaurando():
+                    with app.app_context():
+                        correr_pendientes()
+                        db.session.remove()
             except Exception as e:
                 print(f"[tareas] error: {e}")
             time.sleep(max(5, 60 - datetime.now().second))

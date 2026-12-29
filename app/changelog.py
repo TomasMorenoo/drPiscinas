@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.30.0",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "Mientras se restaura un backup aparece una pantalla de carga para todos, y la app vuelve sola cuando termina."},
+        ],
+    },
+    {
         "version": "V2.29.0",
         "fecha": "29/12/2026",
         "items": [

@@ -41,6 +41,23 @@ def create_app():
     app.config["CACHE_TYPE"] = "SimpleCache"
     app.config["CACHE_DEFAULT_TIMEOUT"] = 300
 
+    # Va antes que todo y sin tocar la base: durante la restauración las tablas no existen.
+    @app.before_request
+    def pantalla_restaurando():
+        from flask import jsonify, make_response, request
+        from app.routers.root_router import restaurando
+        if request.path == '/restaurando':
+            r = jsonify(restaurando=restaurando())
+        elif not restaurando() or request.path.startswith('/static/'):
+            return None
+        elif 'text/html' in (request.headers.get('Accept') or ''):
+            r = make_response(app.jinja_env.get_template('errors/restaurando.html').render(enviaba=request.method != 'GET'), 503)
+        else:
+            r = make_response(jsonify(ok=False, error='restaurando', status='running',
+                                      mensaje='Se está restaurando un backup. Probá de nuevo en un minuto.'), 503)
+        r.headers['Cache-Control'] = 'no-store'
+        return r
+
     db.init_app(app)
     login_manager.init_app(app)
     limiter.init_app(app)

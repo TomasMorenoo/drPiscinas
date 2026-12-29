@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cargando datos | Dr. Piscinas</title>
+    <style>
+        body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: #212529; color: #f8f9fa; font-family: 'Segoe UI', system-ui, sans-serif; padding: 24px; box-sizing: border-box; }
+        main { max-width: 420px; width: 100%; text-align: center; }
+        img { height: 44px; max-width: 100%; object-fit: contain; margin-bottom: 36px; }
+        h1 { font-size: 1.6rem; margin: 0 0 10px; }
+        p { color: #ced4da; line-height: 1.5; margin: 0 0 14px; }
+        .barra { height: 6px; border-radius: 3px; background: #495057; overflow: hidden; margin: 28px 0; }
+        .barra span { display: block; height: 100%; width: 35%; border-radius: 3px; background: #0d6efd; animation: pasa 1.4s ease-in-out infinite; }
+        @keyframes pasa { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+        @media (prefers-reduced-motion: reduce) { .barra span { width: 100%; animation: none; } }
+        .ojo { background: #fff3cd; color: #664d03; border-radius: 8px; padding: 12px 14px; }
+    </style>
+</head>
+<body>
+<main>
+    <img src="/static/DRPiscinas2.png" alt="Dr. Piscinas">
+    <div role="status">
+        <h1>Estamos cargando los datos</h1>
+        <p>Se está restaurando un backup. Puede tardar un minuto. No hace falta que hagas nada: la app vuelve sola.</p>
+    </div>
+    <div class="barra" aria-hidden="true"><span></span></div>
+    {% if enviaba %}<p class="ojo">Lo último que quisiste guardar no se guardó. Cargalo de nuevo cuando la app vuelva.</p>{% endif %}
+</main>
+<script>
+    const enviaba = {{ enviaba | tojson }};
+    (function mirar() {
+        setTimeout(async () => {
+            try {
+                const r = await fetch('/restaurando', { cache: 'no-store' });
+                if (r.ok && !(await r.json()).restaurando) {
+                    if (enviaba) location.replace('/'); else location.reload();
+                    return;
+                }
+            } catch (e) {}
+            mirar();
+        }, 1500);
+    })();
+</script>
+</body>
+</html>
