@@ -117,9 +117,12 @@ def adelantar():
     def f(d):
         _hoy(d)
         de = datetime.strptime(d['de_fecha'], '%Y-%m-%d').date()
-        c = semana.adelantar(int(d['casa_id']), de, current_user)
-        registrar_auditoria(current_user.username, 'ADELANTAR_CASA', f"{c.nombre_formateado()}, del {de.strftime('%d/%m/%Y')} al {date.today().strftime('%d/%m/%Y')}")
-        return f"{c.nombre_formateado()} pasó a tu recorrido de hoy."
+        ids = d['casas'] if 'casas' in d else [d['casa_id']]
+        casas, no = semana.adelantar([int(i) for i in ids], de, current_user)
+        for c in casas:
+            registrar_auditoria(current_user.username, 'ADELANTAR_CASA', f"{c.nombre_formateado()}, del {de.strftime('%d/%m/%Y')} al {date.today().strftime('%d/%m/%Y')}")
+        aviso = (f"{casas[0].nombre_formateado()} pasó" if len(casas) == 1 else f"{len(casas)} casas pasaron") + " a tu recorrido de hoy."
+        return aviso + (f" {no} no se {'pudo' if no == 1 else 'pudieron'} pasar: ya no {'la' if no == 1 else 'las'} tenías ese día." if no else "")
     return _accion(f)
 
 

@@ -1,5 +1,6 @@
 """Equipos y sus números: casas hechas, tiempos, las que no se pudieron y las ayudas."""
 from datetime import date
+from sqlalchemy.orm import contains_eager
 from app import db
 from app.models.acompanante import Acompanante
 from app.models.asignacion import Reemplazo
@@ -9,6 +10,8 @@ from app.models.parada import Parada
 from app.models.user import User
 from app.models.visit import Visit
 from app.services import rotacion, semana
+
+MINIMO = 5 * 60
 
 
 class ErrorEquipo(Exception):
@@ -72,7 +75,19 @@ def periodo(anio, mes=None):
 
 
 def _cero():
-    return {'casas': 0, 'medidas': 0, 'segundos': 0, 'no_se_pudo': 0, 'ayudas': 0}
+    return {'casas': 0, 'medidas': 0, 'segundos': 0, 'no_se_pudo': 0, 'olvidos': 0, 'ayudas': 0}
+
+
+def _olvidadas(desde, hasta):
+    """{(equipo_id, user_id): [visita]} de las que se cargaron al final: marcadas sin fotos o con menos de MINIMO."""
+    out = {}
+    q = Parada.query.join(Parada.visit).options(contains_eager(Parada.visit).joinedload(Visit.casa)).filter(
+        Parada.fecha >= desde, Parada.fecha < hasta, db.or_(Parada.sin_fotos, Parada.segundos < MINIMO))
+    for p in q.order_by(Parada.fecha.desc(), Parada.id.desc()):
+        out.setdefault((p.equipo_id, p.user_id), []).append(
+            {'visit_id': p.visit_id, 'casa': p.visit.casa.nombre_formateado(), 'fecha': p.fecha,
+             'que': 'sin fotos' if p.sin_fotos else 'menos de 1 min' if p.segundos < 60 else f"{p.segundos // 60} min"})
+    return out
 
 
 def estadisticas(desde, hasta):
@@ -97,17 +112,21 @@ def estadisticas(desde, hasta):
         sumar(eq, uid, ayudas=ayudas)
     base = db.session.query(Parada.equipo_id, Parada.user_id, db.func.count(Parada.id), db.func.sum(Parada.segundos)).filter(
         Parada.fecha >= desde, Parada.fecha < hasta).group_by(Parada.equipo_id, Parada.user_id)
-    for eq, uid, medidas, segundos in base.filter(Parada.visit_id.isnot(None), Parada.segundos.isnot(None)):
+    for eq, uid, medidas, segundos in base.filter(Parada.visit_id.isnot(None), Parada.segundos >= MINIMO):
         sumar(eq, uid, medidas=medidas, segundos=segundos)
     for eq, uid, veces, _ in base.filter(Parada.estado == 'no_se_pudo'):
         sumar(eq, uid, no_se_pudo=veces)
+    olvidadas = _olvidadas(desde, hasta)
+    for (eq, uid), vs in olvidadas.items():
+        sumar(eq, uid, olvidos=len(vs))
 
     repetidas = {}
     vistas = set()
     for vid, uid, eq, eq_visita, segundos in db.session.query(
             Visit.id, Acompanante.user_id, Acompanante.equipo_id, Visit.equipo_id, Parada.segundos).join(
             Acompanante, Acompanante.visit_id == Visit.id).outerjoin(Parada, Parada.visit_id == Visit.id).filter(en_fecha):
-        suma = {'casas': 1, 'medidas': int(segundos is not None), 'segundos': segundos or 0}
+        mide = segundos is not None and segundos >= MINIMO
+        suma = {'casas': 1, 'medidas': int(mide), 'segundos': segundos if mide else 0}
         sumar(eq, uid, **suma)
         if eq == eq_visita or (vid, eq) in vistas:
             r = repetidas.setdefault(eq, _cero())
@@ -133,7 +152,7 @@ def estadisticas(desde, hasta):
         e = equipos.get(eq)
         out.append({'id': eq, 'nombre': e.nombre if e else 'Sin equipo', 'archivado': bool(e and not e.activo),
                     **_tiempos(total),
-                    'empleados': sorted(({'nombre': nombres.get(u, 'Usuario borrado'), **_tiempos(f)} for u, f in filas.items()),
+                    'empleados': sorted(({'nombre': nombres.get(u, 'Usuario borrado'), 'olvidadas': olvidadas.get((eq, u), []), **_tiempos(f)} for u, f in filas.items()),
                                         key=lambda x: (-x['casas'], x['nombre']))})
     return sorted(out, key=lambda x: (x['id'] is None, -x['casas'], x['nombre']))
 

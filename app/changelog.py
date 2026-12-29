@@ -5,6 +5,21 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.27.0",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "Adelantar casas es más rápido: marcás todas las que querés de otro día y pasan juntas a tu recorrido de hoy."},
+            {"texto": "En los productos de la visita queda un solo − y +: se sacaron las flechitas repetidas dentro del número."},
+            {"texto": "Si dejás la pileta llenando o vaciando, ahora elegís 10, 15 o 30 minutos, 1 hora o un tiempo personalizado."},
+            {"texto": "También podés elegir que te avise cuando termines el barrio: la notificación suena al hacer la última casa que te queda ahí."},
+            {"texto": "La semana se muestra de lunes a viernes. Sábado y domingo aparecen solo si ese día hay casas."},
+            {"texto": "Podés sacar más de una foto del motor: después de cada una, tocá \"Usar y sacar otra del motor\"."},
+            {"texto": "Si usaste motor propio, marcalo en el paso de la foto del motor y no te la pide."},
+            {"texto": "Si te olvidaste de sacar las fotos, tocá \"Me olvidé de sacar las fotos\" y podés guardar la visita igual."},
+            {"texto": "En Números, las visitas de menos de 5 minutos ya no bajan el promedio. Aparecen en la columna Olvidos: tocá el número para ver cuáles son.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.26.0",
         "fecha": "28/12/2026",
         "items": [

@@ -26,6 +26,8 @@ class Parada(db.Model):
     cierre = db.Column(db.DateTime, nullable=False)
     segundos = db.Column(db.Integer, nullable=True)
     sin_senal = db.Column(db.Boolean, nullable=False, default=False)
+    motor_propio = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
+    sin_fotos = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
     subida_en = db.Column(db.DateTime, nullable=False)
 
     visit = db.relationship("Visit", backref=db.backref("parada", uselist=False, passive_deletes=True))

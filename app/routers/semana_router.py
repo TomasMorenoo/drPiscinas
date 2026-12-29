@@ -21,13 +21,13 @@ def index():
     if sel not in range(7):
         sel = 0 if prox else hoy.weekday()
 
-    dias = svc.semana(lunes)
-    dia = dias[sel]
+    dias = [d for d in svc.semana(lunes) if d['dia'] < 5 or d['total']]
+    dia = next((d for d in dias if d['dia'] == sel), dias[-1])
     gente = svc.personas()
 
     return render_template(
-        "semana/index.html", dias=dias, dia=dia, sel=sel, prox=prox, hoy=hoy, lunes=lunes, gente=gente,
-        domingo=lunes + timedelta(days=6), grupos=_grupos(dia, gente), nombres={p.id: p.visible for p in gente},
+        "semana/index.html", dias=dias, dia=dia, sel=dia['dia'], prox=prox, hoy=hoy, lunes=lunes, gente=gente,
+        hasta=dias[-1]['fecha'], grupos=_grupos(dia, gente), nombres={p.id: p.visible for p in gente},
         colores=svc.colores(), iniciales=svc.iniciales,
     )
 

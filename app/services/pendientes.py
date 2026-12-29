@@ -38,14 +38,22 @@ def cuando(d):
     return f"{dia}a la{'' if d.hour == 1 else 's'} {d.strftime('%H:%M')}"
 
 
+def _hasta(p):
+    return f"al terminar {p.casa.country.nombre}" if p.por_zona else cuando(p.hasta)
+
+
 def _abiertos():
     return Pendiente.query.filter(Pendiente.cerrado_en.is_(None)).order_by(Pendiente.hasta, Pendiente.id)
 
 
 def dejar(casa, user, visit, lista, desde):
-    """lista: [(tipo_id, hasta)]. Si eso ya estaba abierto en la casa, se actualiza. No hace commit."""
+    """lista: [(tipo_id, hasta, por_zona)]. Con por_zona se frena al terminar el barrio y hasta es el cierre del día, por si no lo termina.
+    Si eso ya estaba abierto en la casa, se actualiza. No hace commit."""
     out = []
-    for tipo_id, hasta in lista:
+    for tipo_id, hasta, por_zona in lista:
+        if por_zona:
+            hora = semana.hora_cierre()
+            hasta = datetime.combine(desde.date(), time(hora) if hora < 24 else time(23, 59))
         tipo = db.session.get(TipoPendiente, tipo_id)
         if not tipo:
             raise ValueError("tipo")
@@ -54,10 +62,10 @@ def dejar(casa, user, visit, lista, desde):
         if not p:
             p = Pendiente(casa_id=casa.id, tipo_id=tipo.id)
             db.session.add(p)
-        p.user_id, p.visit_id, p.desde, p.hasta = user.id, visit.id, desde, hasta
+        p.user_id, p.visit_id, p.desde, p.hasta, p.por_zona = user.id, visit.id, desde, hasta, por_zona
         p.avisado = hasta <= ahora()
         registrar_auditoria(user.username, 'QUEDO_ANDANDO',
-                            f"{casa.nombre_formateado()} — {tipo.nombre}, hasta el {hasta.strftime('%d/%m/%Y %H:%M')}")
+                            f"{casa.nombre_formateado()} — {tipo.nombre}, {'hasta terminar ' + casa.country.nombre if por_zona else 'hasta el ' + hasta.strftime('%d/%m/%Y %H:%M')}")
         out.append(p)
     db.session.flush()
     return out
@@ -80,7 +88,7 @@ def frenar(pid, user):
 def lista():
     hora = ahora()
     return [{'id': p.id, 'casa_id': p.casa_id, 'casa': p.casa.nombre_formateado(), 'nombre': p.tipo.nombre, 'corte': p.tipo.corte,
-             'quien': p.user.visible if p.user else 'otro', 'desde': cuando(p.desde), 'hasta': cuando(p.hasta),
+             'quien': p.user.visible if p.user else 'otro', 'desde': cuando(p.desde), 'hasta': _hasta(p),
              'vencido': p.hasta <= hora} for p in _abiertos()]
 
 
@@ -92,13 +100,33 @@ def _push(titulo, cuerpo, user_ids=(), admins=True):
 def _texto(p):
     quien = p.user.visible if p.user else 'otro'
     falta = 'Había' if p.hasta <= ahora() else 'Hay'
-    return f"Lo dejó {quien} {cuando(p.desde)}. {falta} que frenarlo {cuando(p.hasta)}."
+    return f"Lo dejó {quien} {cuando(p.desde)}. {falta} que frenarlo {_hasta(p)}."
 
 
 def avisar_nuevos(nuevos):
     """Al dejarlo, avisa al administrador. Si subió tarde y ya pasó la hora, también al empleado."""
     for p in nuevos:
         _push(f"{p.casa.nombre_formateado()}: {p.tipo.nombre}", _texto(p), [p.user_id] if p.avisado and p.user_id else ())
+
+
+def avisar_zonas():
+    """Lo que se frena al terminar el barrio: avisa cuando al empleado no le queda ninguna casa ahí ese día."""
+    ps = _abiertos().filter(Pendiente.por_zona, ~Pendiente.avisado).with_for_update(skip_locked=True).all()
+    if not ps:
+        return 0
+    hora = ahora()
+    faltan = {(i['user_id'], i['casa'].country_id) for i in semana.del_dia(hora.date())['items']
+              if i['user_id'] and not (i['hecha'] or i['motivo'] or i['libre'])}
+    listos = [p for p in ps if p.desde.date() < hora.date() or (p.user_id, p.casa.country_id) not in faltan]
+    for p in listos:
+        p.avisado, p.hasta = True, min(p.hasta, hora)
+    avisos = [(f"{p.casa.nombre_formateado()}: hay que frenarlo",
+               f"Se terminó {p.casa.country.nombre}. {p.tipo.nombre}, lo dejó {p.user.visible if p.user else 'otro'} {cuando(p.desde)}.",
+               (p.user_id,) if p.user_id else ()) for p in listos]
+    db.session.commit()
+    for a in avisos:
+        _push(*a)
+    return len(avisos)
 
 
 def _sin_frenar(abiertos, corte):

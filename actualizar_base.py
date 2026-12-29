@@ -329,6 +329,8 @@ def migrar_base_de_datos():
                 subida_en TIMESTAMP NOT NULL
             );
         """)
+        _run("ALTER TABLE paradas ADD COLUMN IF NOT EXISTS motor_propio BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("ALTER TABLE paradas ADD COLUMN IF NOT EXISTS sin_fotos BOOLEAN NOT NULL DEFAULT FALSE;")
         _run("CREATE INDEX IF NOT EXISTS idx_parada_fecha ON paradas(fecha);")
         _run("CREATE INDEX IF NOT EXISTS idx_parada_casa ON paradas(casa_id);")
 
@@ -459,6 +461,7 @@ def migrar_base_de_datos():
                 cerrado_por_id INTEGER REFERENCES users(id) ON DELETE SET NULL
             );
         """)
+        _run("ALTER TABLE pendientes ADD COLUMN IF NOT EXISTS por_zona BOOLEAN NOT NULL DEFAULT FALSE;")
         _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_pendiente_abierto ON pendientes (casa_id, tipo_id) WHERE cerrado_en IS NULL;")
         _run("CREATE INDEX IF NOT EXISTS idx_pendiente_visit ON pendientes (visit_id);")
 

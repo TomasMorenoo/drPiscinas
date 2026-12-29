@@ -310,27 +310,36 @@ def agarrar(casa_id, user, de):
     return item['casa']
 
 
-def adelantar(casa_id, de_fecha, user):
-    """Suma al recorrido de hoy una casa suya de los próximos días. Si hoy no se hace, vuelve sola a su día."""
+def adelantar(casa_ids, de_fecha, user):
+    """Suma al final del recorrido de hoy casas suyas de un día próximo. La que hoy no se hace vuelve sola a su día.
+    Devuelve (casas que pasaron, cuántas ya no se podían)."""
     hoy = date.today()
     _persona(user.id)
     if not hoy < de_fecha <= hoy + timedelta(days=DIAS_ADELANTO):
         raise ErrorSemana(f"Solo podés adelantar casas de los próximos {DIAS_ADELANTO} días.")
-    db.session.query(Casa.id).filter_by(id=casa_id).with_for_update().first()
+    ids = set(casa_ids)
+    if not ids:
+        raise ErrorSemana("Elegí al menos una casa.")
+    db.session.query(Casa.id).filter(Casa.id.in_(ids)).order_by(Casa.id).with_for_update().all()
     dia = del_dia(hoy)
     if user.id in dia['faltaron']:
         raise ErrorSemana("Avisaste que hoy no vas. Primero tocá \"Al final voy\".")
-    if any(i['casa'].id == casa_id for i in dia['items']):
-        raise ErrorSemana("Esa casa ya está en el recorrido de hoy.")
-    item = next((i for i in del_dia(de_fecha)['items'] if i['casa'].id == casa_id), None)
-    if not item or item['user_id'] != user.id or item['hecha']:
-        raise ErrorSemana("Esa casa ya no la tenés ese día.")
-    p = Pase.query.filter_by(casa_id=casa_id, a_fecha=hoy).first() or Pase(casa_id=casa_id, a_fecha=hoy)
-    p.de_fecha, p.orden = de_fecha, None
-    db.session.add(p)
-    Reemplazo.query.filter_by(casa_id=casa_id, fecha=hoy).delete(synchronize_session=False)
-    _mover(item, hoy, user.id)
-    return item['casa']
+    de_hoy = {i['casa'].id for i in dia['items']}
+    if ids <= de_hoy:
+        raise ErrorSemana("Esa casa ya está en el recorrido de hoy." if len(ids) == 1 else "Esas casas ya están en el recorrido de hoy.")
+    items = [i for i in del_dia(de_fecha)['items'] if i['casa'].id in ids - de_hoy and i['user_id'] == user.id and not i['hecha']]
+    if not items:
+        raise ErrorSemana("Esa casa ya no la tenés ese día." if len(ids) == 1 else "Esas casas ya no las tenés ese día.")
+    for item in items:
+        casa_id = item['casa'].id
+        p = Pase.query.filter_by(casa_id=casa_id, a_fecha=hoy).first() or Pase(casa_id=casa_id, a_fecha=hoy)
+        p.de_fecha, p.orden = de_fecha, None
+        db.session.add(p)
+        Reemplazo.query.filter_by(casa_id=casa_id, fecha=hoy).delete(synchronize_session=False)
+        _mover(item, hoy, user.id)
+    casas = [i['casa'] for i in items]
+    ordenar_dia(hoy, user.id, [i['casa'].id for i in dia['items'] if i['user_id'] == user.id] + [c.id for c in casas])
+    return casas, len(ids) - len(casas)
 
 
 def _volver(item, fecha):

@@ -34,6 +34,7 @@ def correr_pendientes():
             db.session.rollback()
             print(f"[tareas] casas sin hacer: {e}")
         try:
+            pendientes.avisar_zonas()
             pendientes.avisar()
         except Exception as e:
             db.session.rollback()

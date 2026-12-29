@@ -128,6 +128,8 @@
                     </form>
 
                     <p class="text-muted small mb-2">Las fotos se borran a los 30 días de subidas.</p>
+                    {% if visit.parada and visit.parada.sin_fotos %}<p class="mb-2"><i class="bi bi-camera-video-off me-1"></i>El empleado marcó que se olvidó de sacar las fotos.</p>{% endif %}
+                    {% if visit.parada and visit.parada.motor_propio %}<p class="mb-2"><i class="bi bi-gear me-1"></i>Se usó motor propio, no lleva foto del motor.</p>{% endif %}
                     {% if visit.media %}
                     <div class="row g-2">
                         {% for m in visit.media %}

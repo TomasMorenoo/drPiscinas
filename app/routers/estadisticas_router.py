@@ -196,5 +196,5 @@ def equipos():
     if mes not in range(13):
         mes = hoy.month
     lista = svc.estadisticas(*svc.periodo(anio, mes or None))
-    return render_template("estadisticas/equipos.html", equipos=lista, anio=anio, mes=mes, anios=anios,
+    return render_template("estadisticas/equipos.html", equipos=lista, minimo=svc.MINIMO // 60, anio=anio, mes=mes, anios=anios,
                            maximo=max([e['casas'] for e in lista] + [1]), hay_equipos=any(e['id'] for e in lista))

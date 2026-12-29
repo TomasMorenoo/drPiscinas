@@ -17,7 +17,7 @@ from app.utils import registrar_auditoria
 TZ_AR = timezone(timedelta(hours=-3))
 DIAS_FOTOS = 30
 DIAS_ATRASO = 7
-MOMENTOS = ('antes', 'despues', 'motor')
+MOMENTOS = ('antes', 'despues', 'motor', 'motor2', 'motor3', 'motor4', 'motor5')
 PRINCIPALES = ('pastilla de cloro', 'pastillas de cloro', 'cloro', 'clarificador', 'granulado', 'boya')
 
 
@@ -87,7 +87,7 @@ def datos(user):
         'cierra': semana.hora_cierre(),
         'dia': semana.DIAS[date.today().weekday()],
         'proximos': proximos(user),
-        'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(),
+        'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'zona': i['casa'].country.nombre,
                    'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
                    'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'],
                    'de': nombres.get(i['de_user_id']) if i['cambio'] else None,
@@ -112,8 +112,8 @@ def _ruta(visit_id, filename=''):
 
 
 def guardar(d, fotos, user):
-    """fotos: {'antes': bytes, 'despues': bytes, 'motor': bytes}. Devuelve (parada, nueva).
-    El motor puede faltar: son visitas que quedaron en cola antes de que se pidiera."""
+    """fotos: {momento de MOMENTOS: bytes}. Devuelve (parada, nueva). El motor puede faltar.
+    Con sin_fotos el empleado se olvidó de sacarlas: entran las que haya y no se mide el tiempo."""
     uid = str(_uuid.UUID(str(d['uuid'])))
     previa = Parada.query.filter_by(uuid=uid).first()
     if previa:
@@ -144,16 +144,21 @@ def guardar(d, fotos, user):
             registrar_auditoria(user.username, 'VISITA_NO_REALIZADA',
                                 f"{casa.nombre_formateado()} — {fecha.strftime('%d/%m/%Y')}: {p.motivo}")
         elif d['estado'] == 'hecha':
-            if any(not (fotos.get(m) or b'').startswith(b'\xff\xd8') for m in {'antes', 'despues', *fotos}):
+            p.sin_fotos, p.motor_propio = bool(d.get('sin_fotos')), bool(d.get('motor_propio'))
+            pedidas = set() if p.sin_fotos else {'antes', 'despues'}
+            if any(not (fotos.get(m) or b'').startswith(b'\xff\xd8') for m in {*pedidas, *fotos}):
                 raise ErrorRecorrido("Faltan las fotos de la visita.")
-            if not p.inicio or not p.fin:
+            if not p.fin or not (p.inicio or p.sin_fotos):
                 raise ErrorRecorrido("Faltan los horarios de la visita.")
-            p.segundos = max(0, int((p.fin - p.inicio).total_seconds()))
+            p.segundos = None if p.sin_fotos else max(0, int((p.fin - p.inicio).total_seconds()))
             visit, doble = _crear_visita(d, casa, fecha, user)
             p.visit_id = visit.id
+            if p.sin_fotos:
+                registrar_auditoria(user.username, 'VISITA_SIN_FOTOS', f"{casa.nombre_formateado()} — {fecha.strftime('%d/%m/%Y')}: se olvidó de sacar las fotos")
             acompanantes.guardar(visit, d.get('con') or [])
             db.session.add(p)
-            quedaron = pendientes.dejar(casa, user, visit, [(int(q['tipo']), _hora(q['hasta'])) for q in d.get('quedo') or []], p.fin)
+            quedaron = pendientes.dejar(casa, user, visit, [
+                (int(q['tipo']), None if q.get('zona') else _hora(q['hasta']), bool(q.get('zona'))) for q in d.get('quedo') or []], p.fin)
             os.makedirs(_ruta(visit.id), exist_ok=True)
             for momento in (m for m in MOMENTOS if m in fotos):
                 nombre = f"{_uuid.uuid4().hex}.jpg"
@@ -161,7 +166,7 @@ def guardar(d, fotos, user):
                 with open(escritos[-1], 'wb') as f:
                     f.write(fotos[momento])
                 db.session.add(VisitMedia(visit_id=visit.id, filename=nombre, tipo='foto',
-                                          subido_por=user.username, momento=momento))
+                                          subido_por=user.username, momento=momento.rstrip('2345')))
         else:
             raise ErrorRecorrido("Estado inválido.")
         semana.terminar(casa.id, user.id)
@@ -204,6 +209,7 @@ def _avisar(p, casa, doble, quedaron=()):
     from app.push_utils import enviar_push_novedades
     try:
         pendientes.avisar_nuevos(quedaron)
+        pendientes.avisar_zonas()
         if doble:
             enviar_push_novedades(f"⚠️ Doble visita: {casa.nombre_formateado()}", "Cargada desde el recorrido.")
         if p.visit and p.visit.observaciones:

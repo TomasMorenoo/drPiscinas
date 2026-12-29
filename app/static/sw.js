@@ -1,5 +1,5 @@
-const CACHE_STATIC = 'drp-static-v10';
-const CACHE_PAGES  = 'drp-pages-v10';
+const CACHE_STATIC = 'drp-static-v11';
+const CACHE_PAGES  = 'drp-pages-v11';
 const CACHE_FOTOS  = 'drp-fotos';
 const FOTOS_MS  = 30 * 864e5;
 const FOTOS_MAX = 300;

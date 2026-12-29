@@ -1,7 +1,7 @@
 {% extends "semana/_equipo.html" %}
 {% block cuerpo %}
 <style>
-    .sem-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+    .sem-dias { display: grid; grid-template-columns: repeat({{ dias | length }}, 1fr); gap: 8px; }
     .sem-dia { background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 12px 8px; text-align: center; color: #212529; }
     .sem-dia:hover { border-color: #868e96; }
     .sem-dia .n { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
@@ -44,7 +44,7 @@
             <a href="{{ url_for('semana.index') }}" class="btn btn-sm {{ 'btn-outline-dark' if prox else 'btn-dark' }}">Esta semana</a>
             <a href="{{ url_for('semana.index', prox=1) }}" class="btn btn-sm {{ 'btn-dark' if prox else 'btn-outline-dark' }}">Próxima</a>
         </div>
-        <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ domingo.strftime('%d/%m') }}</span>
+        <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ hasta.strftime('%d/%m') }}</span>
     </div>
     <a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark eqp-movil"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>
 </div>

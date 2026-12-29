@@ -20,7 +20,7 @@
     #recLista .casa.volando { position: relative; z-index: 2; transition: none; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
     #rec .lista .num { background: #198754; }
     #rec .num + .abrir { padding-left: 12px; }
-    #rec .dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+    #rec .dias { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
     #rec .dias button { border: 1px solid #dee2e6; background: #fff; border-radius: 10px; padding: 7px 0; line-height: 1.25; color: #212529; }
     #rec .dias button b { display: block; font-size: 1.2rem; }
     #rec .dias button small { color: #6c757d; }
@@ -29,12 +29,22 @@
     #rec .opciones { display: flex; gap: 8px; }
     #rec .opciones .btn { flex: 1 1 0; padding: 12px 4px; font-weight: 600; border-radius: 10px; }
     #rec .casa.lista { opacity: .75; }
+    #rec .casa.elegida { border-color: #0d6efd; background: #eef4ff; }
+    #rec .casa .marca { font-size: 1.5rem; line-height: 1; color: #adb5bd; margin-left: 14px; flex-shrink: 0; }
+    #rec .casa.elegida .marca { color: #0d6efd; }
+    #rec .casa button.fila { flex: 1; min-width: 0; display: flex; align-items: center; background: none; border: 0; padding: 0; text-align: left; }
+    #rec .casa .fila .abrir { padding-left: 12px; }
+    #rec .pasar { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 5; margin-top: 12px; }
+    @media (min-width: 1024px) { #rec .pasar { bottom: 16px; } }
     #rec .anda { background: #fff; border: 2px solid #ffc107; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
     #rec .anda.venc { border-color: #dc3545; }
     #rec .horas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    #rec .horas .btn { padding: 10px 2px; font-weight: 600; }
+    #rec .horas .otro { grid-column: 1 / -1; }
+    #rec .horas .otro small { display: block; font-weight: 400; }
     #rec .casa.lista .abrir { cursor: default; }
     #rec .info { background: #fff3cd; border-radius: 10px; padding: 12px 16px; white-space: pre-line; }
-    #rec .cam { background: #000; border-radius: 12px; overflow: hidden; width: 100%; height: 58vh; display: flex; align-items: center; justify-content: center; color: #fff; text-align: center; }
+    #rec .cam { background: #000; border-radius: 12px; overflow: hidden; width: 100%; height: 44vh; display: flex; align-items: center; justify-content: center; color: #fff; text-align: center; }
     #rec .cam video, #rec .cam img { width: 100%; height: 100%; object-fit: contain; }
     #rec .reloj { font-size: 3.6rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; line-height: 1.2; }
     #rec .prod { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #dee2e6; border-radius: 10px; padding: 8px 8px 8px 14px; margin-bottom: 8px; }
@@ -42,7 +52,8 @@
     #rec .prod .nom { flex: 1; min-width: 0; font-weight: 600; }
     #rec .prod .nom small { font-weight: 400; color: #6c757d; }
     #rec .prod button { width: 44px; height: 44px; font-size: 1.3rem; line-height: 1; }
-    #rec .prod input { width: 62px; height: 44px; text-align: center; font-weight: 700; }
+    #rec .prod input { width: 62px; height: 44px; text-align: center; font-weight: 700; appearance: textfield; -moz-appearance: textfield; }
+    #rec .prod input::-webkit-inner-spin-button, #rec .prod input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 </style>
 
 <div id="rec">
@@ -76,7 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 
-    let paso = 'lista', casa = null, act = null, cola = [], captura = null, stream = null, reloj = null, guardando = false, diaSel = null, hecho = '', arrastrando = false, ordenando = false;
+    let paso = 'lista', casa = null, act = null, cola = [], captura = null, stream = null, reloj = null, guardando = false, diaSel = null, hecho = '', arrastrando = false, ordenando = false, elegidas = new Set();
 
     const nuevoId = () => crypto.randomUUID ? crypto.randomUUID()
         : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
@@ -194,23 +205,28 @@ document.addEventListener('DOMContentLoaded', () => {
         <button type="button" class="btn btn-dark w-100 py-2 mt-2" data-a="frenar" data-id="${p.id}">${esc(p.corte)}</button></div>`).join('');
 
     const proximos = () => datos.proximos || [];
+    const finde = f => new Date(f + 'T12:00').getDay() % 6 === 0;
     const tira = () => {
         if (!datos.dia) return '';
         const chip = (f, nombre, abajo, n) => `<button type="button" data-a="dia" data-f="${f}" aria-pressed="${f === (paso === 'dia' ? diaSel : datos.fecha)}" aria-label="${esc(nombre)}, ${plural(n, 'casa')}">${esc(nombre.slice(0, 3))}<b>${n}</b><small>${abajo}</small></button>`;
-        return `<div class="dias mb-3">${chip(datos.fecha, datos.dia, 'Hoy', datos.casas.length)}${proximos().map(d => chip(d.fecha, d.nombre, d.corta, d.casas.length)).join('')}</div>`;
+        return `<div class="dias mb-3">${chip(datos.fecha, datos.dia, 'Hoy', datos.casas.length)}${proximos().filter(d => d.casas.length || !finde(d.fecha)).map(d => chip(d.fecha, d.nombre, d.corta, d.casas.length)).join('')}</div>`;
     };
 
     function verDia() {
         const d = proximos().find(x => x.fecha === diaSel);
         if (!d || datos.fecha !== hoyLocal()) { paso = 'lista'; verLista(); return; }
-        const puede = !cerrado() && !datos.falta && d.casas.some(c => !c.hecha);
+        const libres = d.casas.filter(c => !c.hecha), puede = !cerrado() && !datos.falta && libres.length > 0;
+        elegidas = new Set(puede ? libres.filter(c => elegidas.has(c.id)).map(c => c.id) : []);
         cab('Tus próximos días', `${d.nombre} ${d.corta}`, d.casas.length ? plural(d.casas.length, 'casa') : 'No tenés casas ese día');
-        cuerpo.innerHTML = tira() + (hecho ? `<div class="alert alert-success" role="status">${esc(hecho)}</div>` : '') +
-            (puede ? '<p class="text-muted small mb-2">Tocá Adelantar para hacerla hoy. Si al final no la hacés, vuelve sola a su día.</p>' : '') +
+        cuerpo.innerHTML = tira() +
+            (puede ? `<div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="text-muted small">Marcá las que querés hacer hoy. Las que no hagas vuelven solas a su día.</span><button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-a="todas">${elegidas.size === libres.length ? 'Ninguna' : 'Todas'}</button></div>` : '') +
             (d.casas.length > 1 ? `<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para ordenar. Queda guardado para los ${d.nombre.toLowerCase()}${/s$/.test(d.nombre) ? '' : 's'}.</p>` : '') +
-            '<div id="recLista">' + enOrden(d.casas, d.fecha).map((c, n) => `<div class="casa ${c.hecha ? 'lista' : ''}" data-id="${c.id}"><span class="num">${n + 1}</span><span class="abrir">${esc(c.nombre)}</span>
-                ${c.hecha ? '<span class="badge bg-success me-3">Hecha</span>' : puede ? `<button type="button" class="btn btn-dark me-2" data-a="adelantar" data-id="${c.id}">Adelantar</button>` : ''}${d.casas.length > 1 && !c.hecha ? MOVER : ''}</div>`).join('') +
-            '</div><button type="button" class="btn btn-link w-100 mt-2" data-a="lista">Volver a hoy</button>';
+            '<div id="recLista">' + enOrden(d.casas, d.fecha).map((c, n) => `<div class="casa ${c.hecha ? 'lista' : elegidas.has(c.id) ? 'elegida' : ''}" data-id="${c.id}">
+                ${puede && !c.hecha ? `<button type="button" class="fila" data-a="elegir" data-id="${c.id}" role="checkbox" aria-checked="${elegidas.has(c.id)}"><i class="marca bi bi-${elegidas.has(c.id) ? 'check-square-fill' : 'square'}"></i><span class="abrir">${n + 1}. ${esc(c.nombre)}</span></button>`
+                    : `<span class="num">${n + 1}</span><span class="abrir">${esc(c.nombre)}</span>`}
+                ${c.hecha ? '<span class="badge bg-success me-3">Hecha</span>' : ''}${d.casas.length > 1 && !c.hecha ? MOVER : ''}</div>`).join('') +
+            '</div>' + (elegidas.size ? `<div class="pasar"><button type="button" class="btn btn-dark grande shadow" data-a="adelantar">Pasar ${plural(elegidas.size, 'casa')} a hoy</button></div>` : '') +
+            '<button type="button" class="btn btn-link w-100 mt-2" data-a="lista">Volver a hoy</button>';
         arrastrable(d.fecha);
     }
 
@@ -235,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="num">${c.hecha ? '<i class="bi bi-check-lg"></i>' : c.num}</span>
             <button type="button" class="abrir" ${c.hecha || cerro ? 'disabled' : `data-a="casa" data-id="${c.id}"`}>${esc(c.nombre)}${c.motivo && !c.hecha ? `<small class="text-danger">No se pudo: ${esc(c.motivo)}</small>` : ''}${c.de ? `<small>En lugar de ${esc(c.de)}</small>` : c.tomada ? '<small>La agarraste hoy</small>' : ''}${c.adelantada ? `<small>Adelantada del ${esc(c.adelantada)}</small>` : ''}${c.viene_de ? `<small>Quedó del ${esc(c.viene_de)}</small>` : ''}${c.minutos ? `<small>${c.minutos} min</small>` : ''}</button>
             ${c.hecha ? `<span class="badge ${c.subiendo ? 'bg-secondary' : 'bg-success'} me-3">${c.subiendo ? 'Falta subir' : 'Hecha'}</span>` : mueve ? MOVER : ''}</div>`;
-        cuerpo.innerHTML = tira() + andando() + cartel +
+        cuerpo.innerHTML = tira() + (hecho ? `<div class="alert alert-success" role="status">${esc(hecho)}</div>` : '') + andando() + cartel +
             (datos.falta && !cerro ? '<button type="button" class="btn btn-dark grande mb-3" data-a="voy">Al final voy</button>' : '') +
             (sig && !cerro ? `<button type="button" class="btn btn-dark grande mb-3" data-a="casa" data-id="${sig.id}"><i class="bi bi-play-fill me-1"></i>Ir a la ${sig.num}: ${esc(sig.nombre)}</button>` : '') +
             (mueve ? `<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para ordenar. Queda guardado para los ${datos.dia.toLowerCase()}${/s$/.test(datos.dia) ? '' : 's'}.</p>` : '') +
@@ -290,19 +306,26 @@ document.addEventListener('DOMContentLoaded', () => {
         motor: ['Foto del motor', 'Final 2 de 2: cómo quedó el motor']
     };
     const fotoQueFalta = () => Object.keys(FOTOS).find(m => !act.fotos[m]);
+    const MAX_MOTOR = 5;
+    const fotosMotor = () => Object.keys(act.fotos).filter(m => m.startsWith('motor')).length;
+    let masMotor = false;
 
     async function verCamara() {
-        const inicial = fotoQueFalta() === 'antes';
-        cab(act.nombre, ...FOTOS[fotoQueFalta()]);
+        const falta = fotoQueFalta(), inicial = falta === 'antes', motor = masMotor || falta === 'motor';
+        cab(act.nombre, ...(masMotor ? ['Otra foto del motor', `Foto ${fotosMotor() + 1} del motor`] : FOTOS[falta]));
         if (captura) {
             cuerpo.innerHTML = `<div class="cam mb-3"><img src="${captura.url}" alt="Foto recién sacada"></div>
-                <button type="button" class="btn btn-dark grande mb-2" data-a="usar">Usar esta foto</button>
-                <button type="button" class="btn btn-outline-dark grande" data-a="repetir">Sacar otra</button>`;
+                <button type="button" class="btn btn-dark grande mb-2" data-a="usar">${motor ? 'Usar y continuar' : 'Usar esta foto'}</button>
+                ${motor && fotosMotor() + 1 < MAX_MOTOR ? '<button type="button" class="btn btn-outline-dark grande mb-2" data-a="otraMotor"><i class="bi bi-plus-lg me-1"></i>Usar y sacar otra del motor</button>' : ''}
+                <button type="button" class="btn btn-link w-100" data-a="repetir">Repetir esta foto</button>`;
             return;
         }
         cuerpo.innerHTML = `<div class="cam mb-3" id="cam"><span>Abriendo cámara...</span></div>
             <button type="button" class="btn btn-dark grande mb-2" data-a="sacar" id="btnSacar" disabled><i class="bi bi-camera-fill me-2"></i>Sacar foto</button>
-            <button type="button" class="btn btn-link w-100" data-a="${inicial ? 'cancelar' : 'seguir'}">${inicial ? 'Cancelar' : 'Volver a la visita'}</button>`;
+            ${masMotor ? '<button type="button" class="btn btn-outline-dark grande" data-a="listoMotor">No saco más, continuar</button>' : `
+            ${motor ? '<button type="button" class="btn btn-outline-dark grande mb-2" data-a="motorPropio">Se usó motor propio</button>' : ''}
+            <button type="button" class="btn btn-outline-dark grande mb-2" data-a="olvide">Me olvidé de sacar las fotos</button>
+            <button type="button" class="btn btn-link w-100" data-a="${inicial ? 'cancelar' : 'seguir'}">${inicial ? 'Cancelar' : 'Volver a la visita'}</button>`}`;
         const cam = $('cam');
         try {
             if (!navigator.mediaDevices) throw new Error('sin cámara');
@@ -323,6 +346,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function apagar() {
         if (stream) stream.getTracks().forEach(t => t.stop());
         stream = null;
+    }
+
+    function guardarMotor() {
+        const n = fotosMotor();
+        act.fotos[n ? `motor${n + 1}` : 'motor'] = captura.bytes;
+        act.fin = captura.hora;
     }
 
     async function sacar() {
@@ -360,7 +389,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const b = $('btnGuardar');
         if (!b) return;
         const falta = act.usa === null ? 'Respondé si cargaste productos' : act.usa && !cargados().length ? 'Cargá al menos un producto'
-            : tipos().length && !act.quedo ? 'Respondé si dejaste algo andando' : Object.values(act.quedo || {}).some(h => !h) ? 'Poné a qué hora hay que frenarlo' : '';
+            : tipos().length && !act.quedo ? 'Respondé si dejaste algo andando' : Object.values(act.quedo || {}).some(h => !h) ? 'Poné cuándo hay que frenarlo' : '';
         b.disabled = guardando || !!falta;
         b.textContent = falta || 'Terminar esta casa';
     }
@@ -370,16 +399,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const hhmm = ms => { const d = new Date(ms); return dosDig(d.getHours()) + ':' + dosDig(d.getMinutes()); };
     const textoHora = ms => ms ? `Avisamos ${new Date(ms).toDateString() === new Date().toDateString() ? 'hoy' : 'mañana'} a las ${hhmm(ms)}` : '';
 
+    const TIEMPOS = [[10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 h']];
+    const dentroDe = min => (Math.ceil(Date.now() / 60000) + min) * 60000;
+
+    function zonaDeAct() {
+        const casas = casasNumeradas(), zona = (casas.find(c => c.id === act.casa_id) || {}).zona;
+        return { zona, quedan: casas.filter(c => zona && c.zona === zona && c.id !== act.casa_id && !c.hecha && !c.motivo).length };
+    }
+
     function preguntaAndando() {
         if (!tipos().length) return '';
+        const { zona, quedan } = zonaDeAct();
         const q = act.quedo;
         return `<p class="fw-bold mt-4 mb-2">¿Dejaste algo andando?</p>` + tipos().map(t => {
-            const si = q && t.id in q;
+            const si = q && t.id in q, en = (act.en || {})[t.id], otro = en && typeof en === 'object';
             return `<button type="button" class="btn grande mb-2 ${si ? 'btn-dark' : 'btn-outline-dark'}" data-a="quedo" data-id="${t.id}" aria-pressed="${!!si}">${esc(t.nombre)}</button>` +
-                (si ? `<div class="mb-3 px-1"><p class="mb-2">¿En cuánto hay que frenarlo?</p>
-                    <div class="horas mb-2">${[1, 2, 3, 4].map(h => `<button type="button" class="btn btn-outline-dark px-1" data-a="en" data-id="${t.id}" data-h="${h}">${h} h</button>`).join('')}</div>
-                    <label class="d-flex align-items-center gap-2">O a esta hora <input type="time" class="form-control w-auto" data-hora="${t.id}" value="${q[t.id] ? hhmm(q[t.id]) : ''}"></label>
-                    <small class="fw-bold" id="hora${t.id}">${textoHora(q[t.id])}</small></div>` : '');
+                (si ? `<div class="mb-3 px-1"><p class="mb-2">¿Cuándo hay que frenarlo?</p>
+                    <div class="horas mb-2">${TIEMPOS.map(([m, txt]) => `<button type="button" class="btn ${en === m ? 'btn-dark' : 'btn-outline-dark'}" data-a="en" data-id="${t.id}" data-m="${m}" aria-pressed="${en === m}">${txt}</button>`).join('')}
+                        ${quedan || en === 'zona' ? `<button type="button" class="btn otro ${en === 'zona' ? 'btn-dark' : 'btn-outline-dark'}" data-a="enZona" data-id="${t.id}" aria-pressed="${en === 'zona'}">Cuando termine ${esc(zona)}<small>Te avisamos al terminar la última casa que te queda ahí${quedan ? ` (${quedan === 1 ? 'falta 1' : `faltan ${quedan}`})` : ''}</small></button>` : ''}
+                        <button type="button" class="btn otro ${otro ? 'btn-dark' : 'btn-outline-dark'}" data-a="enOtro" data-id="${t.id}" aria-pressed="${!!otro}">Personalizado</button></div>
+                    ${otro ? `<div class="d-flex align-items-end gap-2 mb-2">
+                        <label class="flex-fill">Horas <input type="number" class="form-control" inputmode="numeric" min="0" max="23" placeholder="0" data-dur="h" data-id="${t.id}" value="${en.h}"></label>
+                        <label class="flex-fill">Minutos <input type="number" class="form-control" inputmode="numeric" min="0" max="59" placeholder="0" data-dur="m" data-id="${t.id}" value="${en.m}"></label></div>
+                    <label class="d-flex align-items-center gap-2">O a esta hora <input type="time" class="form-control w-auto" data-hora="${t.id}" value="${q[t.id] ? hhmm(q[t.id]) : ''}"></label>` : ''}
+                    <small class="fw-bold" id="hora${t.id}">${en === 'zona' ? `Avisamos cuando termines ${esc(zona)}` : textoHora(q[t.id])}</small></div>` : '');
         }).join('') + `<button type="button" class="btn grande mb-2 ${q && !Object.keys(q).length ? 'btn-dark' : 'btn-outline-dark'}" data-a="nada">No, nada</button>`;
     }
 
@@ -407,8 +450,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function verCierre() {
-        cab('Antes de irte', act.nombre, 'Tiempo: ' + tiempo());
-        cuerpo.innerHTML = `<p class="fw-bold mb-2">¿Se cargaron productos?</p>
+        cab('Antes de irte', act.nombre, act.sinFotos ? '' : 'Tiempo: ' + tiempo());
+        const nota = act.sinFotos ? 'Te olvidaste de sacar las fotos.' : act.motorPropio ? 'Se usó motor propio, sin foto del motor.' : '';
+        cuerpo.innerHTML = (nota ? `<div class="alert alert-warning py-2 d-flex align-items-center justify-content-between gap-2"><span>${nota}</span><button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-a="volverFotos">Sacar ${act.sinFotos ? 'fotos' : 'foto'}</button></div>` : '') +
+            (act.inicio ? '' : `<label class="fw-bold mb-1" for="obs">Observaciones <span class="fw-normal text-muted">(opcional)</span></label>
+            <textarea class="form-control mb-3" id="obs" rows="2" maxlength="255">${esc(act.observaciones)}</textarea>`) + `<p class="fw-bold mb-2">¿Se cargaron productos?</p>
             <div class="d-flex gap-2 mb-3">
                 <button type="button" class="btn grande ${act.usa === true ? 'btn-dark' : 'btn-outline-dark'}" data-a="si">Sí</button>
                 <button type="button" class="btn grande ${act.usa === false ? 'btn-dark' : 'btn-outline-dark'}" data-a="no">No</button>
@@ -517,9 +563,19 @@ document.addEventListener('DOMContentLoaded', () => {
         lista: () => { casa = null; ir('lista'); },
         otros: () => { ir('otros'); actualizar(); },
         falta: () => ir('falta'),
-        dia: b => { diaSel = b.dataset.f; ir(diaSel === datos.fecha ? 'lista' : 'dia'); },
-        verAdelantar: () => { diaSel = proximos().find(d => d.casas.some(c => !c.hecha)).fecha; ir('dia'); },
-        adelantar: b => cambiar(b, 'adelantar', { casa_id: +b.dataset.id, de_fecha: diaSel }, 'dia'),
+        dia: b => { elegidas.clear(); diaSel = b.dataset.f; ir(diaSel === datos.fecha ? 'lista' : 'dia'); },
+        verAdelantar: () => { elegidas.clear(); diaSel = proximos().find(d => d.casas.some(c => !c.hecha)).fecha; ir('dia'); },
+        elegir: b => {
+            const id = +b.dataset.id;
+            if (!elegidas.delete(id)) elegidas.add(id);
+            ver();
+        },
+        todas: () => {
+            const libres = proximos().find(d => d.fecha === diaSel).casas.filter(c => !c.hecha);
+            elegidas = new Set(elegidas.size === libres.length ? [] : libres.map(c => c.id));
+            ver();
+        },
+        adelantar: b => cambiar(b, 'adelantar', { casas: [...elegidas], de_fecha: diaSel }, 'lista'),
         novoy: b => {
             if (cola.some(p => !p.error)) { alert('Tenés casas esperando para subir. Esperá a que suban y probá de nuevo.'); Cola.subir(); return; }
             return cambiar(b, 'no-voy', {}, 'lista');
@@ -546,12 +602,28 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         sacar,
         repetir: () => ir('camara'),
+        otraMotor: async () => {
+            guardarMotor();
+            masMotor = true;
+            await recordar();
+            ir('camara');
+        },
+        listoMotor: () => { masMotor = false; ir('cierre'); },
+        motorPropio: async () => { act.motorPropio = true; act.fin = Date.now(); await recordar(); ir('cierre'); },
+        olvide: async () => {
+            if (!confirm('La visita se guarda sin las fotos que faltan y queda anotado que te las olvidaste. ¿Seguimos?')) return;
+            act.sinFotos = true;
+            act.fin = Date.now();
+            await recordar();
+            ir('cierre');
+        },
+        volverFotos: async () => { act.sinFotos = act.motorPropio = false; act.fin = null; await recordar(); ir('camara'); },
         usar: async () => {
-            const m = fotoQueFalta();
-            act.fotos[m] = captura.bytes;
+            const m = masMotor ? 'motor' : fotoQueFalta();
+            if (m !== 'motor') act.fotos[m] = captura.bytes;
             if (m === 'antes') { act.inicio = captura.hora; await recordar(); ir('visita'); avisarCurso(); }
             else if (m === 'despues') { await recordar(); ir('camara'); }
-            else { act.fin = captura.hora; await recordar(); ir('cierre'); }
+            else { guardarMotor(); masMotor = false; await recordar(); ir('cierre'); }
         },
         finalizar: () => ir('camara'),
         seguir: async () => { delete act.fotos.despues; act.fin = null; await recordar(); ir('visita'); },
@@ -568,11 +640,34 @@ document.addEventListener('DOMContentLoaded', () => {
         verCon: async () => { act.verCon = !act.verCon; await recordar(); ver(); },
         quedo: async b => {
             const q = act.quedo = act.quedo || {}, id = b.dataset.id;
+            if (act.en) delete act.en[id];
             if (id in q) { delete q[id]; if (!Object.keys(q).length) act.quedo = null; } else q[id] = null;
             await recordar(); ver();
         },
-        en: async b => { act.quedo[b.dataset.id] = Math.floor(Date.now() / 60000) * 60000 + b.dataset.h * 3600e3; await recordar(); ver(); },
-        nada: async () => { act.quedo = {}; await recordar(); ver(); },
+        en: async b => {
+            const id = b.dataset.id, m = +b.dataset.m;
+            act.en = { ...act.en, [id]: m };
+            act.quedo[id] = dentroDe(m);
+            await recordar();
+            ver();
+        },
+        enZona: async b => {
+            const id = b.dataset.id;
+            act.en = { ...act.en, [id]: 'zona' };
+            act.quedo[id] = 'zona';
+            await recordar();
+            ver();
+        },
+        enOtro: async b => {
+            const id = b.dataset.id;
+            if (typeof (act.en || {})[id] === 'object') return;
+            act.en = { ...act.en, [id]: { h: '', m: '' } };
+            act.quedo[id] = null;
+            await recordar();
+            ver();
+            cuerpo.querySelector(`[data-dur=h][data-id="${id}"]`).focus();
+        },
+        nada: async () => { act.quedo = {}; act.en = {}; await recordar(); ver(); },
         frenar: b => { if (confirm(`¿Confirmás? ${b.textContent}`)) return cambiar(b, 'frenar', { id: +b.dataset.id }, paso); },
         mas: b => cantidad(b, 1),
         menos: b => cantidad(b, -1),
@@ -583,8 +678,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 await encolar({
                     uuid: act.uuid, casa_id: act.casa_id, nombre: act.nombre, fecha: act.fecha, estado: 'hecha',
                     llegada: act.llegada, inicio: act.inicio, fin: act.fin, observaciones: act.observaciones, fotos: act.fotos,
+                    sin_fotos: !!act.sinFotos, motor_propio: !!act.motorPropio,
                     productos: act.usa ? cargados().map(p => ({ id: p.id, cantidad: act.cant[p.id] })) : [],
-                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => ({ tipo: +tipo, hasta })),
+                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => hasta === 'zona' ? { tipo: +tipo, zona: true } : { tipo: +tipo, hasta }),
                     con: act.con || []
                 });
                 await Cola.borrarActual();
@@ -614,11 +710,24 @@ document.addEventListener('DOMContentLoaded', () => {
             if (ev.target.checked) act.con.push(id);
             $('conQuien').textContent = textoCon();
         }
+        else if (ev.target.dataset.dur) {
+            const id = ev.target.dataset.id, en = act.en[id];
+            const n = Math.min(+ev.target.max, Math.max(0, Math.floor(+ev.target.value) || 0));
+            if (ev.target.value !== '' && +ev.target.value !== n) ev.target.value = n;
+            en[ev.target.dataset.dur] = ev.target.value;
+            const min = en.h * 60 + +en.m;
+            act.quedo[id] = min ? dentroDe(min) : null;
+            cuerpo.querySelector(`[data-hora="${id}"]`).value = min ? hhmm(act.quedo[id]) : '';
+            $('hora' + id).textContent = textoHora(act.quedo[id]);
+            textoGuardar();
+        }
         else if (ev.target.dataset.hora) {
             const id = ev.target.dataset.hora, [h, m] = ev.target.value.split(':').map(Number);
             let d = null;
             if (ev.target.value) { d = new Date(); d.setHours(h, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); d = d.getTime(); }
             act.quedo[id] = d;
+            act.en[id] = { h: '', m: '' };
+            cuerpo.querySelectorAll(`[data-dur][data-id="${id}"]`).forEach(i => { i.value = ''; });
             $('hora' + id).textContent = textoHora(d);
             textoGuardar();
         }
@@ -674,7 +783,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         cola = await Cola.lista().catch(() => []);
         const a = await Cola.actual().catch(() => null);
-        if (a && a.fotos && a.fotos.antes) { act = a; paso = a.fotos.motor ? 'cierre' : a.fotos.despues ? 'camara' : 'visita'; }
+        if (a && a.fotos && (a.fotos.antes || a.sinFotos)) { act = a; paso = a.fotos.motor || a.motorPropio || a.sinFotos ? 'cierre' : a.fotos.despues ? 'camara' : 'visita'; }
         else if (datos.fecha === hoyLocal() && !datos.falta && location.hash === '#otros') paso = 'otros';
         else if (datos.fecha === hoyLocal() && !datos.falta && location.hash === '#falta' && datos.casas.some(c => !c.hecha)) paso = 'falta';
         ver();
