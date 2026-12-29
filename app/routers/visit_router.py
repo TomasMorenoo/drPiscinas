@@ -93,7 +93,10 @@ def listar_visits():
     mes_congelado = is_mes_cerrado(mes_sel, anio_sel)
 
     # --- 1. OCULTAMOS LOS EXTRAS DE LA LISTA PRINCIPAL ---
-    visits = Visit.query.filter(
+    visits = Visit.query.options(
+        joinedload(Visit.usuario), joinedload(Visit.promo), joinedload(Visit.casa),
+        selectinload(Visit.parada), selectinload(Visit.servicios), selectinload(Visit.productos).joinedload(VisitProduct.product)
+    ).filter(
         extract('month', Visit.fecha) == mes_sel,
         extract('year', Visit.fecha) == anio_sel,
         db.or_(Visit.observaciones != '[EXTRA_MANUAL]', Visit.observaciones.is_(None))

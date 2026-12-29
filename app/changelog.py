@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.28.0",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "La tabla de Visitas muestra fecha, hora, casa, empleado, productos y duración. Tocá la i para ver qué productos se usaron."},
+        ],
+    },
+    {
         "version": "V2.27.0",
         "fecha": "29/12/2026",
         "items": [
