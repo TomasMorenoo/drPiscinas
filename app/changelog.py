@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.31.1",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "En el desglose del empleado, Día por día muestra la hora, la casa y el tiempo de todas las visitas del recorrido."},
+        ],
+    },
+    {
         "version": "V2.31.0",
         "fecha": "29/12/2026",
         "items": [

@@ -53,7 +53,7 @@
                 <summary><strong>{{ dias[d.fecha.weekday()] }} {{ d.fecha.strftime('%d/%m') }}</strong><span class="text-nowrap">{{ d.n }} casa{{ 's' if d.n != 1 }}</span><i class="bi bi-chevron-down"></i>
                     <small class="text-muted">{% if d.desde and d.hasta %}De {{ d.desde.strftime('%H:%M') }} a {{ d.hasta.strftime('%H:%M') }}{% if d.tiempo %} · {{ d.tiempo }} en casas{% endif %}{% else %}Sin horarios{% endif %}</small></summary>
                 {% for v in d.visitas %}
-                <a class="linea" href="{{ url_for('visits.detalle_visit', id=v.id) }}"><span>{% if v.hora %}<span class="text-muted me-2">{{ v.hora.strftime('%H:%M') }}</span>{% endif %}{{ v.casa }}{% if v.con %}<small class="text-muted d-block">Con {{ v.con }}</small>{% endif %}</span><span class="text-muted text-nowrap">{{ v.minutos ~ ' min' if v.minutos else '–' }}</span></a>
+                <a class="linea" href="{{ url_for('visits.detalle_visit', id=v.id) }}"><span>{% if v.hora %}<span class="text-muted me-2">{{ v.hora.strftime('%H:%M') }}</span>{% endif %}{{ v.casa }}</span><span class="text-muted text-nowrap">{{ v.tiempo or '–' }}</span></a>
                 {% endfor %}
             </details>
             {% else %}{{ vacio('No hizo casas en este período.') }}{% endfor %}

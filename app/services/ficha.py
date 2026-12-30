@@ -24,7 +24,7 @@ def _resumen(user_id, desde, hasta):
 def _visitas(user_id, desde, hasta):
     acompano = db.session.query(Acompanante.visit_id).filter(Acompanante.user_id == user_id)
     return Visit.query.options(
-        joinedload(Visit.casa), joinedload(Visit.usuario), joinedload(Visit.parada),
+        joinedload(Visit.casa), joinedload(Visit.parada),
         selectinload(Visit.productos).joinedload(VisitProduct.product)).filter(
         Visit.fecha >= desde, Visit.fecha < hasta, equipos.reales(),
         db.or_(Visit.usuario_id == user_id, Visit.id.in_(acompano))).all()
@@ -54,15 +54,22 @@ def _llegada(v):
     return (p.inicio or p.fin) if p else None
 
 
-def _dias(visitas, user_id):
+def _tiempo(v):
+    """También el de las que quedaron sin fotos: va del inicio al cierre y no entra en los promedios."""
+    p = v.parada
+    if not p or not p.inicio or not p.fin:
+        return None
+    return equipos.duracion(p.segundos if p.segundos is not None else max(0, (p.fin - p.inicio).total_seconds()))
+
+
+def _dias(visitas):
     out = []
     for fecha, vs in sorted(_agrupar(visitas, lambda v: v.fecha).items(), reverse=True):
         inicios = [v.parada.inicio for v in vs if v.parada and v.parada.inicio]
         fines = [v.parada.fin for v in vs if v.parada and v.parada.fin]
         vs.sort(key=lambda v: (_llegada(v) is None, _llegada(v) or 0, v.id))
         out.append({'fecha': fecha, **_suma(vs), 'desde': min(inicios) if inicios else None, 'hasta': max(fines) if fines else None,
-                    'visitas': [{'id': v.id, 'casa': v.casa.nombre_formateado(), 'hora': _llegada(v), 'minutos': v.parada.minutos if v.parada else None,
-                                 'con': v.usuario.visible if v.usuario_id != user_id and v.usuario else None} for v in vs]})
+                    'visitas': [{'id': v.id, 'casa': v.casa.nombre_formateado(), 'hora': _llegada(v), 'tiempo': _tiempo(v)} for v in vs]})
     return out
 
 
@@ -86,7 +93,7 @@ def de(user_id, desde, hasta):
     visitas = _visitas(user_id, desde, hasta)
     no_pudo = db.session.query(Parada, Casa).join(Casa, Casa.id == Parada.casa_id).filter(Parada.user_id == user_id, Parada.estado == 'no_se_pudo', Parada.fecha >= desde, Parada.fecha < hasta)
     faltas = Falta.query.filter(Falta.user_id == user_id, Falta.fecha >= desde, Falta.fecha < hasta)
-    return {'total': _resumen(user_id, desde, hasta), 'dias': _dias(visitas, user_id), 'casas': _casas(visitas),
+    return {'total': _resumen(user_id, desde, hasta), 'dias': _dias(visitas), 'casas': _casas(visitas),
             'productos': _productos(visitas, user_id),
             'no_pudo': [{'fecha': p.fecha, 'casa': c.nombre_formateado(), 'motivo': p.motivo}
                         for p, c in no_pudo.order_by(Parada.fecha.desc(), Parada.id.desc())],
