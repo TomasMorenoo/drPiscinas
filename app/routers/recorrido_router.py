@@ -122,7 +122,7 @@ def adelantar():
         for c in casas:
             registrar_auditoria(current_user.username, 'ADELANTAR_CASA', f"{c.nombre_formateado()}, del {de.strftime('%d/%m/%Y')} al {date.today().strftime('%d/%m/%Y')}")
         aviso = (f"{casas[0].nombre_formateado()} pasó" if len(casas) == 1 else f"{len(casas)} casas pasaron") + " a tu recorrido de hoy."
-        return aviso + (f" {no} no se {'pudo' if no == 1 else 'pudieron'} pasar: ya no {'la' if no == 1 else 'las'} tenías ese día." if no else "")
+        return aviso + (f" {no} no se {'pudo' if no == 1 else 'pudieron'} pasar: ya no {'estaba' if no == 1 else 'estaban'} ese día." if no else "")
     return _accion(f)
 
 

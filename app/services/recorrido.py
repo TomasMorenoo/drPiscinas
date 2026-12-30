@@ -37,14 +37,27 @@ def dia_de(user):
     return dia, mias, otras
 
 
-def proximos(user):
-    """Sus casas de los días que siguen, para verlas y adelantarlas."""
+def proximos(user, nombres, colores):
+    """Las casas de los días que siguen, para verlas y adelantarlas: las suyas y, aparte, las de los demás."""
     hoy = date.today()
     fechas = [hoy + timedelta(days=n) for n in range(1, semana.DIAS_ADELANTO + 1)]
-    semanas = {lunes: semana.semana(lunes, user.id) for lunes in {semana.lunes_de(f) for f in fechas}}
+    semanas = {lunes: semana.semana(lunes) for lunes in {semana.lunes_de(f) for f in fechas}}
+
+    def fila(i):
+        return {'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'hecha': i['hecha']}
+
+    def otros(items):
+        grupos = {}
+        for i in items:
+            if i['user_id'] != user.id and not i['hecha']:
+                uid = i['user_id'] if i['user_id'] in nombres else None
+                grupos.setdefault(uid, {'id': uid, 'nombre': nombres.get(uid, 'Sin empleado'), 'color': colores.get(uid, '#6c757d'),
+                                        'casas': []})['casas'].append(fila(i))
+        return sorted(grupos.values(), key=lambda g: (g['id'] is None, g['nombre']))
+
+    por_dia = [(f, semanas[semana.lunes_de(f)][f.weekday()]['items']) for f in fechas]
     return [{'fecha': f.isoformat(), 'nombre': semana.DIAS[f.weekday()], 'corta': f.strftime('%d/%m'),
-             'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'hecha': i['hecha']}
-                       for i in semanas[semana.lunes_de(f)][f.weekday()]['items']]} for f in fechas]
+             'casas': [fila(i) for i in items if i['user_id'] == user.id], 'otros': otros(items)} for f, items in por_dia]
 
 
 def _dia_corto(fecha):
@@ -86,10 +99,10 @@ def datos(user):
         'falta': user.id in dia['faltaron'],
         'cierra': semana.hora_cierre(),
         'dia': semana.DIAS[date.today().weekday()],
-        'proximos': proximos(user),
+        'proximos': proximos(user, nombres, colores),
         'casas': [{'id': i['casa'].id, 'nombre': i['casa'].nombre_formateado(), 'zona': i['casa'].country.nombre,
                    'notas': i['casa'].notas_empleado or '', 'sin_producto': i['casa'].no_usa_producto, 'guia': guias.get(i['casa'].id, []), 'hecha': i['hecha'],
-                   'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'],
+                   'motivo': i['motivo'], 'minutos': i['minutos'], 'tomada': i['tomada'], 'vuelve': semana.vuelve_a_su_dia(i),
                    'de': nombres.get(i['de_user_id']) if i['cambio'] else None,
                    'viene_de': i['viene_de'].strftime('%d/%m') if i['viene_de'] else None,
                    'adelantada': _dia_corto(i['adelantada']) if i['adelantada'] else None} for i in mias],

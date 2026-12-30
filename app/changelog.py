@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.33.0",
+        "fecha": "30/12/2026",
+        "items": [
+            {"texto": "En el recorrido, Adelantar también muestra las casas de tus compañeros. Ya no hace falta entrar con la cuenta del otro."},
+        ],
+    },
+    {
         "version": "V2.32.0",
         "fecha": "29/12/2026",
         "items": [

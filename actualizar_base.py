@@ -388,6 +388,7 @@ def migrar_base_de_datos():
             );
         """)
         _run("ALTER TABLE pases ADD COLUMN IF NOT EXISTS orden INTEGER;")
+        _run("ALTER TABLE pases ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;")
         _run("ALTER TABLE reemplazos ADD COLUMN IF NOT EXISTS orden INTEGER;")
         _run("""
             CREATE TABLE IF NOT EXISTS casas_en_curso (

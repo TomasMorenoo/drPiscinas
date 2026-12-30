@@ -52,6 +52,7 @@ class Pase(db.Model):
     de_fecha = db.Column(db.Date, nullable=False)
     a_fecha = db.Column(db.Date, nullable=False)
     orden = db.Column(db.Integer, nullable=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
 class EnCurso(db.Model):

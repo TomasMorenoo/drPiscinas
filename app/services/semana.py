@@ -106,7 +106,7 @@ def semana(lunes, solo_user=None):
                 d = (p.a_fecha - lunes).days
                 if d not in dias:
                     dias[d], del_pase[d] = None, p.orden
-                    adelantada[d] = p.de_fecha
+                    adelantada[d] = p
         for d, viene_de in dias.items():
             dia = out[d]
             r = cambios.get((casa.id, dia['fecha']))
@@ -117,7 +117,8 @@ def semana(lunes, solo_user=None):
             hecha = (casa.id, dia['fecha']) in hechas
             dia['items'].append({'casa': casa, 'user_id': uid, 'de_user_id': r.de_user_id if r else None,
                                  'cambio': bool(r), 'tomada': bool(r and r.tomada), 'viene_de': viene_de,
-                                 'adelantada': adelantada.get(d),
+                                 'adelantada': adelantada[d].de_fecha if d in adelantada else None,
+                                 'adelanto_id': adelantada[d].user_id if d in adelantada else None,
                                  'libre': not hecha and (uid, dia['fecha']) in faltas,
                                  'orden': r.orden if r else del_pase[d] if d in del_pase else orden.get((casa.id, d, uid)), 'hecha': hecha,
                                  'minutos': p.minutos if p and hecha else None,
@@ -265,7 +266,8 @@ def deshacer_falta(fecha, user_id):
         raise ErrorSemana("Esa falta ya no está marcada.")
     ocupadas = en_curso()
     vuelven = [i for i in del_dia(fecha)['items'] if not i['hecha'] and i['casa'].empleado_id == user_id
-               and (i['user_id'] == user_id or i['casa'].id not in ocupadas)]
+               and (i['user_id'] == user_id or i['casa'].id not in ocupadas)
+               and not (i['adelantada'] and i['adelanto_id'] not in (None, user_id))]
     for i in vuelven:
         _mover(i, fecha, user_id)
     return len(vuelven)
@@ -311,7 +313,7 @@ def agarrar(casa_id, user, de):
 
 
 def adelantar(casa_ids, de_fecha, user):
-    """Suma al final del recorrido de hoy casas suyas de un día próximo. La que hoy no se hace vuelve sola a su día.
+    """Suma al final del recorrido de hoy casas de un día próximo, suyas o de otro. La que hoy no se hace vuelve sola a su día.
     Devuelve (casas que pasaron, cuántas ya no se podían)."""
     hoy = date.today()
     _persona(user.id)
@@ -327,16 +329,16 @@ def adelantar(casa_ids, de_fecha, user):
     de_hoy = {i['casa'].id for i in dia['items']}
     if ids <= de_hoy:
         raise ErrorSemana("Esa casa ya está en el recorrido de hoy." if len(ids) == 1 else "Esas casas ya están en el recorrido de hoy.")
-    items = [i for i in del_dia(de_fecha)['items'] if i['casa'].id in ids - de_hoy and i['user_id'] == user.id and not i['hecha']]
+    items = [i for i in del_dia(de_fecha)['items'] if i['casa'].id in ids - de_hoy and not i['hecha']]
     if not items:
-        raise ErrorSemana("Esa casa ya no la tenés ese día." if len(ids) == 1 else "Esas casas ya no las tenés ese día.")
+        raise ErrorSemana("Esa casa ya no está ese día." if len(ids) == 1 else "Esas casas ya no están ese día.")
     for item in items:
         casa_id = item['casa'].id
         p = Pase.query.filter_by(casa_id=casa_id, a_fecha=hoy).first() or Pase(casa_id=casa_id, a_fecha=hoy)
-        p.de_fecha, p.orden = de_fecha, None
+        p.de_fecha, p.orden, p.user_id = de_fecha, None, user.id
         db.session.add(p)
         Reemplazo.query.filter_by(casa_id=casa_id, fecha=hoy).delete(synchronize_session=False)
-        _mover(item, hoy, user.id)
+        _mover(item, hoy, user.id, tomada=item['user_id'] != user.id)
     casas = [i['casa'] for i in items]
     ordenar_dia(hoy, user.id, [i['casa'].id for i in dia['items'] if i['user_id'] == user.id] + [c.id for c in casas])
     return casas, len(ids) - len(casas)
@@ -348,14 +350,19 @@ def _volver(item, fecha):
     Reemplazo.query.filter_by(casa_id=item['casa'].id, fecha=fecha).delete(synchronize_session=False)
 
 
+def vuelve_a_su_dia(item):
+    """Al soltarla vuelve a su día. Solo si la adelantó el dueño y otro la agarró, le queda al dueño para hoy."""
+    return bool(item['adelantada']) and (not item['tomada'] or item['adelanto_id'] not in (None, item['casa'].empleado_id))
+
+
 def soltar(casa_id, user):
     _, item = _item_de_hoy(casa_id)
     if item['user_id'] != user.id or not (item['tomada'] or item['adelantada']) or item['hecha']:
         raise ErrorSemana("Esa casa ya no la tenés para soltar.")
-    if item['tomada']:
-        _mover(item, date.today(), item['casa'].empleado_id)
-    else:
+    if vuelve_a_su_dia(item):
         _volver(item, date.today())
+    else:
+        _mover(item, date.today(), item['casa'].empleado_id)
     terminar(casa_id, user.id)
     return item['casa']
 

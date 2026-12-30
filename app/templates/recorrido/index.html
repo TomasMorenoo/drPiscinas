@@ -204,27 +204,37 @@ document.addEventListener('DOMContentLoaded', () => {
         <button type="button" class="btn btn-dark w-100 py-2 mt-2" data-a="frenar" data-id="${p.id}">${esc(p.corte)}</button></div>`).join('');
 
     const proximos = () => datos.proximos || [];
+    const deOtros = d => (d.otros || []).flatMap(g => g.casas);
+    const abiertos = new Set();
     const finde = f => new Date(f + 'T12:00').getDay() % 6 === 0;
     const tira = () => {
         if (!datos.dia) return '';
         const chip = (f, nombre, abajo, n) => `<button type="button" data-a="dia" data-f="${f}" aria-pressed="${f === (paso === 'dia' ? diaSel : datos.fecha)}" aria-label="${esc(nombre)}, ${plural(n, 'casa')}">${esc(nombre.slice(0, 3))}<b>${n}</b><small>${abajo}</small></button>`;
-        return `<div class="dias mb-3">${chip(datos.fecha, datos.dia, 'Hoy', datos.casas.length)}${proximos().filter(d => d.casas.length || !finde(d.fecha)).map(d => chip(d.fecha, d.nombre, d.corta, d.casas.length)).join('')}</div>`;
+        return `<div class="dias mb-3">${chip(datos.fecha, datos.dia, 'Hoy', datos.casas.length)}${proximos().filter(d => d.casas.length || deOtros(d).length || !finde(d.fecha)).map(d => chip(d.fecha, d.nombre, d.corta, d.casas.length)).join('')}</div>`;
     };
+
+    const porAdelantar = d => d.casas.some(c => !c.hecha) || deOtros(d).length > 0;
 
     function verDia() {
         const d = proximos().find(x => x.fecha === diaSel);
         if (!d || datos.fecha !== hoyLocal()) { paso = 'lista'; verLista(); return; }
-        const libres = d.casas.filter(c => !c.hecha), puede = !cerrado() && !datos.falta && libres.length > 0;
-        elegidas = new Set(puede ? libres.filter(c => elegidas.has(c.id)).map(c => c.id) : []);
+        const libres = d.casas.filter(c => !c.hecha), otras = deOtros(d), puede = !cerrado() && !datos.falta && libres.length + otras.length > 0;
+        const todas = libres.length && libres.every(c => elegidas.has(c.id));
+        elegidas = new Set(puede ? [...libres, ...otras].filter(c => elegidas.has(c.id)).map(c => c.id) : []);
         cab('Tus próximos días', `${d.nombre} ${d.corta}`, d.casas.length ? plural(d.casas.length, 'casa') : 'No tenés casas ese día');
         cuerpo.innerHTML = tira() +
-            (puede ? `<div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="text-muted small">Marcá las que querés hacer hoy. Las que no hagas vuelven solas a su día.</span><button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-a="todas">${elegidas.size === libres.length ? 'Ninguna' : 'Todas'}</button></div>` : '') +
+            (puede ? `<div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="text-muted small">Marcá las que querés hacer hoy. Las que no hagas vuelven solas a su día.</span>${libres.length ? `<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-a="todas">${todas ? 'Ninguna' : 'Todas'}</button>` : ''}</div>` : '') +
             (d.casas.length > 1 ? `<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para ordenar. Queda guardado para los ${d.nombre.toLowerCase()}${/s$/.test(d.nombre) ? '' : 's'}.</p>` : '') +
             '<div id="recLista">' + enOrden(d.casas, d.fecha).map((c, n) => `<div class="casa ${c.hecha ? 'lista' : elegidas.has(c.id) ? 'elegida' : ''}" data-id="${c.id}">
                 ${puede && !c.hecha ? `<button type="button" class="fila" data-a="elegir" data-id="${c.id}" role="checkbox" aria-checked="${elegidas.has(c.id)}"><i class="marca bi bi-${elegidas.has(c.id) ? 'check-square-fill' : 'square'}"></i><span class="abrir">${n + 1}. ${esc(c.nombre)}</span></button>`
                     : `<span class="num">${n + 1}</span><span class="abrir">${esc(c.nombre)}</span>`}
                 ${c.hecha ? '<span class="badge bg-success me-3">Hecha</span>' : ''}${d.casas.length > 1 && !c.hecha ? MOVER : ''}</div>`).join('') +
-            '</div>' + (elegidas.size ? `<div class="pasar"><button type="button" class="btn btn-dark grande shadow" data-a="adelantar">Pasar ${plural(elegidas.size, 'casa')} a hoy</button></div>` : '') +
+            '</div>' + (puede && otras.length ? '<h6 class="fw-bold mt-4 mb-2">De tus compañeros</h6>' + d.otros.map(g => {
+                const n = g.casas.filter(c => elegidas.has(c.id)).length, abierto = abiertos.has(g.id);
+                return `<button type="button" class="btn btn-outline-dark w-100 d-flex align-items-center gap-2 text-start py-3 mb-2" data-a="grupo" data-id="${g.id || ''}" aria-expanded="${abierto}">
+                    <span class="flex-shrink-0 rounded-circle" style="width:12px;height:12px;background:${esc(g.color)}"></span><span class="flex-fill fw-bold">${esc(g.nombre)}</span><span>${n ? `${n} de ` : ''}${plural(g.casas.length, 'casa')}</span><i class="bi bi-chevron-${abierto ? 'up' : 'down'}"></i></button>` +
+                    (abierto ? g.casas.map(c => `<div class="casa ${elegidas.has(c.id) ? 'elegida' : ''}"><button type="button" class="fila" data-a="elegir" data-id="${c.id}" role="checkbox" aria-checked="${elegidas.has(c.id)}"><i class="marca bi bi-${elegidas.has(c.id) ? 'check-square-fill' : 'square'}"></i><span class="abrir">${esc(c.nombre)}</span></button></div>`).join('') : '');
+            }).join('') : '') + (elegidas.size ? `<div class="pasar"><button type="button" class="btn btn-dark grande shadow" data-a="adelantar">Pasar ${plural(elegidas.size, 'casa')} a hoy</button></div>` : '') +
             '<button type="button" class="btn btn-link w-100 mt-2" data-a="lista">Volver a hoy</button>';
         arrastrable(d.fecha);
     }
@@ -257,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `<div id="recLista">${casas.map(fila).join('')}</div>` +
             (datos.falta || cerro ? '' : `<div class="opciones mt-3">
                 ${nOtros ? '<button type="button" class="btn btn-outline-dark" data-a="otros">Ayudar</button>' : ''}
-                ${proximos().some(d => d.casas.some(c => !c.hecha)) ? '<button type="button" class="btn btn-outline-dark" data-a="verAdelantar">Adelantar</button>' : ''}
+                ${proximos().some(porAdelantar) ? '<button type="button" class="btn btn-outline-dark" data-a="verAdelantar">Adelantar</button>' : ''}
                 ${faltan.length ? '<button type="button" class="btn btn-outline-danger" data-a="falta">Hoy no voy</button>' : ''}</div>`);
         if (mueve) arrastrable(datos.fecha);
     }
@@ -269,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>Te vamos a pedir una foto de cómo encontraste la pileta.</p>
             <button type="button" class="btn btn-dark grande mb-2" data-a="empezar">Empezar</button>
             <button type="button" class="btn btn-outline-danger grande mb-2" data-a="nosepudo">No se pudo hacer</button>
-            ${casa.tomada || casa.adelantada ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="soltar">${casa.tomada ? 'Ya no la hago' : `Dejarla para el ${esc(casa.adelantada)}`}</button>` : ''}
+            ${casa.tomada || casa.adelantada ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="soltar">${casa.tomada && !casa.vuelve ? 'Ya no la hago' : `Dejarla para el ${esc(casa.adelantada)}`}</button>` : ''}
             <button type="button" class="btn btn-link w-100" data-a="lista">Volver a la lista</button>`;
     }
 
@@ -585,15 +595,17 @@ document.addEventListener('DOMContentLoaded', () => {
         otros: () => { ir('otros'); actualizar(); },
         falta: () => ir('falta'),
         dia: b => { elegidas.clear(); diaSel = b.dataset.f; ir(diaSel === datos.fecha ? 'lista' : 'dia'); },
-        verAdelantar: () => { elegidas.clear(); diaSel = proximos().find(d => d.casas.some(c => !c.hecha)).fecha; ir('dia'); },
+        verAdelantar: () => { elegidas.clear(); abiertos.clear(); diaSel = proximos().find(porAdelantar).fecha; ir('dia'); },
         elegir: b => {
             const id = +b.dataset.id;
             if (!elegidas.delete(id)) elegidas.add(id);
             ver();
         },
+        grupo: b => { const id = +b.dataset.id || null; if (!abiertos.delete(id)) abiertos.add(id); ver(); },
         todas: () => {
             const libres = proximos().find(d => d.fecha === diaSel).casas.filter(c => !c.hecha);
-            elegidas = new Set(elegidas.size === libres.length ? [] : libres.map(c => c.id));
+            const poner = !libres.every(c => elegidas.has(c.id));
+            libres.forEach(c => elegidas[poner ? 'add' : 'delete'](c.id));
             ver();
         },
         adelantar: b => cambiar(b, 'adelantar', { casas: [...elegidas], de_fecha: diaSel }, 'lista'),
