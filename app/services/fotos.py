@@ -53,10 +53,14 @@ def lista(fecha=None, casa_id=None):
         base = f"{_limpio(casa)} {m.visit.fecha.strftime('%d-%m-%Y')} {rotulo.lower()}"
         veces[base] += 1
         n = f" {veces[base]}" if veces[base] > 1 else ''
-        out.append({'casa_id': m.visit.casa_id, 'casa': casa, 'fecha': m.visit.fecha, 'rotulo': rotulo, 'video': m.tipo == 'video',
+        out.append({'casa_id': m.visit.casa_id, 'casa': casa, 'fecha': m.visit.fecha, 'rotulo': rotulo, 'momento': m.momento, 'video': m.tipo == 'video',
                     'ruta': f"uploads/visits/{m.visit_id}/{m.filename}",
                     'archivo': f"{base}{n}.{m.filename.rsplit('.', 1)[-1].lower()}"})
     return out
+
+
+def antes_y_despues(fotos):
+    return [f for f in fotos if f['momento'] in ('antes', 'despues')]
 
 
 def agrupar(fotos, por):

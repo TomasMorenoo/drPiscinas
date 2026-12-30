@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.32.0",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "En Fotos, botón para descargar juntas todas las fotos del antes y el después de un día, sin las del motor."},
+        ],
+    },
+    {
         "version": "V2.31.1",
         "fecha": "29/12/2026",
         "items": [

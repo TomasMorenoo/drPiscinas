@@ -21,8 +21,9 @@ def _dia():
 def index():
     dias = svc.dias()
     dia = _dia() or (dias[0][0] if dias else None)
-    grupos = svc.agrupar(svc.lista(fecha=dia), 'casa') if dia else []
-    return render_template("fotos/index.html", vista='dia', dias=dias, dia=dia, grupos=grupos)
+    fotos = svc.lista(fecha=dia) if dia else []
+    return render_template("fotos/index.html", vista='dia', dias=dias, dia=dia, grupos=svc.agrupar(fotos, 'casa'),
+                           n_antes_despues=len(svc.antes_y_despues(fotos)))
 
 
 @fotos_bp.route("/piletas")
@@ -48,9 +49,12 @@ def descargar():
     if not dia and not casa_id:
         abort(404)
     fotos = svc.lista(fecha=dia, casa_id=casa_id)
+    solo = request.args.get("solo") == "antes-despues"
+    if solo:
+        fotos = svc.antes_y_despues(fotos)
     archivo = svc.comprimir(fotos, None if dia and casa_id else 'casa' if dia else 'fecha')
     if not archivo:
         flash("Esas fotos ya no están.", "error")
         return redirect(url_for("fotos.index"))
-    partes = ["Fotos"] + ([svc._limpio(fotos[0]['casa'])] if casa_id else []) + ([dia.strftime('%d-%m-%Y')] if dia else [])
+    partes = ["Fotos antes y después" if solo else "Fotos"] + ([svc._limpio(fotos[0]['casa'])] if casa_id else []) + ([dia.strftime('%d-%m-%Y')] if dia else [])
     return send_file(archivo, mimetype="application/zip", as_attachment=True, download_name=" ".join(partes) + ".zip")
