@@ -5,6 +5,16 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.31.0",
+        "fecha": "29/12/2026",
+        "items": [
+            {"texto": "En el recorrido, botón \"Me confundí de casa\": pasa la visita a la casa correcta sin perder las fotos ni el tiempo."},
+            {"texto": "Si dejás algo andando, podés marcar \"Lo apaga el dueño/empleada\". Queda anotado en la visita y no se manda ningún aviso."},
+            {"texto": "En Equipo > Números, tocá tu nombre para ver tu desglose: día por día, tiempo por casa, productos, olvidos y faltas."},
+            {"texto": "En Números podés abrir el desglose de cualquier empleado. Cada empleado solo puede ver el suyo.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.30.2",
         "fecha": "29/12/2026",
         "items": [

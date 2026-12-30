@@ -27,7 +27,7 @@
                 ('Semana', 'calendar-week', 'semana.index'), ('Asignar', 'person-check', 'semana.casas'),
                 ('Números', 'bar-chart', 'estadisticas.equipos'), ('Empleados', 'people', 'users.listar_usuarios'),
                 ('Preguntas', 'question-circle', 'recorrido.preguntas')] if jefe or destino in ('semana.index', 'estadisticas.equipos') %}
-            <a href="{{ url_for(destino) }}" {% if destino == 'recorrido.preguntas' %}class="eqp-pc"{% endif %} {% if request.endpoint == destino %}aria-current="page"{% endif %}><i class="bi bi-{{ icono }}"></i>{{ texto }}</a>
+            <a href="{{ url_for(destino) }}" {% if destino == 'recorrido.preguntas' %}class="eqp-pc"{% endif %} {% if request.endpoint == destino or (request.endpoint == 'estadisticas.empleado' and destino == 'estadisticas.equipos') %}aria-current="page"{% endif %}><i class="bi bi-{{ icono }}"></i>{{ texto }}</a>
             {% endfor %}
         </nav>
     </div>

@@ -27,6 +27,7 @@ class Pendiente(db.Model):
     desde = db.Column(db.DateTime, nullable=False)
     hasta = db.Column(db.DateTime, nullable=False)
     por_zona = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
+    por_casa = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
     avisado = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
     cerrado_en = db.Column(db.DateTime, nullable=True)
     cerrado_por_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

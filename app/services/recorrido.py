@@ -159,7 +159,7 @@ def guardar(d, fotos, user):
             acompanantes.guardar(visit, d.get('con') or [])
             db.session.add(p)
             quedaron = pendientes.dejar(casa, user, visit, [
-                (int(q['tipo']), None if q.get('zona') else _hora(q['hasta']), bool(q.get('zona'))) for q in d.get('quedo') or []], p.fin)
+                (int(q['tipo']), None if q.get('zona') or q.get('casa') else _hora(q['hasta']), bool(q.get('zona')), bool(q.get('casa'))) for q in d.get('quedo') or []], p.fin)
             os.makedirs(_ruta(visit.id), exist_ok=True)
             for momento in (m for m in MOMENTOS if m in fotos):
                 nombre = f"{_uuid.uuid4().hex}.jpg"

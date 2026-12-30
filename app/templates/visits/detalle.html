@@ -67,7 +67,7 @@
                         <span class="text-uppercase small fw-bold text-muted d-block mb-1">Quedó andando</span>
                         {% for p in visit.pendientes %}
                         <p class="mb-1">{{ p.tipo.nombre }} desde el {{ p.desde.strftime('%d/%m a las %H:%M') }}.
-                        {% if p.cerrado_en %}{{ p.tipo.corte }} el {{ p.cerrado_en.strftime('%d/%m a las %H:%M') }}{% if p.cerrado_por %} ({{ p.cerrado_por.visible }}){% endif %}.{% else %}<strong class="text-danger">Todavía no se frenó.</strong>{% endif %}</p>
+                        {% if p.por_casa %}Lo apaga el dueño/empleada.{% elif p.cerrado_en %}{{ p.tipo.corte }} el {{ p.cerrado_en.strftime('%d/%m a las %H:%M') }}{% if p.cerrado_por %} ({{ p.cerrado_por.visible }}){% endif %}.{% else %}<strong class="text-danger">Todavía no se frenó.</strong>{% endif %}</p>
                         {% endfor %}
                     </div>
                     {% endif %}

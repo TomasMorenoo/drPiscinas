@@ -74,8 +74,12 @@ def periodo(anio, mes=None):
     return date(anio, 1, 1), date(anio + 1, 1, 1)
 
 
-def _cero():
+def cero():
     return {'casas': 0, 'medidas': 0, 'segundos': 0, 'no_se_pudo': 0, 'olvidos': 0, 'ayudas': 0}
+
+
+def reales():
+    return db.or_(Visit.observaciones.is_(None), ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
 
 
 def _olvidadas(desde, hasta):
@@ -95,12 +99,11 @@ def estadisticas(desde, hasta):
     datos = {}
 
     def sumar(eq, uid, **campos):
-        fila = datos.setdefault(eq, {}).setdefault(uid, _cero())
+        fila = datos.setdefault(eq, {}).setdefault(uid, cero())
         for k, v in campos.items():
             fila[k] += int(v or 0)
 
-    reales = db.or_(Visit.observaciones.is_(None), ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]']))
-    en_fecha = db.and_(Visit.fecha >= desde, Visit.fecha < hasta, reales)
+    en_fecha = db.and_(Visit.fecha >= desde, Visit.fecha < hasta, reales())
     n = db.func.count(Visit.id)
     for eq, uid, casas in db.session.query(Visit.equipo_id, Visit.usuario_id, n).filter(en_fecha).group_by(
             Visit.equipo_id, Visit.usuario_id):
@@ -129,7 +132,7 @@ def estadisticas(desde, hasta):
         suma = {'casas': 1, 'medidas': int(mide), 'segundos': segundos if mide else 0}
         sumar(eq, uid, **suma)
         if eq == eq_visita or (vid, eq) in vistas:
-            r = repetidas.setdefault(eq, _cero())
+            r = repetidas.setdefault(eq, cero())
             for k, v in suma.items():
                 r[k] += v
         vistas.add((vid, eq))
@@ -140,10 +143,10 @@ def estadisticas(desde, hasta):
         if e.activo:
             datos.setdefault(e.id, {})
             for m in e.miembros:
-                datos[e.id].setdefault(m.id, _cero())
+                datos[e.id].setdefault(m.id, cero())
     out = []
     for eq, filas in datos.items():
-        total = _cero()
+        total = cero()
         for f in filas.values():
             for k in total:
                 total[k] += f[k]
@@ -151,13 +154,13 @@ def estadisticas(desde, hasta):
             total[k] -= v
         e = equipos.get(eq)
         out.append({'id': eq, 'nombre': e.nombre if e else 'Sin equipo', 'archivado': bool(e and not e.activo),
-                    **_tiempos(total),
-                    'empleados': sorted(({'nombre': nombres.get(u, 'Usuario borrado'), 'olvidadas': olvidadas.get((eq, u), []), **_tiempos(f)} for u, f in filas.items()),
+                    **tiempos(total),
+                    'empleados': sorted(({'id': u, 'nombre': nombres.get(u, 'Usuario borrado'), 'olvidadas': olvidadas.get((eq, u), []), **tiempos(f)} for u, f in filas.items()),
                                         key=lambda x: (-x['casas'], x['nombre']))})
     return sorted(out, key=lambda x: (x['id'] is None, -x['casas'], x['nombre']))
 
 
-def _tiempos(f):
+def tiempos(f):
     return {**f, 'promedio': duracion(f['segundos'] / f['medidas']) if f['medidas'] else None,
             'tiempo': duracion(f['segundos']) if f['medidas'] else None}
 

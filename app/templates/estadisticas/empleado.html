@@ -1,0 +1,99 @@
+{% extends "semana/_equipo.html" %}
+{% block title %}{{ persona.visible }}: números{% endblock %}
+
+{% macro vacio(texto) %}<p class="text-muted mb-0 px-3 pb-3">{{ texto }}</p>{% endmacro %}
+
+{% block cuerpo %}
+<style>
+    .fi-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; margin: 0; }
+    .fi-datos dt { font-weight: 400; font-size: .85rem; color: #6c757d; }
+    .fi-datos dd { margin: 0; font-weight: 700; font-size: 1.25rem; }
+    .fi-av { width: 48px; height: 48px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 1.2rem; display: grid; place-items: center; flex: none; }
+    .fi-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+    .fi h2 { font-size: 1.05rem; font-weight: 700; margin: 0; padding: 14px 16px 10px; }
+    .fi summary { display: grid; grid-template-columns: 1fr auto 20px; gap: 2px 12px; align-items: center; padding: 10px 16px; border-top: 1px solid #e9ecef; cursor: pointer; list-style: none; }
+    .fi summary::-webkit-details-marker { display: none; }
+    .fi summary small { grid-column: 1 / 3; }
+    .fi summary .bi { grid-column: 3; grid-row: 1 / 3; transition: transform .15s; }
+    .fi details[open] > summary .bi { transform: rotate(180deg); }
+    .fi .linea { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; border-top: 1px solid #e9ecef; color: #212529; text-decoration: none; }
+    .fi a.linea:hover { background: #f8f9fa; }
+    .fi details .linea { background: #f8f9fa; }
+    .fi .alto { max-height: 420px; overflow-y: auto; }
+</style>
+<div class="fi pb-4">
+    <a href="{{ url_for('estadisticas.equipos', mes=mes, anio=anio) }}" class="d-inline-block mb-2 text-decoration-none"><i class="bi bi-chevron-left"></i> Números</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="d-flex align-items-center gap-3">
+            <span class="fi-av" style="background:{{ color }}" aria-hidden="true">{{ persona.visible[:1] | upper }}</span>
+            <div><h1 class="h4 fw-bold mb-0">{{ persona.visible }}</h1><span class="text-muted">{{ 'Ya no está' if persona.eliminado else equipo.nombre if equipo else 'Sin equipo' }}</span></div>
+        </div>
+        {% include "estadisticas/_periodo.html" %}
+    </div>
+
+    {% set t = f.total %}
+    <section class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <dl class="fi-datos">
+            <div><dt>Casas hechas</dt><dd>{{ t.casas }}</dd></div>
+            <div><dt>Días con visitas</dt><dd>{{ f.dias | length }}</dd></div>
+            <div><dt>Promedio por casa</dt><dd>{{ t.promedio or '–' }}</dd></div>
+            <div><dt>Tiempo en casas</dt><dd>{{ t.tiempo or '–' }}</dd></div>
+            <div><dt>No se pudo</dt><dd>{{ t.no_se_pudo }}</dd></div>
+            <div><dt>Olvidos</dt><dd>{{ t.olvidos }}</dd></div>
+            <div><dt>Ayudas</dt><dd>{{ t.ayudas }}</dd></div>
+            <div><dt>Faltas</dt><dd>{{ f.faltas | length }}</dd></div>
+        </dl>
+    </div></section>
+
+    <div class="fi-dos">
+        <section class="card border-0 shadow-sm overflow-hidden">
+            <h2>Día por día</h2>
+            {% for d in f.dias %}
+            <details>
+                <summary><strong>{{ dias[d.fecha.weekday()] }} {{ d.fecha.strftime('%d/%m') }}</strong><span class="text-nowrap">{{ d.n }} casa{{ 's' if d.n != 1 }}</span><i class="bi bi-chevron-down"></i>
+                    <small class="text-muted">{% if d.desde and d.hasta %}De {{ d.desde.strftime('%H:%M') }} a {{ d.hasta.strftime('%H:%M') }}{% if d.tiempo %} · {{ d.tiempo }} en casas{% endif %}{% else %}Sin horarios{% endif %}</small></summary>
+                {% for v in d.visitas %}
+                <a class="linea" href="{{ url_for('visits.detalle_visit', id=v.id) }}"><span>{% if v.hora %}<span class="text-muted me-2">{{ v.hora.strftime('%H:%M') }}</span>{% endif %}{{ v.casa }}{% if v.con %}<small class="text-muted d-block">Con {{ v.con }}</small>{% endif %}</span><span class="text-muted text-nowrap">{{ v.minutos ~ ' min' if v.minutos else '–' }}</span></a>
+                {% endfor %}
+            </details>
+            {% else %}{{ vacio('No hizo casas en este período.') }}{% endfor %}
+        </section>
+
+        <div class="d-grid gap-3">
+            <section class="card border-0 shadow-sm overflow-hidden">
+                <h2>Tiempo por casa</h2>
+                {% if f.casas %}<div class="alto">
+                    {% for c in f.casas %}
+                    <a class="linea" href="{{ url_for('casas.perfil', id=c.casa.id) }}"><span>{{ c.nombre }}<small class="text-muted d-block">{{ c.n }} {{ 'vez' if c.n == 1 else 'veces' }}</small></span><strong class="text-nowrap">{{ c.promedio or '–' }}</strong></a>
+                    {% endfor %}
+                </div>{% else %}{{ vacio('Sin casas en este período.') }}{% endif %}
+            </section>
+
+            <section class="card border-0 shadow-sm overflow-hidden">
+                <h2>Productos que usó</h2>
+                {% for p in f.productos %}<div class="linea"><span>{{ p.nombre }}</span><strong class="text-nowrap">{{ p.cantidad | num }} {{ p.unidad }}</strong></div>
+                {% else %}{{ vacio('No cargó productos.') }}{% endfor %}
+            </section>
+
+            <section class="card border-0 shadow-sm overflow-hidden">
+                <h2>No se pudo hacer</h2>
+                {% for p in f.no_pudo %}<div class="linea"><span>{{ p.casa }}<small class="text-muted d-block">{{ p.motivo }}</small></span><span class="text-muted">{{ p.fecha.strftime('%d/%m') }}</span></div>
+                {% else %}{{ vacio('Pudo hacer todas.') }}{% endfor %}
+            </section>
+
+            <section class="card border-0 shadow-sm overflow-hidden">
+                <h2>Olvidos</h2>
+                {% if t.olvidadas %}<div class="alto">{% for o in t.olvidadas %}<a class="linea" href="{{ url_for('visits.detalle_visit', id=o.visit_id) }}"><span>{{ o.casa }}<small class="text-muted d-block">{{ o.que | capitalize }}</small></span><span class="text-muted">{{ o.fecha.strftime('%d/%m') }}</span></a>{% endfor %}</div>
+                {% else %}{{ vacio('Sin olvidos.') }}{% endif %}
+            </section>
+
+            <section class="card border-0 shadow-sm overflow-hidden">
+                <h2>Faltas</h2>
+                {% for d in f.faltas %}<div class="linea"><span>{{ dias[d.weekday()] }} {{ d.strftime('%d/%m') }}</span></div>
+                {% else %}{{ vacio('Sin faltas.') }}{% endfor %}
+            </section>
+        </div>
+    </div>
+    <p class="text-muted small mt-3 mb-0">Los horarios y tiempos salen del recorrido: las visitas cargadas a mano cuentan como casa hecha, pero sin tiempo. Las de menos de {{ minimo }} minutos no entran en los promedios.</p>
+</div>
+{% endblock %}

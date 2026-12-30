@@ -15,15 +15,7 @@
 <div class="pb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h1 class="h5 mb-0 fw-bold">Casas hechas por equipo</h1>
-        <form method="GET" class="d-flex gap-2">
-            <select name="mes" class="form-select" aria-label="Mes" onchange="this.form.submit()">
-                <option value="0" {{ 'selected' if mes == 0 }}>Todo el año</option>
-                {% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if mes == m }}>{{ nombre_mes(m) }}</option>{% endfor %}
-            </select>
-            <select name="anio" class="form-select" aria-label="Año" onchange="this.form.submit()">
-                {% for a in anios %}<option value="{{ a }}" {{ 'selected' if anio == a }}>{{ a }}</option>{% endfor %}
-            </select>
-        </form>
+        {% include "estadisticas/_periodo.html" %}
     </div>
 
     {% if not hay_equipos and current_user.is_admin() %}
@@ -53,7 +45,7 @@
                     <thead class="table-light"><tr><th class="ps-3">Empleado</th><th class="text-end">Casas</th><th class="text-end">Promedio</th><th class="text-end">No se pudo</th><th class="text-end">Olvidos</th><th class="text-end pe-3">Ayudas</th></tr></thead>
                     <tbody>
                     {% for p in e.empleados %}
-                    <tr><td class="ps-3 fw-semibold">{{ p.nombre }}</td><td class="text-end">{{ p.casas }}</td><td class="text-end text-nowrap">{{ p.promedio or '–' }}</td><td class="text-end">{{ p.no_se_pudo }}</td>
+                    <tr><td class="ps-3 fw-semibold">{% if p.id and (current_user.is_admin() or p.id == current_user.id) %}<a href="{{ url_for('estadisticas.empleado', id=p.id, mes=mes, anio=anio) }}">{{ p.nombre }}</a>{% else %}{{ p.nombre }}{% endif %}</td><td class="text-end">{{ p.casas }}</td><td class="text-end text-nowrap">{{ p.promedio or '–' }}</td><td class="text-end">{{ p.no_se_pudo }}</td>
                         <td class="text-end">{% if p.olvidadas %}<button type="button" class="btn btn-sm btn-outline-danger fw-bold" data-bs-toggle="collapse" data-bs-target="#olv{{ n_eq }}x{{ loop.index }}" aria-expanded="false" aria-label="Ver olvidos de {{ p.nombre }}">{{ p.olvidos }}</button>{% else %}0{% endif %}</td><td class="text-end pe-3">{{ p.ayudas }}</td></tr>
                     {% if p.olvidadas %}
                     <tr class="collapse" id="olv{{ n_eq }}x{{ loop.index }}"><td colspan="6" class="bg-light px-3">

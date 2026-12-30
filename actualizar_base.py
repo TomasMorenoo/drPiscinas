@@ -462,6 +462,7 @@ def migrar_base_de_datos():
             );
         """)
         _run("ALTER TABLE pendientes ADD COLUMN IF NOT EXISTS por_zona BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("ALTER TABLE pendientes ADD COLUMN IF NOT EXISTS por_casa BOOLEAN NOT NULL DEFAULT FALSE;")
         _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_pendiente_abierto ON pendientes (casa_id, tipo_id) WHERE cerrado_en IS NULL;")
         _run("CREATE INDEX IF NOT EXISTS idx_pendiente_visit ON pendientes (visit_id);")
 

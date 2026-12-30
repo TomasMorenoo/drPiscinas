@@ -47,11 +47,14 @@ def _abiertos():
 
 
 def dejar(casa, user, visit, lista, desde):
-    """lista: [(tipo_id, hasta, por_zona)]. Con por_zona se frena al terminar el barrio y hasta es el cierre del día, por si no lo termina.
+    """lista: [(tipo_id, hasta, por_zona, por_casa)]. Con por_zona se frena al terminar el barrio y hasta es el cierre del día, por si no lo termina.
+    Con por_casa lo apaga el dueño o la empleada: queda anotado en la visita, ya cerrado y sin avisos.
     Si eso ya estaba abierto en la casa, se actualiza. No hace commit."""
     out = []
-    for tipo_id, hasta, por_zona in lista:
-        if por_zona:
+    for tipo_id, hasta, por_zona, por_casa in lista:
+        if por_casa:
+            hasta = desde
+        elif por_zona:
             hora = semana.hora_cierre()
             hasta = datetime.combine(desde.date(), time(hora) if hora < 24 else time(23, 59))
         tipo = db.session.get(TipoPendiente, tipo_id)
@@ -62,7 +65,11 @@ def dejar(casa, user, visit, lista, desde):
         if not p:
             p = Pendiente(casa_id=casa.id, tipo_id=tipo.id)
             db.session.add(p)
-        p.user_id, p.visit_id, p.desde, p.hasta, p.por_zona = user.id, visit.id, desde, hasta, por_zona
+        p.user_id, p.visit_id, p.desde, p.hasta, p.por_zona, p.por_casa = user.id, visit.id, desde, hasta, por_zona, por_casa
+        if por_casa:
+            p.avisado, p.cerrado_en = True, desde
+            registrar_auditoria(user.username, 'QUEDO_ANDANDO', f"{casa.nombre_formateado()} — {tipo.nombre}, lo apaga el dueño/empleada")
+            continue
         p.avisado = hasta <= ahora()
         registrar_auditoria(user.username, 'QUEDO_ANDANDO',
                             f"{casa.nombre_formateado()} — {tipo.nombre}, {'hasta terminar ' + casa.country.nombre if por_zona else 'hasta el ' + hasta.strftime('%d/%m/%Y %H:%M')}")

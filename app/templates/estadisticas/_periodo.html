@@ -1,0 +1,9 @@
+<form method="GET" class="d-flex gap-2">
+    <select name="mes" class="form-select" aria-label="Mes" onchange="this.form.submit()">
+        <option value="0" {{ 'selected' if mes == 0 }}>Todo el año</option>
+        {% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if mes == m }}>{{ nombre_mes(m) }}</option>{% endfor %}
+    </select>
+    <select name="anio" class="form-select" aria-label="Año" onchange="this.form.submit()">
+        {% for a in anios %}<option value="{{ a }}" {{ 'selected' if anio == a }}>{{ a }}</option>{% endfor %}
+    </select>
+</form>

@@ -260,7 +260,7 @@
 <body>
 
 {% set es_cm = current_user.is_authenticated and current_user.is_cm %}
-{% set sec = 'equipo' if request.blueprint in ('semana', 'recorrido', 'users') or request.endpoint == 'estadisticas.equipos' else request.blueprint %}
+{% set sec = 'equipo' if request.blueprint in ('semana', 'recorrido', 'users') or request.endpoint in ('estadisticas.equipos', 'estadisticas.empleado') else request.blueprint %}
 <nav class="navbar navbar-expand-xl navbar-dark mb-4">
     <div class="container">
         <a class="navbar-brand" href="{{ url_for('main.home') }}">

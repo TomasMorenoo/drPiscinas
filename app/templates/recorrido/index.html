@@ -379,6 +379,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <label class="fw-bold mb-1" for="obs">Observaciones <span class="fw-normal text-muted">(opcional)</span></label>
             <textarea class="form-control mb-3" id="obs" rows="3" maxlength="255">${esc(act.observaciones)}</textarea>
             <button type="button" class="btn btn-dark grande mb-2" data-a="finalizar">Finalizar</button>
+            ${act.fecha === datos.fecha ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="confundi">Me confundí de casa</button>` : ''}
             <button type="button" class="btn btn-link text-danger w-100" data-a="cancelar">Cancelar visita</button>`;
         reloj = setInterval(() => { const r = $('recReloj'); if (r) r.textContent = tiempo(); }, 1000);
     }
@@ -416,12 +417,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 (si ? `<div class="mb-3 px-1"><p class="mb-2">¿Cuándo hay que frenarlo?</p>
                     <div class="horas mb-2">${TIEMPOS.map(([m, txt]) => `<button type="button" class="btn ${en === m ? 'btn-dark' : 'btn-outline-dark'}" data-a="en" data-id="${t.id}" data-m="${m}" aria-pressed="${en === m}">${txt}</button>`).join('')}
                         ${quedan || en === 'zona' ? `<button type="button" class="btn otro ${en === 'zona' ? 'btn-dark' : 'btn-outline-dark'}" data-a="enZona" data-id="${t.id}" aria-pressed="${en === 'zona'}">Cuando termine ${esc(zona)}<small>Te avisamos al terminar la última casa que te queda ahí${quedan ? ` (${quedan === 1 ? 'falta 1' : `faltan ${quedan}`})` : ''}</small></button>` : ''}
-                        <button type="button" class="btn otro ${otro ? 'btn-dark' : 'btn-outline-dark'}" data-a="enOtro" data-id="${t.id}" aria-pressed="${!!otro}">Personalizado</button></div>
+                        <button type="button" class="btn otro ${otro ? 'btn-dark' : 'btn-outline-dark'}" data-a="enOtro" data-id="${t.id}" aria-pressed="${!!otro}">Personalizado</button>
+                        <button type="button" class="btn otro ${en === 'casa' ? 'btn-dark' : 'btn-outline-dark'}" data-a="enCasa" data-id="${t.id}" aria-pressed="${en === 'casa'}">Lo apaga el dueño/empleada</button></div>
                     ${otro ? `<div class="d-flex align-items-end gap-2 mb-2">
                         <label class="flex-fill">Horas <input type="number" class="form-control" inputmode="numeric" min="0" max="23" placeholder="0" data-dur="h" data-id="${t.id}" value="${en.h}"></label>
                         <label class="flex-fill">Minutos <input type="number" class="form-control" inputmode="numeric" min="0" max="59" placeholder="0" data-dur="m" data-id="${t.id}" value="${en.m}"></label></div>
                     <label class="d-flex align-items-center gap-2">O a esta hora <input type="time" class="form-control w-auto" data-hora="${t.id}" value="${q[t.id] ? hhmm(q[t.id]) : ''}"></label>` : ''}
-                    <small class="fw-bold" id="hora${t.id}">${en === 'zona' ? `Avisamos cuando termines ${esc(zona)}` : textoHora(q[t.id])}</small></div>` : '');
+                    <small class="fw-bold" id="hora${t.id}">${en === 'casa' ? 'Queda anotado. No te vamos a avisar.' : en === 'zona' ? `Avisamos cuando termines ${esc(zona)}` : textoHora(q[t.id])}</small></div>` : '');
         }).join('') + `<button type="button" class="btn grande mb-2 ${q && !Object.keys(q).length ? 'btn-dark' : 'btn-outline-dark'}" data-a="nada">No, nada</button>`;
     }
 
@@ -461,8 +463,27 @@ document.addEventListener('DOMContentLoaded', () => {
             ${act.usa ? listaProductos() : ''}
             ${preguntaAndando()}
             ${preguntaCon()}
-            <button type="button" class="btn btn-success grande mt-2" data-a="guardar" id="btnGuardar"></button>`;
+            <button type="button" class="btn btn-success grande mt-2 mb-2" data-a="guardar" id="btnGuardar"></button>
+            ${act.fecha === datos.fecha ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="confundi">Me confundí de casa</button>` : ''}`;
         textoGuardar();
+    }
+
+    let volverA = 'visita';
+    function opcionesCasa() {
+        const hechas = new Set(cola.filter(p => p.estado === 'hecha' && p.fecha === datos.fecha).map(p => p.casa_id));
+        const libre = c => c.id !== act.casa_id && !c.hecha && !c.en_curso && !hechas.has(c.id);
+        return [{ nombre: 'Tu recorrido', casas: casasNumeradas().filter(libre) },
+                ...datos.otros.map(g => ({ nombre: g.nombre, casas: g.casas.filter(libre) }))].filter(g => g.casas.length);
+    }
+
+    function verConfundi() {
+        cab('Me confundí de casa', '¿En qué casa estás?', `La visita de ${act.nombre} pasa a la que elijas`);
+        const grupos = opcionesCasa();
+        cuerpo.innerHTML = '<p>No se pierde nada: siguen las fotos, el tiempo y lo que cargaste.</p>' +
+            (grupos.map(g => `<h6 class="fw-bold mt-3 mb-2">${esc(g.nombre)}</h6>` + g.casas.map(c =>
+                `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="esEsta" data-id="${c.id}">${esc(c.nombre)}</button>`).join('')).join('') ||
+                '<p class="text-muted">No queda otra casa sin hacer hoy.</p>') +
+            '<button type="button" class="btn btn-link w-100 mt-2" data-a="noConfundi">Volver a la visita</button>';
     }
 
     function ver() {
@@ -470,7 +491,7 @@ document.addEventListener('DOMContentLoaded', () => {
         clearInterval(reloj);
         apagar();
         if (['otros', 'falta', 'casa', 'motivo'].includes(paso) && cerrado()) { paso = 'lista'; casa = null; }
-        ({ lista: verLista, dia: verDia, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre })[paso]();
+        ({ lista: verLista, dia: verDia, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre, confundi: verConfundi })[paso]();
         avisoCola();
     }
 
@@ -500,7 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const cambio = JSON.stringify(d) !== JSON.stringify(datos);
         datos = d;
         bajarFotos();
-        if (['lista', 'otros', 'dia'].includes(paso)) ver();
+        if (['lista', 'otros', 'dia', 'confundi'].includes(paso)) ver();
         if (cambio && navigator.serviceWorker && navigator.serviceWorker.controller)
             navigator.serviceWorker.controller.postMessage({ type: 'CACHE_PAGE', url: '/recorrido/' });
     }
@@ -537,9 +558,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const a = act;
         if (!a || !a.inicio || a.avisada || a.fecha !== datos.fecha || !navigator.onLine) return;
         a.avisada = true;
+        const id = a.casa_id;
         try {
-            const j = await pedir('empece', { casa_id: a.casa_id });
-            if (act !== a) { if (j) pedir('deje', { casa_id: a.casa_id }).catch(() => {}); return; }
+            const j = await pedir('empece', { casa_id: id });
+            if (act !== a || a.casa_id !== id) { if (j) pedir('deje', { casa_id: id }).catch(() => {}); return; }
             await recordar();
             if (j && j.aviso) alert(j.aviso + ' Hablalo con tu equipo antes de seguir.');
         } catch (e) { a.avisada = false; }
@@ -626,6 +648,21 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         finalizar: () => ir('camara'),
         seguir: async () => { delete act.fotos.despues; act.fin = null; await recordar(); ir('visita'); },
+        confundi: () => { volverA = paso; ir('confundi'); actualizar(); },
+        noConfundi: () => ir(volverA),
+        esEsta: async b => {
+            const nueva = opcionesCasa().flatMap(g => g.casas).find(c => c.id === +b.dataset.id);
+            if (!nueva || !confirm(`¿Pasar la visita de ${act.nombre} a ${nueva.nombre}?`)) return;
+            const vieja = act.casa_id, avisada = act.avisada, sinProducto = (datos.casas.find(c => c.id === vieja) || {}).sin_producto;
+            if (nueva.sin_producto && act.usa === null) act.usa = false;
+            else if (sinProducto && !nueva.sin_producto && act.usa === false) act.usa = null;
+            Object.keys(act.quedo || {}).forEach(t => { if (act.quedo[t] === 'zona') { act.quedo[t] = null; delete act.en[t]; } });
+            Object.assign(act, { casa_id: nueva.id, nombre: nueva.nombre, notas: nueva.notas || '', guia: nueva.guia || [], avisada: false });
+            await recordar();
+            if (avisada) pedir('deje', { casa_id: vieja }).catch(() => {});
+            ir(volverA);
+            avisarCurso();
+        },
         cancelar: async () => {
             if (act.inicio && !confirm('¿Cancelar la visita? Se pierde la foto y el tiempo.')) return;
             if (act.avisada) pedir('deje', { casa_id: act.casa_id }).catch(() => {});
@@ -657,6 +694,13 @@ document.addEventListener('DOMContentLoaded', () => {
             await recordar();
             ver();
         },
+        enCasa: async b => {
+            const id = b.dataset.id;
+            act.en = { ...act.en, [id]: 'casa' };
+            act.quedo[id] = 'casa';
+            await recordar();
+            ver();
+        },
         enOtro: async b => {
             const id = b.dataset.id;
             if (typeof (act.en || {})[id] === 'object') return;
@@ -679,7 +723,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     llegada: act.llegada, inicio: act.inicio, fin: act.fin, observaciones: act.observaciones, fotos: act.fotos,
                     sin_fotos: !!act.sinFotos, motor_propio: !!act.motorPropio,
                     productos: act.usa ? cargados().map(p => ({ id: p.id, cantidad: act.cant[p.id] })) : [],
-                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => hasta === 'zona' ? { tipo: +tipo, zona: true } : { tipo: +tipo, hasta }),
+                    quedo: Object.entries(act.quedo || {}).map(([tipo, hasta]) => hasta === 'zona' ? { tipo: +tipo, zona: true } : hasta === 'casa' ? { tipo: +tipo, casa: true } : { tipo: +tipo, hasta }),
                     con: act.con || []
                 });
                 await Cola.borrarActual();

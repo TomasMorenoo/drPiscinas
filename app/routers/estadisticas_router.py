@@ -1,5 +1,5 @@
-from flask import Blueprint, render_template, request, jsonify
-from flask_login import login_required
+from flask import Blueprint, abort, render_template, request, jsonify
+from flask_login import current_user, login_required
 from app.decorators import admin_required
 from app.models.casa import Casa
 from app.models.abono_historico import AbonoHistorico
@@ -181,10 +181,7 @@ def index():
     )
 
 
-@estadisticas_bp.route("/equipos")
-@login_required
-def equipos():
-    from app.services import equipos as svc
+def _periodo_pedido():
     hoy = datetime.now()
     primero = db.session.query(func.min(Visit.fecha)).scalar()
     anios = list(range(hoy.year, min(primero.year if primero else hoy.year, hoy.year) - 1, -1))
@@ -194,6 +191,29 @@ def equipos():
     mes = request.args.get('mes', hoy.month, type=int)
     if mes not in range(13):
         mes = hoy.month
+    return anio, mes, anios
+
+
+@estadisticas_bp.route("/equipos")
+@login_required
+def equipos():
+    from app.services import equipos as svc
+    anio, mes, anios = _periodo_pedido()
     lista = svc.estadisticas(*svc.periodo(anio, mes or None))
     return render_template("estadisticas/equipos.html", equipos=lista, minimo=svc.MINIMO // 60, anio=anio, mes=mes, anios=anios,
                            maximo=max([e['casas'] for e in lista] + [1]), hay_equipos=any(e['id'] for e in lista))
+
+
+@estadisticas_bp.route("/equipos/empleado/<int:id>")
+@login_required
+def empleado(id):
+    from app.models.equipo import Equipo
+    from app.models.user import User
+    from app.services import equipos as svc, ficha, semana
+    if not current_user.is_admin() and current_user.id != id:
+        abort(403)
+    persona = User.query.get_or_404(id)
+    anio, mes, anios = _periodo_pedido()
+    return render_template("estadisticas/empleado.html", persona=persona, f=ficha.de(id, *svc.periodo(anio, mes or None)),
+                           equipo=db.session.get(Equipo, persona.equipo_id) if persona.equipo_id else None,
+                           color=semana.colores().get(id, '#6c757d'), dias=semana.DIAS, minimo=svc.MINIMO // 60, anio=anio, mes=mes, anios=anios)
