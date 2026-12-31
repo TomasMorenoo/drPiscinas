@@ -221,7 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const libres = d.casas.filter(c => !c.hecha), otras = deOtros(d), puede = !cerrado() && !datos.falta && libres.length + otras.length > 0;
         const todas = libres.length && libres.every(c => elegidas.has(c.id));
         elegidas = new Set(puede ? [...libres, ...otras].filter(c => elegidas.has(c.id)).map(c => c.id) : []);
-        cab('Tus próximos días', `${d.nombre} ${d.corta}`, d.casas.length ? plural(d.casas.length, 'casa') : 'No tenés casas ese día');
+        cab('Tus próximos días', `${d.nombre} ${d.corta}`, d.casas.length ? plural(d.casas.length, 'casa') : d.no_se_trabaja ? `No se trabaja: ${d.no_se_trabaja}` : 'No tenés casas ese día');
         cuerpo.innerHTML = tira() +
             (puede ? `<div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="text-muted small">Marcá las que querés hacer hoy. Las que no hagas vuelven solas a su día.</span>${libres.length ? `<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-a="todas">${todas ? 'Ninguna' : 'Todas'}</button>` : ''}</div>` : '') +
             (d.casas.length > 1 ? `<p class="text-muted small mb-2">Arrastrá <i class="bi bi-list"></i> para ordenar. Queda guardado para los ${d.nombre.toLowerCase()}${/s$/.test(d.nombre) ? '' : 's'}.</p>` : '') +
@@ -251,8 +251,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const cartel = libres && !datos.falta && !cerro ? `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-2"><span><strong>${plural(libres, 'casa')} sin atender.</strong> Hoy no va ${esc(ausentes.map(g => g.nombre).join(', '))}.</span><button type="button" class="btn btn-sm btn-danger text-nowrap" data-a="otros">Ver casas</button></div>` : '';
         const casas = casasNumeradas(), hechas = casas.filter(c => c.hecha), faltan = casas.filter(c => !c.hecha);
         const sig = faltan.find(c => !c.motivo) || faltan[0];
-        cab('Recorrido del día', !casas.length ? 'Sin casas para hoy' : faltan.length ? 'Tus casas de hoy' : 'Día terminado',
-            casas.length ? `${hechas.length} de ${casas.length} hechas` : 'El administrador todavía no te asignó casas');
+        cab('Recorrido del día', !casas.length ? (datos.no_se_trabaja ? 'Hoy no se trabaja' : 'Sin casas para hoy') : faltan.length ? 'Tus casas de hoy' : 'Día terminado',
+            casas.length ? `${hechas.length} de ${casas.length} hechas` : datos.no_se_trabaja || 'El administrador todavía no te asignó casas');
         if (datos.falta) cab('Recorrido del día', 'Hoy no vas', 'Tus casas pendientes quedaron libres para otro equipo');
         if (cerro) cab('Recorrido del día', 'Recorrido cerrado', `${casas.length ? `${hechas.length} de ${casas.length} hechas. ` : ''}Cerró a las ${datos.cierra}:00 y vuelve a abrir mañana`);
         const mueve = faltan.length && casas.length > 1 && !cerro && !datos.falta;

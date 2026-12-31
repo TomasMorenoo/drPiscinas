@@ -55,9 +55,10 @@ def proximos(user, nombres, colores):
                                         'casas': []})['casas'].append(fila(i))
         return sorted(grupos.values(), key=lambda g: (g['id'] is None, g['nombre']))
 
-    por_dia = [(f, semanas[semana.lunes_de(f)][f.weekday()]['items']) for f in fechas]
+    por_dia = [(f, semanas[semana.lunes_de(f)][f.weekday()]) for f in fechas]
     return [{'fecha': f.isoformat(), 'nombre': semana.DIAS[f.weekday()], 'corta': f.strftime('%d/%m'),
-             'casas': [fila(i) for i in items if i['user_id'] == user.id], 'otros': otros(items)} for f, items in por_dia]
+             'no_se_trabaja': d['no_se_trabaja'],
+             'casas': [fila(i) for i in d['items'] if i['user_id'] == user.id], 'otros': otros(d['items'])} for f, d in por_dia]
 
 
 def _dia_corto(fecha):
@@ -69,7 +70,7 @@ def resumen(user):
     dia, mias, otras = dia_de(user)
     nombres = _nombres()
     libres = [i for i in otras if i['libre']]
-    return {'total': len(mias), 'hechas': sum(i['hecha'] for i in mias),
+    return {'no_se_trabaja': dia['no_se_trabaja'], 'total': len(mias), 'hechas': sum(i['hecha'] for i in mias),
             'faltan': sum(not i['hecha'] and not i['motivo'] for i in mias),
             'cerrado': semana.cerrado(), 'cierra': semana.hora_cierre(),
             'falta': user.id in dia['faltaron'], 'otras': len(otras), 'libres': len(libres),
@@ -97,6 +98,7 @@ def datos(user):
         'fecha': date.today().isoformat(),
         'user_id': user.id,
         'falta': user.id in dia['faltaron'],
+        'no_se_trabaja': dia['no_se_trabaja'],
         'cierra': semana.hora_cierre(),
         'dia': semana.DIAS[date.today().weekday()],
         'proximos': proximos(user, nombres, colores),

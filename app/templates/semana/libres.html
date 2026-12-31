@@ -1,0 +1,70 @@
+{% extends "semana/_equipo.html" %}
+{% block cuerpo %}
+{% macro dia(f) %}{{ nombres[f.weekday()] }} {{ f.strftime('%d/%m') }}{% if f.year != hoy.year %}/{{ f.year }}{% endif %}{% endmacro %}
+<div style="max-width:640px;">
+    <a href="{{ url_for('semana.index') }}" class="btn btn-sm btn-outline-dark mb-3"><i class="bi bi-arrow-left me-1"></i>Semana</a>
+    <h4 class="fw-bold mb-1">Feriados y vacaciones</h4>
+    <p class="text-muted">Los días que no se trabaja, las casas no salen en el recorrido ni quedan como sin hacer. Lo que se cobra no cambia.</p>
+
+    <form class="card border-0 shadow-sm mb-4" id="formLibres"><div class="card-body">
+        <h5 class="fw-bold mb-3">Agregar días sin trabajo</h5>
+        <div class="row g-2">
+            <div class="col-6"><label class="form-label small fw-bold" for="desde">Desde</label><input type="date" class="form-control" id="desde" name="desde" required></div>
+            <div class="col-6"><label class="form-label small fw-bold" for="hasta">Hasta (incluido)</label><input type="date" class="form-control" id="hasta" name="hasta" required></div>
+            <div class="col-12"><label class="form-label small fw-bold" for="motivo">Motivo</label><input type="text" class="form-control" id="motivo" name="motivo" maxlength="80" value="Vacaciones" required></div>
+        </div>
+        <button type="submit" class="btn btn-dark w-100 py-2 mt-3">Guardar</button>
+        <p class="text-danger small mb-0 mt-2 d-none" role="alert"></p>
+    </div></form>
+
+    <h5 class="fw-bold mb-2">No se trabaja</h5>
+    <div class="card border-0 shadow-sm mb-4">
+        {% for p in proximos %}
+        <div class="d-flex justify-content-between align-items-center gap-2 p-3 {{ 'border-top' if not loop.first }}">
+            <div><div class="fw-semibold">{{ p.motivo }}</div>
+                <small class="text-muted">{{ dia(p.desde) }}{% if p.hasta != p.desde %} al {{ dia(p.hasta) | lower }}{% endif %}</small></div>
+            <button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-cambiar="1" data-desde="{{ p.desde.isoformat() }}" data-hasta="{{ p.hasta.isoformat() }}">Se trabaja</button>
+        </div>
+        {% endfor %}
+    </div>
+
+    <h5 class="fw-bold mb-2">Feriados en que hoy figura que se trabaja</h5>
+    <div class="card border-0 shadow-sm">
+        {% for h in feriados %}
+        <div class="d-flex justify-content-between align-items-center gap-2 p-3 {{ 'border-top' if not loop.first }}">
+            <div><div class="fw-semibold">{{ h.nombre }}</div><small class="text-muted">{{ dia(h.fecha) }}{% if not h.trabaja %} · sin decidir{% endif %}</small></div>
+            <button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-cambiar="" data-desde="{{ h.fecha.isoformat() }}" data-hasta="{{ h.fecha.isoformat() }}" data-motivo="{{ h.nombre }}">No se trabaja</button>
+        </div>
+        {% else %}<div class="p-3 text-muted">No hay feriados para mostrar.</div>{% endfor %}
+    </div>
+</div>
+<script>
+(() => {
+    const f = document.getElementById('formLibres'), err = f.querySelector('[role=alert]');
+    f.desde.addEventListener('change', () => { f.hasta.min = f.desde.value; if (!f.hasta.value || f.hasta.value < f.desde.value) f.hasta.value = f.desde.value; });
+    async function guardar(datos, boton) {
+        boton.disabled = true;
+        err.classList.add('d-none');
+        try {
+            const r = await fetch('{{ url_for("semana.guardar_libres") }}', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' }, body: JSON.stringify(datos)
+            });
+            const j = await r.json();
+            if (!j.ok) throw new Error(j.mensaje);
+            location.reload();
+        } catch (e) {
+            err.textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No se pudo guardar. Revisá la conexión.' : e.message;
+            err.classList.remove('d-none');
+            err.scrollIntoView({ block: 'center' });
+            boton.disabled = false;
+        }
+    }
+    f.addEventListener('submit', ev => {
+        ev.preventDefault();
+        guardar({ desde: f.desde.value, hasta: f.hasta.value, motivo: f.motivo.value, trabaja: false }, ev.submitter);
+    });
+    document.querySelectorAll('[data-cambiar]').forEach(b => b.addEventListener('click', () =>
+        guardar({ desde: b.dataset.desde, hasta: b.dataset.hasta, motivo: b.dataset.motivo, trabaja: !!b.dataset.cambiar }, b)));
+})();
+</script>
+{% endblock %}

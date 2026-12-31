@@ -16,7 +16,7 @@ _iniciado = False
 def correr_pendientes():
     from app import db
     from app.routers.dashboard_router import _auto_cerrar_mes_anterior
-    from app.services import feliz_anio, mora, pendientes, precios, recorrido, rotacion, sin_hacer
+    from app.services import dias_libres, feliz_anio, mora, pendientes, precios, recorrido, rotacion, sin_hacer
     with _lock:
         try:
             precios.actualizar_vigentes()
@@ -51,6 +51,11 @@ def correr_pendientes():
             db.session.rollback()
             print(f"[tareas] fotos viejas: {e}")
         try:
+            dias_libres.avisar()
+        except Exception as e:
+            db.session.rollback()
+            print(f"[tareas] aviso de feriados: {e}")
+        try:
             feliz_anio.avisar()
         except Exception as e:
             db.session.rollback()
@@ -71,6 +76,12 @@ def iniciar(app):
                 if not restaurando():
                     with app.app_context():
                         correr_pendientes()
+                        try:
+                            from app.services import dias_libres
+                            dias_libres.actualizar()
+                        except Exception as e:
+                            db.session.rollback()
+                            print(f"[tareas] feriados: {e}")
                         db.session.remove()
             except Exception as e:
                 print(f"[tareas] error: {e}")

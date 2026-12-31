@@ -2,7 +2,7 @@
 from datetime import date, datetime, time, timedelta
 from app import db
 from app.models.configuracion import Configuracion
-from app.services import pendientes, semana
+from app.services import dias_libres, pendientes, semana
 
 CLAVE = 'sin_hacer'
 CLAVE_AVISO = 'sin_hacer_aviso'
@@ -49,9 +49,11 @@ def pendiente():
     casas.sort(key=lambda c: c['quien'])
     con_visitas = {d for c in semana.casas_vigentes() for d in semana.dias_de(c)}
     desde = max(date.today(), fecha + timedelta(days=1))
-    dias = [desde + timedelta(days=n) for n in range(7)]
+    ultimo = fecha + timedelta(days=14)
+    libres = dias_libres.entre(desde, ultimo) if desde <= ultimo else {}
+    dias = [d for d in (desde + timedelta(days=n) for n in range((ultimo - desde).days + 1)) if d not in libres][:7]
     return {'fecha': fecha, 'casas': casas, 'dias': dias, 'nombres_dias': semana.DIAS,
-            'sugerido': next((d for d in dias if d.weekday() in con_visitas), dias[0])}
+            'sugerido': next((d for d in dias if d.weekday() in con_visitas), dias[0] if dias else None)}
 
 
 def resolver(fecha, casa_ids, a_fecha):

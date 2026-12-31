@@ -487,6 +487,15 @@ def migrar_base_de_datos():
         """)
         _run("CREATE INDEX IF NOT EXISTS ix_auditoria_logs_usuario_id ON auditoria_logs (usuario_id);")
 
+        print("Días en que no se trabaja...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS dias_libres (
+                fecha DATE PRIMARY KEY,
+                motivo VARCHAR(80) NOT NULL,
+                trabaja BOOLEAN NOT NULL DEFAULT FALSE
+            );
+        """)
+
         print("Acompañantes de cada visita...")
         _run("""
             CREATE TABLE IF NOT EXISTS acompanantes (

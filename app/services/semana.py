@@ -66,8 +66,11 @@ def lunes_de(fecha):
 
 
 def semana(lunes, solo_user=None):
-    """[{dia, nombre, fecha, items, total, hechas, sin_asignar, faltaron}] de lunes a domingo."""
+    """[{dia, nombre, fecha, items, total, hechas, sin_asignar, faltaron, no_se_trabaja}] de lunes a domingo.
+    El día que no se trabaja quedan solo las hechas y las que alguien pasó a propósito a esa fecha."""
+    from app.services import dias_libres
     fin = lunes + timedelta(days=6)
+    libres = dias_libres.entre(lunes, fin)
     orden = {(a.casa_id, a.dia, a.user_id): a.orden for a in Asignacion.query.all()}
     paradas = {}
     for p in Parada.query.filter(Parada.fecha.between(lunes, fin)).order_by(Parada.cierre):
@@ -88,7 +91,8 @@ def semana(lunes, solo_user=None):
         db.or_(Visit.observaciones.is_(None), ~Visit.observaciones.in_(['[EXTRA_MANUAL]', '[DEUDA_ANTERIOR]'])),
     ))
     out = [{'dia': d, 'nombre': DIAS[d], 'fecha': lunes + timedelta(days=d), 'items': [],
-            'faltaron': {u for u, f in faltas if f == lunes + timedelta(days=d)}} for d in range(7)]
+            'faltaron': {u for u, f in faltas if f == lunes + timedelta(days=d)},
+            'no_se_trabaja': libres.get(lunes + timedelta(days=d))} for d in range(7)]
     for casa in casas_vigentes():
         dias, del_pase = dict.fromkeys(dias_de(casa)), {}
         for p in pases.get(casa.id, []):
@@ -115,6 +119,8 @@ def semana(lunes, solo_user=None):
                 continue
             p = paradas.get((casa.id, dia['fecha']))
             hecha = (casa.id, dia['fecha']) in hechas
+            if dia['no_se_trabaja'] and not hecha and not viene_de and d not in adelantada:
+                continue
             dia['items'].append({'casa': casa, 'user_id': uid, 'de_user_id': r.de_user_id if r else None,
                                  'cambio': bool(r), 'tomada': bool(r and r.tomada), 'viene_de': viene_de,
                                  'adelantada': adelantada[d].de_fecha if d in adelantada else None,
@@ -389,6 +395,9 @@ def pasar(casa_ids, de_fecha, a_fecha):
     """Las casas sin hacer de de_fecha se suman al recorrido de a_fecha."""
     if a_fecha < date.today() or a_fecha <= de_fecha or a_fecha > de_fecha + timedelta(days=14):
         raise ErrorSemana("Elegí un día de las próximas dos semanas.")
+    from app.services import dias_libres
+    if dias_libres.motivo(a_fecha):
+        raise ErrorSemana("Ese día no se trabaja. Elegí otro.")
     casas = [_casa(i) for i in sorted(set(casa_ids))]
     if not casas:
         raise ErrorSemana("Marcá al menos una casa.")

@@ -50,12 +50,13 @@ def home():
             Visit.novedad_vista == False
         ).order_by(Visit.fecha.desc()).all()
 
-    from app.services import pendientes, recorrido, sin_hacer
+    from app.services import dias_libres, pendientes, recorrido, semana, sin_hacer
     hoy = recorrido.resumen(current_user)
     quedaron = sin_hacer.pendiente() if current_user.is_admin() else None
+    feriados = dias_libres.por_decidir() if current_user.is_admin() else []
 
     vapid_public_key = os.environ.get('VAPID_PUBLIC_KEY', '')
-    return render_template("home.html", sin_stock=sin_stock, stock_bajo=stock_bajo, novedades=novedades, hoy=hoy, quedaron=quedaron, andando=pendientes.lista(), vapid_public_key=vapid_public_key)
+    return render_template("home.html", sin_stock=sin_stock, stock_bajo=stock_bajo, novedades=novedades, hoy=hoy, quedaron=quedaron, feriados=feriados, dias_nombres=semana.DIAS, andando=pendientes.lista(), vapid_public_key=vapid_public_key)
 
 
 @main_bp.route("/marcar-novedad-vista/<int:visit_id>", methods=["POST"])

@@ -50,6 +50,7 @@
         </div>
         <span class="text-muted">Del {{ lunes.strftime('%d/%m') }} al {{ hasta.strftime('%d/%m') }}</span>
     </div>
+ {% if current_user.is_admin() %}<a href="{{ url_for('semana.libres') }}" class="btn btn-sm btn-outline-dark"><i class="bi bi-calendar-x me-1"></i>Feriados y vacaciones</a>{% endif %}
     {% if current_user.is_admin() %}<a href="{{ url_for('recorrido.preguntas') }}" class="btn btn-sm btn-outline-dark eqp-movil"><i class="bi bi-question-circle me-1"></i>Preguntas del recorrido</a>{% endif %}
 </div>
 
@@ -63,7 +64,7 @@
             <div class="lbl"><span class="largo">{{ d.nombre }}</span><span class="corto">{{ d.nombre[:3] }}</span></div>
             <small>{{ 'Hoy' if d.fecha == hoy else d.fecha.strftime('%d/%m') }}</small>
             <div class="n">{{ d.total }}</div>
-            <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
+            <small class="extra">{% if d.hechas %}{{ d.hechas }} hecha{{ 's' if d.hechas != 1 }}{% elif d.no_se_trabaja %}No se trabaja{% elif d.sin_asignar %}{{ d.sin_asignar }} sin asignar{% else %}casa{{ 's' if d.total != 1 }}{% endif %}</small>
         </a>
         {% endfor %}
     </div>
@@ -76,6 +77,12 @@
     <div class="sem-barra mb-3 bg-white" role="progressbar" aria-label="Avance del día" aria-valuemin="0" aria-valuemax="{{ dia.total }}" aria-valuenow="{{ dia.hechas }}"><span class="bg-success" style="width:{{ (dia.hechas * 100 / dia.total) | round | int }}%"></span></div>
     {% endif %}
 
+    {% if dia.no_se_trabaja %}
+    <div class="alert alert-info py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
+        <span><strong>No se trabaja:</strong> {{ dia.no_se_trabaja }}.</span>
+        {% if edita %}<button type="button" class="btn btn-sm btn-outline-dark text-nowrap" data-trabaja>Se trabaja</button>{% endif %}
+    </div>
+    {% endif %}
     {% for uid in dia.faltaron if uid in nombres %}
     <div class="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center gap-2 mb-2">
         <span><strong>{{ nombres[uid] }}</strong> {{ 'no va' if abierto else 'faltó' }} el {{ dia.fecha.strftime('%d/%m') }}.</span>
@@ -132,7 +139,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="sem-col text-center text-muted py-5">No hay casas para este día.</div>
+    <div class="sem-col text-center text-muted py-5">{{ 'Las casas de este día esperan a su próxima visita.' if dia.no_se_trabaja else 'No hay casas para este día.' }}</div>
     {% endif %}
 </div>
 
@@ -245,6 +252,8 @@ document.addEventListener('DOMContentLoaded', () => {
             $('faltoTxt').textContent = `Tiene ${b.dataset.n} casa${b.dataset.n === '1' ? '' : 's'} sin hacer. ¿Quién va?`;
             $('faltoLibres').classList.toggle('d-none', !!b.dataset.ya);
             bootstrap.Modal.getOrCreateInstance($('modalFalto')).show();
+        } else if ('trabaja' in b.dataset) {
+            enviar('libres', { desde: main().dataset.fecha, hasta: main().dataset.fecha, trabaja: true }, b);
         } else if (b.dataset.deshacer) {
             enviar('deshacer-falta', { fecha: main().dataset.fecha, user_id: +b.dataset.deshacer }, b);
         }

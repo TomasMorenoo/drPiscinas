@@ -5,6 +5,15 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.35.0",
+        "fecha": "31/12/2026",
+        "items": [
+            {"texto": "El recorrido ya sabe qué días no se trabaja: esas casas no aparecen y vuelven en su próxima visita."},
+            {"texto": "En Equipo, Semana, está Feriados y vacaciones: cargás los días sin trabajo y esas casas no quedan como sin hacer. Lo que se cobra no cambia.", "admin": True},
+            {"texto": "Antes de cada feriado te preguntamos en el inicio si se trabaja.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.34.4",
         "fecha": "31/12/2026",
         "items": [],

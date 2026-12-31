@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, url_fo
 from flask_login import current_user, login_required
 from app import db
 from app.decorators import admin_required
-from app.services import equipos as svc_equipos, rotacion, semana as svc, sin_hacer
+from app.services import dias_libres, equipos as svc_equipos, rotacion, semana as svc, sin_hacer
 from app.utils import registrar_auditoria
 
 semana_bp = Blueprint("semana", __name__, url_prefix="/semana")
@@ -76,7 +76,7 @@ def _accion(f):
         mensaje = f(request.get_json(silent=True) or {})
         db.session.commit()
         return jsonify(ok=True, mensaje=mensaje)
-    except svc.ErrorSemana as e:
+    except (svc.ErrorSemana, dias_libres.ErrorDias) as e:
         db.session.rollback()
         return jsonify(ok=False, mensaje=str(e)), 400
     except (KeyError, TypeError, ValueError):
@@ -88,8 +88,33 @@ def _plural(n):
     return f"{n} casa{'' if n == 1 else 's'}"
 
 
-def _fecha(d):
-    return datetime.strptime(d['fecha'], '%Y-%m-%d').date()
+def _fecha(d, clave='fecha'):
+    return datetime.strptime(d[clave], '%Y-%m-%d').date()
+
+
+@semana_bp.route("/libres")
+@login_required
+@admin_required
+def libres():
+    return render_template("semana/libres.html", proximos=dias_libres.proximos(), feriados=dias_libres.feriados_que_siguen(),
+                           nombres=svc.DIAS, hoy=date.today())
+
+
+@semana_bp.route("/libres", methods=["POST"])
+@login_required
+def guardar_libres():
+    def f(d):
+        desde, hasta = _fecha(d, 'desde'), _fecha(d, 'hasta')
+        txt = desde.strftime('%d/%m') if desde == hasta else f"{desde.strftime('%d/%m')} al {hasta.strftime('%d/%m')}"
+        if d['trabaja']:
+            dias_libres.trabajar(desde, hasta)
+            mensaje = f"Listo. Del {txt} se trabaja." if desde != hasta else f"Listo. El {txt} se trabaja."
+        else:
+            motivo = dias_libres.marcar(desde, hasta, d.get('motivo'))
+            mensaje = f"Listo. {'El' if desde == hasta else 'Del'} {txt} no se trabaja: {motivo}."
+        registrar_auditoria(current_user.username, 'DIAS_LIBRES', mensaje[7:])
+        return mensaje
+    return _accion(f)
 
 
 @semana_bp.route("/empleado", methods=["POST"])

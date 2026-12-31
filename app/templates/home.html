@@ -62,6 +62,40 @@
         </script>
         {% endif %}
         <button type="button" class="btn btn-outline-dark w-100 mb-3 d-none" id="btnAvisos"><i class="bi bi-bell me-1"></i>Activar avisos en este celular</button>
+        {% for f, nombre in feriados %}
+        <div class="card border-primary border-2 shadow-sm mb-3" data-feriado="{{ f.isoformat() }}">
+            <div class="card-body">
+                <h5 class="fw-bold mb-1">El {{ dias_nombres[f.weekday()] | lower }} {{ f.strftime('%d/%m') }} es feriado</h5>
+                <p class="mb-3">{{ nombre }}. ¿Se trabaja?</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-dark" data-trabaja="0">No se trabaja</button>
+                    <button type="button" class="btn btn-outline-dark" data-trabaja="1">Se trabaja</button>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        {% if feriados %}
+        <script>
+        document.querySelectorAll('[data-feriado]').forEach(t => t.addEventListener('click', async ev => {
+            const b = ev.target.closest('[data-trabaja]');
+            if (!b) return;
+            const botones = t.querySelectorAll('button');
+            botones.forEach(x => { x.disabled = true; });
+            try {
+                const r = await fetch('{{ url_for("semana.guardar_libres") }}', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
+                    body: JSON.stringify({ desde: t.dataset.feriado, hasta: t.dataset.feriado, trabaja: b.dataset.trabaja === '1' })
+                });
+                const j = await r.json();
+                if (!j.ok) throw new Error(j.mensaje);
+                t.firstElementChild.textContent = j.mensaje;
+            } catch (e) {
+                alert(e instanceof TypeError || e instanceof SyntaxError ? 'No se pudo guardar. Revisá la conexión.' : e.message);
+                botones.forEach(x => { x.disabled = false; });
+            }
+        }));
+        </script>
+        {% endif %}
         {% if quedaron %}
         <form class="card border-danger border-2 shadow-sm mb-3" id="formQuedaron" data-fecha="{{ quedaron.fecha.isoformat() }}">
             <div class="card-body">
@@ -77,10 +111,10 @@
                     {% endfor %}
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <select class="form-select w-auto" name="a_fecha" aria-label="Pasar al día">
+                    {% if quedaron.dias %}<select class="form-select w-auto" name="a_fecha" aria-label="Pasar al día">
                         {% for d in quedaron.dias %}<option value="{{ d.isoformat() }}" {{ 'selected' if d == quedaron.sugerido }}>{{ quedaron.nombres_dias[d.weekday()] }} {{ d.strftime('%d/%m') }}</option>{% endfor %}
                     </select>
-                    <button type="submit" class="btn btn-dark" value="pasar">Pasar a ese día</button>
+                    <button type="submit" class="btn btn-dark" value="pasar">Pasar a ese día</button>{% endif %}
                     <button type="submit" class="btn btn-outline-secondary" value="dejar">Dejarlas sin hacer</button>
                 </div>
                 <p class="text-danger small mb-0 mt-2 d-none" role="alert"></p>
@@ -120,6 +154,7 @@
                         <p class="text-light opacity-75 mb-3" style="font-size:1rem;">
                             {% if hoy.cerrado and hoy.faltan %}El recorrido cerró a las {{ hoy.cierra }}:00. Hiciste {{ hoy.hechas }} de {{ hoy.total }}.
                             {% elif hoy.falta %}Avisaste que hoy no vas. Tus casas quedaron libres para otro equipo.
+                            {% elif not hoy.total and hoy.no_se_trabaja %}Hoy no se trabaja: {{ hoy.no_se_trabaja }}.
                             {% elif not hoy.total %}No tenés casas asignadas para hoy.
                             {% elif hoy.faltan %}Tenés {{ hoy.total }} casa{{ 's' if hoy.total != 1 }} para hoy{% if hoy.hechas %} · {{ hoy.hechas }} hecha{{ 's' if hoy.hechas != 1 }}{% endif %}.
                             {% else %}Terminaste las casas de hoy.{% endif %}
