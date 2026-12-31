@@ -5,7 +5,7 @@ import re
 
 CHANGELOG = [
     {
-        "version": "V2.34.3",
+        "version": "V2.34.4",
         "fecha": "31/12/2026",
         "items": [],
     },

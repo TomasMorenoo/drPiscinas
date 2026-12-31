@@ -742,6 +742,6 @@ document.addEventListener('change', e => { const f = e.target.closest && e.targe
 document.addEventListener('input', e => { const f = e.target.closest && e.target.closest('form[data-preview]'); if (f && e.target.type === 'date') pausaPreview(f); });
 </script>
 {% if current_user.is_authenticated and not es_cm %}<script src="{{ url_for('static', filename='recordar-avisos.js') }}?v=1"></script>{% endif %}
-{% if feliz_anio %}<script src="{{ url_for('static', filename='feliz-anio.js') }}?v=6" data-anio="{{ feliz_anio }}" data-usuario="{{ current_user.id }}" data-url="{{ url_for('main.feliz_anio_visto') }}" data-csrf="{{ csrf_token() }}"></script>{% endif %}
+{% if feliz_anio %}<script src="{{ url_for('static', filename='feliz-anio.js') }}?v=8" data-anio="{{ feliz_anio }}" data-usuario="{{ current_user.id }}" data-url="{{ url_for('main.feliz_anio_visto') }}" data-csrf="{{ csrf_token() }}"></script>{% endif %}
 </body>
 </html>
