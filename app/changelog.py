@@ -5,11 +5,9 @@ import re
 
 CHANGELOG = [
     {
-        "version": "V2.34.2",
+        "version": "V2.34.3",
         "fecha": "31/12/2026",
-        "items": [
-            {"texto": "El saludo de año nuevo les llega a todos como notificación el 1 de enero a las 00:00.", "admin": True},
-        ],
+        "items": [],
     },
     {
         "version": "V2.34.1",
