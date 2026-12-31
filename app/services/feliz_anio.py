@@ -1,9 +1,8 @@
-"""Saludo de año nuevo: notificación a todos el 1 de enero y cartel del 1 al 15, hasta que cada uno lo cierra."""
+"""Saludo de año nuevo: notificación a todos el 1 de enero a las 00:00 y cartel del 1 al 15, hasta que cada uno lo cierra."""
 from datetime import datetime
 from app import db
 from app.models.configuracion import Configuracion
 
-HORA = 9
 HASTA_DIA = 15
 
 
@@ -29,7 +28,7 @@ def avisar(ahora=None):
     from app.push_utils import enviar_push_novedades
     from app.utils import es_entorno_local
     ahora = ahora or datetime.now()
-    if (ahora.month, ahora.day) != (1, 1) or ahora.hour < HORA or es_entorno_local():
+    if (ahora.month, ahora.day) != (1, 1) or es_entorno_local():
         return
     if Configuracion.get('feliz_anio_push') == ahora.year:
         return
