@@ -2,7 +2,7 @@ import json
 import os
 import threading
 
-def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True):
+def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True, tag=None):
     with app.app_context():
         try:
             from pywebpush import webpush, WebPushException
@@ -24,7 +24,7 @@ def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True):
             if not subs:
                 return
 
-            payload = json.dumps({'title': titulo, 'body': cuerpo})
+            payload = json.dumps({'title': titulo, 'body': cuerpo, **({'tag': tag} if tag else {})})
             stale = []
 
             for sub in subs:
@@ -52,12 +52,13 @@ def _enviar_push_async(app, titulo, cuerpo, user_ids=(), admins=True):
         except Exception:
             pass
 
-def enviar_push_novedades(titulo, cuerpo, user_ids=(), admins=True):
-    """A los administradores y, además, a user_ids. Con admins=False, solo a los user_ids que no son administradores."""
+def enviar_push_novedades(titulo, cuerpo, user_ids=(), admins=True, tag=None):
+    """A los administradores y, además, a user_ids. Con admins=False, solo a los user_ids que no son administradores.
+    tag: dos avisos con el mismo se muestran como uno solo."""
     from flask import current_app
     try:
         app = current_app._get_current_object()
-        threading.Thread(target=_enviar_push_async, args=(app, titulo, cuerpo, user_ids, admins), daemon=True).start()
+        threading.Thread(target=_enviar_push_async, args=(app, titulo, cuerpo, user_ids, admins, tag), daemon=True).start()
     except Exception:
         pass
 

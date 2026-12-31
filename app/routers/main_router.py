@@ -16,6 +16,13 @@ def novedades_visto():
     marcar_visto(current_user)
     return jsonify({"ok": True})
 
+@main_bp.route("/feliz-anio/visto", methods=["POST"])
+@login_required
+def feliz_anio_visto():
+    from app.services import feliz_anio
+    feliz_anio.marcar_visto(current_user)
+    return jsonify({"ok": True})
+
 @main_bp.route("/")
 @login_required
 def home():

@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.34.1",
+        "fecha": "31/12/2026",
+        "items": [
+            {"texto": "Si no tenés las notificaciones activadas, hoy te lo recordamos con un botón para activarlas."},
+        ],
+    },
+    {
         "version": "V2.34.0",
         "fecha": "31/12/2026",
         "items": [

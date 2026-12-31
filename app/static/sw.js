@@ -195,6 +195,7 @@ self.addEventListener('push', e => {
       body: data.body,
       icon: '/static/icons/icon-192.png',
       badge: '/static/icons/icon-192.png',
+      ...(data.tag ? { tag: data.tag } : {}),
     })
   );
 });

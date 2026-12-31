@@ -257,7 +257,8 @@ def create_app():
             if not current_user.is_authenticated:
                 return {}
             from app.changelog import pendientes
-            return dict(novedades_version=pendientes(current_user))
+            from app.services import feliz_anio
+            return dict(novedades_version=pendientes(current_user), feliz_anio=feliz_anio.cartel(current_user))
         except Exception:
             return {}
 
@@ -313,7 +314,7 @@ def create_app():
     def limitar_cm():
         from flask import abort, redirect, request, url_for
         from flask_login import current_user
-        if request.endpoint in (None, 'static', 'auth.logout', 'auth.acceso_root', 'main.sw', 'main.manifest', 'main.novedades_visto') \
+        if request.endpoint in (None, 'static', 'auth.logout', 'auth.acceso_root', 'main.sw', 'main.manifest', 'main.novedades_visto', 'main.feliz_anio_visto') \
                 or request.path in ('/root/icon/192', '/root/login-image') or request.blueprint == 'fotos':
             return None
         if not (current_user.is_authenticated and current_user.is_cm):
