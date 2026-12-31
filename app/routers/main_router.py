@@ -1,3 +1,4 @@
+from urllib.parse import urlparse
 import json
 import os
 from flask import Blueprint, render_template, send_from_directory, current_app, make_response, redirect, url_for, abort, request, jsonify
@@ -62,12 +63,19 @@ def marcar_novedad_vista(visit_id):
     return redirect(url_for("main.home"))
 
 
+# Chrome/Android, Firefox, Safari y Edge
+SERVICIOS_PUSH = ('.googleapis.com', '.google.com', '.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com')
+
+
 @main_bp.route("/push/suscribir", methods=["POST"])
 @login_required
 def push_suscribir():
     from app.models.push_subscription import PushSubscription
     data = request.get_json()
-    endpoint = data.get('endpoint')
+    endpoint = data.get('endpoint') or ''
+    url = urlparse(endpoint)
+    if url.scheme != 'https' or not (url.hostname or '').endswith(SERVICIOS_PUSH):
+        return jsonify({'ok': False}), 400
     p256dh = data['keys']['p256dh']
     auth = data['keys']['auth']
 

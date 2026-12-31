@@ -5,6 +5,7 @@ class AbonoHistorico(db.Model):
 
     __table_args__ = (
         db.Index('idx_abono_casa_mes_anio', 'casa_id', 'mes', 'anio'),
+        db.Index('uq_abono_casa_mes_anio', 'casa_id', 'mes', 'anio', unique=True),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -33,6 +34,12 @@ class AbonoHistorico(db.Model):
     recargo_txn = db.Column(db.String(36), nullable=True)
 
     # LA MEMORIA INTERNA: Para que múltiples pagos en el mismo mes no se pisen
-    detalle_pagos = db.Column(db.String(500), nullable=True)
+    detalle_pagos = db.Column(db.Text, nullable=True)
+    # Estaba dada de baja: el abono es $0 para siempre, los productos se cobran igual
+    sin_servicio = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
+    # Mes de alta que se cobró en el mismo mes en vez de pasar al siguiente: 'proporcional' o 'completo'
+    cobro_alta = db.Column(db.String(12), nullable=True)
+    # Cambió el precio o una pausa mientras estaba pago: si se deshace el pago, se recalcula
+    recalcular = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
 
     casa = db.relationship('Casa', backref=db.backref('historial_abonos', lazy=True))

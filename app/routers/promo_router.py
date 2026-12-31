@@ -6,6 +6,7 @@ from app.utils import registrar_auditoria
 from app.models.promo import Promo
 from app.models.products import Product
 from app.models.promo_product import PromoProduct
+from app.services.promos import conservar_meses_cerrados
 
 promo_bp = Blueprint(
     "promo",
@@ -101,6 +102,7 @@ def editar_promo(id):
     productos = Product.query.filter_by(activo=True).order_by(Product.nombre).all()
 
     if request.method == "POST":
+        conservar_meses_cerrados(promo)
         promo.nombre = request.form.get("nombre", "").strip()
         promo.precio = request.form.get("precio")
 
@@ -148,7 +150,7 @@ def editar_promo(id):
 # =========================
 # ACTIVAR / DESACTIVAR PROMO
 # =========================
-@promo_bp.route("/toggle/<int:id>")
+@promo_bp.route("/toggle/<int:id>", methods=["POST"])
 @login_required # <--- CANDADO PUESTO
 @admin_required # <--- SOLO ADMIN
 def toggle_promo(id):

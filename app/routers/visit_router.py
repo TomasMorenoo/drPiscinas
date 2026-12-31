@@ -414,6 +414,8 @@ def editar_visit(id):
         visit.casa_id = nueva_casa_id
         visit.fecha = nueva_fecha
         visit.observaciones = request.form.get("observaciones", "").strip()
+        if visit.promo_id != (promo.id if promo else None):
+            visit.promo_foto = None
         visit.promo_id = promo.id if promo else None
         visit.promo_cantidad = n_promo if promo else 1
         
@@ -528,7 +530,7 @@ def delete_media(visit_id, media_id):
 @csrf.exempt
 @login_required
 def sync_offline():
-    data = request.get_json(force=True, silent=True)
+    data = request.get_json(silent=True)  # sin force: exigir JSON impide que otra página mande visitas
     if not data:
         return jsonify({"ok": False, "error": "no data"}), 400
 

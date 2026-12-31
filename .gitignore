@@ -38,6 +38,9 @@ respaldo*.sql
 backups/
 respaldos/
 mantenimiento.flag
+.secret_key
+app/static/uploads/visits/
+app/static/uploads/casas/
 Thumbs.db
 .DS_Store
 .superpowers/

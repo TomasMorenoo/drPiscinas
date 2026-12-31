@@ -21,7 +21,7 @@ def guardar_emisor(datos):
 
 
 def _productos(casa, anio, mes, congelado):
-    from app.services.promos import cobertura, nombre as nombre_promo
+    from app.services.promos import cobertura, nombre as nombre_promo, precio as precio_promo
     items = {}
     for v in sorted(casa.visitas, key=lambda v: v.fecha):
         if (v.fecha.year, v.fecha.month) != (anio, mes):
@@ -39,7 +39,7 @@ def _productos(casa, anio, mes, congelado):
             k = (vp.product.nombre.strip(), (vp.product.unidad or '').strip(), precio)
             items[k] = items.get(k, 0.0) + cant
         if v.promo:
-            k = (nombre_promo(v), '', float(v.promo.precio))
+            k = (nombre_promo(v), '', precio_promo(v))
             items[k] = items.get(k, 0.0) + (v.promo_cantidad or 1)
     out = []
     for (nombre, unidad, precio), cant in items.items():
@@ -63,7 +63,7 @@ def datos(casa, anio, mes):
     dia_limite = max(cfg['dia'] - 1, 1)
     from app.utils import MESES_LARGO
     periodo = f"{MESES_LARGO[mes - 1]} {anio}"
-    if d['pausa_parcial'] or d['proporcional'] > 0:
+    if d['pausa_parcial'] or d['proporcional'] > 0 and not d['alta_completa']:
         abono_txt = f"Mantenimiento proporcional del mes — {periodo}"
     else:
         abono_txt = f"Mantenimiento mensual de pileta — {periodo}"

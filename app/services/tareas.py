@@ -16,13 +16,19 @@ _iniciado = False
 def correr_pendientes():
     from app import db
     from app.routers.dashboard_router import _auto_cerrar_mes_anterior
-    from app.services import mora, pendientes, recorrido, rotacion, sin_hacer
+    from app.services import mora, pendientes, precios, recorrido, rotacion, sin_hacer
     with _lock:
+        try:
+            precios.actualizar_vigentes()
+        except Exception as e:
+            db.session.rollback()
+            print(f"[tareas] precios programados: {e}")
         _auto_cerrar_mes_anterior()
         try:
             mora.aplicar()
-        except Exception:
+        except Exception as e:
             db.session.rollback()
+            print(f"[tareas] recargos: {e}")
         try:
             rotacion.aplicar()
         except Exception as e:

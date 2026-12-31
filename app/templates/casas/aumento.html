@@ -9,18 +9,6 @@
 <div class="row justify-content-center">
     <div class="col-md-8 col-lg-7">
         
-        {% if hay_backup %}
-        <div class="alert alert-info shadow-sm d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <i class="bi bi-clock-history me-2"></i> <strong>Último cambio disponible</strong>
-                <div class="small">Puede revertir los precios al estado anterior.</div>
-            </div>
-            <a href="{{ url_for('casas.deshacer_aumento') }}" class="btn btn-dark btn-sm fw-bold px-3" onclick="return confirm('¿Seguro que quiere volver a los precios anteriores?')">
-                <i class="bi bi-arrow-counterclockwise me-1"></i> DESHACER
-            </a>
-        </div>
-        {% endif %}
-
         <div class="card shadow border-0 mb-4">
             <div class="card-header bg-dark text-white py-3">
                 <h5 class="mb-0 fw-bold text-uppercase">

@@ -7,6 +7,7 @@ from app.models.grupo import GrupoCliente
 from app.models.visit import Visit
 from app.models.visit_product import VisitProduct
 from sqlalchemy.orm import selectinload
+from app.services import cobros
 from app.utils import nombre_mes, natural_sort_key
 
 grupo_bp = Blueprint("grupos", __name__, url_prefix="/grupos")
@@ -108,6 +109,7 @@ def listar_grupos():
 @grupo_bp.route("/create", methods=["GET", "POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def crear_grupo():
     if request.method == "POST":
         nombre_grupo = request.form.get("nombre")
@@ -120,7 +122,7 @@ def crear_grupo():
 
         nuevo_grupo = GrupoCliente(nombre=nombre_grupo, nombre_identificador=nombre_id)
         db.session.add(nuevo_grupo)
-        db.session.commit()
+        db.session.flush()
         
         for casa_id in casas_seleccionadas:
             casa = Casa.query.get(casa_id)
@@ -162,6 +164,7 @@ def editar_grupo(id):
 @grupo_bp.route("/agregar_casa/<int:grupo_id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def agregar_casa(grupo_id):
     casa_id = request.form.get("casa_id")
     casa = Casa.query.get(casa_id)
@@ -174,6 +177,7 @@ def agregar_casa(grupo_id):
 @grupo_bp.route("/quitar_casa/<int:casa_id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def quitar_casa(casa_id):
     casa = Casa.query.get_or_404(casa_id)
     grupo_id = casa.grupo_id
@@ -185,8 +189,13 @@ def quitar_casa(casa_id):
 @grupo_bp.route("/eliminar/<int:id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def eliminar_grupo(id):
     grupo = GrupoCliente.query.get_or_404(id)
+    if float(grupo.saldo_a_favor or 0) > 0.01:
+        flash(f"No se eliminó: el grupo tiene ${float(grupo.saldo_a_favor):,.0f} a favor y se perderían. ".replace(",", ".")
+              + "Usalo en un cobro o deshacé el pago que lo generó.", "error")
+        return redirect(url_for("grupos.listar_grupos"))
     # Liberamos a las casas primero
     for c in grupo.casas:
         c.grupo_id = None
@@ -197,6 +206,7 @@ def eliminar_grupo(id):
 
 @grupo_bp.route("/api/buscar_por_telefono")
 @login_required
+@admin_required
 def buscar_por_telefono():
     telefono = request.args.get("telefono", "").strip()
     if not telefono:

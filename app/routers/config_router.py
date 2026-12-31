@@ -10,7 +10,8 @@ from app.models.casa import Casa
 from app.models.products import Product
 from app.models.visit import Visit
 from app.models.visit_product import VisitProduct
-from app.utils import mover_stock, natural_sort_key
+from app.services import cobros, facturacion as fact
+from app.utils import mover_stock, natural_sort_key, nombre_mes, registrar_auditoria
 
 config_bp = Blueprint("config", __name__, url_prefix="/config")
 
@@ -213,6 +214,7 @@ def eliminar_plantilla(id):
 @config_bp.route("/extras-masivos", methods=["GET", "POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def extras_masivos():
     _trim = db.func.trim(Product.nombre)
     _priority = db.case(
@@ -231,7 +233,7 @@ def extras_masivos():
 
     if request.method == "POST":
         product_ids = request.form.getlist("product_id", type=int)
-        cantidad = request.form.get("cantidad", type=float)
+        cantidad = cobros.monto_valido(request.form.get("cantidad"))
         mes = request.form.get("mes", type=int)
         anio = request.form.get("anio", type=int)
         casa_ids = request.form.getlist("casa_ids", type=int)
@@ -245,9 +247,17 @@ def extras_masivos():
         productos_obj = {p.id: p for p in Product.query.filter(Product.id.in_(product_ids)).all()}
 
         ya_tienen = []
+        bloqueadas = []
         agregadas = 0
 
         for casa_id in casa_ids:
+            casa = db.session.get(Casa, casa_id)
+            motivo = cobros.bloqueo_extra(casa, mes, anio) if casa else None
+            if motivo or not casa:
+                if casa:
+                    bloqueadas.append(f"{casa.nombre_formateado()}: {motivo}")
+                continue
+            antes = agregadas
             for product_id in product_ids:
                 existente = (
                     Visit.query
@@ -262,7 +272,6 @@ def extras_masivos():
                     .first()
                 )
                 if existente:
-                    casa = Casa.query.get(casa_id)
                     producto = productos_obj[product_id]
                     ya_tienen.append(f"{casa.nombre_formateado()} ({producto.nombre})")
                     continue
@@ -285,7 +294,16 @@ def extras_masivos():
                 )
                 db.session.add(nuevo_vp)
                 mover_stock(product_id, -cantidad, 'visita', current_user.username, visit_id=nueva_visita.id, motivo='extra masivo')
+                registrar_auditoria(current_user.username, 'CARGAR_EXTRA', f"{casa.nombre_formateado()} — {nombre_mes(mes)} {anio}: {producto.nombre} x {cantidad:g}")
                 agregadas += 1
+
+            if agregadas > antes:
+                hist = fact.historial(casa, mes, anio)
+                if hist and cobros.es_auto(hist):
+                    cobros.desmarcar_auto(hist)
+                db.session.flush()
+                db.session.expire(casa, ['visitas'])
+                fact.completar_de_baja(casa)
 
         db.session.commit()
 
@@ -293,6 +311,9 @@ def extras_masivos():
             flash(f"{agregadas} extra(s) agregado(s) correctamente.", "success")
         if ya_tienen:
             flash(f"Ya existían: {', '.join(ya_tienen)}.", "warning")
+
+        if bloqueadas:
+            flash(f"No se cargó en {len(bloqueadas)} casa(s). " + ' '.join(bloqueadas), "error")
 
         return redirect(url_for("config.extras_masivos"))
 

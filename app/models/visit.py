@@ -40,6 +40,7 @@ class Visit(db.Model):
     observaciones = db.Column(db.String(255))
     novedad_vista = db.Column(db.Boolean, nullable=False, default=False)
     promo_cantidad = db.Column(db.Integer, nullable=False, default=1)
+    promo_foto = db.Column(db.JSON, nullable=True)  # {precio, productos} de la promo si cambió con el mes ya cerrado
 
     # relaciones
     productos = db.relationship("VisitProduct", backref="visit", lazy=True)
@@ -71,10 +72,10 @@ class Visit(db.Model):
         total = 0.0
         mes_cerrado = AbonoHistorico.query.filter_by(mes=self.fecha.month, anio=self.fecha.year).first() is not None
 
-        if self.promo and self.promo.precio:
-            total += float(self.promo.precio) * (self.promo_cantidad or 1)
+        from app.services.promos import cobertura, precio as precio_promo
+        if self.promo:
+            total += precio_promo(self) * (self.promo_cantidad or 1)
 
-        from app.services.promos import cobertura
         cub = cobertura(self)
         for vp in self.productos:
             cant = float(vp.cantidad)

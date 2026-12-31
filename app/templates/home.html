@@ -516,7 +516,8 @@ function abrirNovedad(el) {
     document.getElementById('novModal-meta').textContent = d.fecha + (d.usuario ? ' · por ' + d.usuario : '');
     var obsEl = document.getElementById('novModal-obs');
     if (d.obs) {
-        obsEl.innerHTML = '<p class="p-3 bg-light rounded border fst-italic text-dark mb-0">\u201c' + d.obs + '\u201d</p>';
+        obsEl.innerHTML = '<p class="p-3 bg-light rounded border fst-italic text-dark mb-0"></p>';
+        obsEl.firstChild.textContent = '\u201c' + d.obs + '\u201d';
     } else {
         obsEl.innerHTML = '<p class="text-muted fst-italic mb-0">Sin observaciones.</p>';
     }

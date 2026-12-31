@@ -1,5 +1,8 @@
 import os
+import posixpath
+import secrets
 from flask import Flask
+from flask.sessions import SecureCookieSessionInterface
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager
 from flask_limiter import Limiter
@@ -16,8 +19,35 @@ csrf = CSRFProtect()
 cache = Cache()
 limiter = Limiter(key_func=get_remote_address, default_limits=["5000 per day", "500 per hour"])
 
+
+def _clave_secreta(raiz):
+    """La de SECRET_KEY. Si falta, una al azar guardada en el servidor: nunca una conocida."""
+    clave = (os.getenv("SECRET_KEY") or "").strip()
+    if clave and clave != "dev-key-drpiscinas-2024":
+        return clave
+    ruta = os.path.join(raiz, '.secret_key')
+    try:
+        with open(ruta, 'x', encoding='utf-8') as f:
+            f.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    with open(ruta, encoding='utf-8') as f:
+        return f.read().strip()
+
+
+def _por_https():
+    from flask import request
+    return request.is_secure or request.headers.get('X-Forwarded-Proto', '').split(',')[0].strip() == 'https'
+
+
+class _Sesion(SecureCookieSessionInterface):
+    def get_cookie_secure(self, app):
+        return _por_https()
+
+
 def create_app():
     app = Flask(__name__)
+    app.session_interface = _Sesion()
     
     # --- LÓGICA DE CONEXIÓN UNIVERSAL ---
     database_url = os.getenv("DATABASE_URL")
@@ -36,10 +66,27 @@ def create_app():
         "pool_recycle": 3600,
         "pool_pre_ping": True,
     }
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-key-drpiscinas-2024")
+    app.config["SECRET_KEY"] = _clave_secreta(os.path.dirname(app.root_path))
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["WTF_CSRF_TIME_LIMIT"] = 12 * 60 * 60
     app.config["CACHE_TYPE"] = "SimpleCache"
     app.config["CACHE_DEFAULT_TIMEOUT"] = 300
+
+    def pide_fotos():
+        from flask import request
+        if request.endpoint != 'static':
+            return False
+        ruta = posixpath.normpath((request.view_args or {}).get('filename') or '').lower()
+        return ruta.startswith('uploads/')
+
+    @app.after_request
+    def cabeceras_de_seguridad(r):
+        r.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        r.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+        r.headers.setdefault('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'")
+        if _por_https():
+            r.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+        return r
 
     # Va antes que todo y sin tocar la base: durante la restauración las tablas no existen.
     @app.before_request
@@ -48,7 +95,7 @@ def create_app():
         from app.routers.root_router import restaurando
         if request.path == '/restaurando':
             r = jsonify(restaurando=restaurando())
-        elif not restaurando() or request.path.startswith('/static/'):
+        elif not restaurando() or (request.path.startswith('/static/') and not pide_fotos()):
             return None
         elif 'text/html' in (request.headers.get('Accept') or ''):
             r = make_response(app.jinja_env.get_template('errors/restaurando.html').render(enviaba=request.method != 'GET'), 503)
@@ -214,6 +261,13 @@ def create_app():
         except Exception:
             return {}
 
+    @app.before_request
+    def fotos_con_sesion():
+        from flask import abort
+        from flask_login import current_user
+        if pide_fotos() and not current_user.is_authenticated:
+            abort(404)
+
     # --- MODO MANTENIMIENTO ---
     _maint_cache = {"v": False, "t": 0.0}
 
@@ -354,5 +408,9 @@ def create_app():
 @login_manager.user_loader
 def load_user(user_id):
     from app.models.user import User
-    user = db.session.get(User, int(user_id))
-    return user if user and not user.eliminado else None
+    uid, _, sesion = str(user_id).partition('.')
+    if not uid.isdigit():
+        return None
+    user = db.session.get(User, int(uid))
+    # Las sesiones anteriores a esta versión no traen número: valen como 0
+    return user if user and not user.eliminado and (sesion or '0') == str(user.sesion or 0) else None

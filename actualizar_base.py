@@ -16,6 +16,8 @@ def _run(sql, params=None):
 
 def migrar_base_de_datos():
     with app.app_context():
+        _run("ALTER TABLE users ADD COLUMN IF NOT EXISTS sesion INTEGER NOT NULL DEFAULT 0;")
+
         print("Creando tabla auditoria_logs...")
         _run("""
             CREATE TABLE IF NOT EXISTS auditoria_logs (
@@ -495,6 +497,69 @@ def migrar_base_de_datos():
             );
         """)
         _run("CREATE INDEX IF NOT EXISTS ix_acompanantes_user_id ON acompanantes (user_id);")
+
+        print("Movimientos del saldo a favor de los grupos...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS movimientos_saldo_grupo (
+                id SERIAL PRIMARY KEY,
+                grupo_id INTEGER NOT NULL REFERENCES grupos_clientes(id) ON DELETE CASCADE,
+                mes INTEGER NOT NULL,
+                anio INTEGER NOT NULL,
+                usado NUMERIC(10,2) NOT NULL DEFAULT 0,
+                generado NUMERIC(10,2) NOT NULL DEFAULT 0,
+                desde_mes_previo INTEGER,
+                desde_anio_previo INTEGER,
+                txns TEXT NOT NULL DEFAULT '',
+                fecha TIMESTAMP NOT NULL DEFAULT now()
+            );
+        """)
+        _run("CREATE INDEX IF NOT EXISTS ix_movimientos_saldo_grupo_grupo_id ON movimientos_saldo_grupo (grupo_id);")
+
+        print("Reglas contra duplicados...")
+        _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_abono_casa_mes_anio ON abonos_historicos (casa_id, mes, anio);")
+        _run("CREATE UNIQUE INDEX IF NOT EXISTS uq_cierre_mes_anio ON cierres_mes (mes, anio);")
+        _run("ALTER TABLE visits ADD COLUMN IF NOT EXISTS promo_foto JSON;")
+        from app.models.pausa import REGLA_SIN_SUPERPONER
+        for sql in REGLA_SIN_SUPERPONER:
+            _run(sql)
+
+        print("Precio de cada casa por mes...")
+        _run("""
+            CREATE TABLE IF NOT EXISTS precios_casa (
+                id SERIAL PRIMARY KEY,
+                casa_id INTEGER NOT NULL REFERENCES casas(id) ON DELETE CASCADE,
+                anio INTEGER NOT NULL,
+                mes INTEGER NOT NULL CONSTRAINT ck_precio_casa_mes CHECK (mes BETWEEN 1 AND 12),
+                precio NUMERIC(10,2) NOT NULL CONSTRAINT ck_precio_casa_precio CHECK (precio >= 0),
+                CONSTRAINT uq_precio_casa_mes UNIQUE (casa_id, anio, mes)
+            );
+        """)
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS recalcular BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS sin_servicio BOOLEAN NOT NULL DEFAULT FALSE;")
+        _run("UPDATE abonos_historicos SET sin_servicio = TRUE WHERE cobrado_por = 'BAJA' AND NOT sin_servicio;")
+        _run("ALTER TABLE abonos_historicos ADD COLUMN IF NOT EXISTS cobro_alta VARCHAR(12);")
+        # Antes la marca estaba en la casa. Un monto por debajo del precio era el proporcional
+        _run("""
+            UPDATE abonos_historicos h SET cobro_alta = CASE WHEN h.monto > 0 AND h.monto < c.precio_base * 0.8 THEN 'proporcional' ELSE 'completo' END
+            FROM casas c WHERE c.id = h.casa_id AND c.cobro_alta_inmediato AND h.cobro_alta IS NULL
+              AND h.mes = EXTRACT(MONTH FROM COALESCE(c.fecha_reactivacion, c.fecha_creacion))
+              AND h.anio = EXTRACT(YEAR FROM COALESCE(c.fecha_reactivacion, c.fecha_creacion));
+        """)
+        _run("UPDATE casas SET cobro_alta_inmediato = FALSE WHERE cobro_alta_inmediato;")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS dia_visita_alta VARCHAR(20);")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS vueltas JSON;")
+        _run("ALTER TABLE casas ADD COLUMN IF NOT EXISTS bajas JSON;")
+        _run("UPDATE casas SET vueltas = json_build_array(json_build_array(to_char(fecha_reactivacion, 'YYYY-MM-DD\"T\"HH24:MI:SS'), COALESCE(dia_visita, ''))) WHERE fecha_reactivacion IS NOT NULL AND vueltas IS NULL AND NOT EXISTS (SELECT 1 FROM pausas p WHERE p.casa_id = casas.id AND p.hasta = casas.fecha_reactivacion::date);")
+        _run("ALTER TABLE pausas ADD COLUMN IF NOT EXISTS dia_visita VARCHAR(20);")
+        _run("UPDATE casas SET dia_visita_alta = COALESCE(dia_visita, '') WHERE dia_visita_alta IS NULL;")
+        _run("UPDATE pausas p SET dia_visita = COALESCE(c.dia_visita, '') FROM casas c WHERE c.id = p.casa_id AND p.dia_visita IS NULL AND p.hasta IS NOT NULL;")
+        from app.services import precios
+        for nombre, historia, actual in precios.cargar_historia():
+            print(f"  {nombre}: la historia daba {historia:.0f} y el precio es {actual:.0f}. Queda {actual:.0f}.")
+
+        print("Correcciones puntuales...")
+        from app.services import correcciones
+        correcciones.aplicar()
 
         print("Listo.")
 

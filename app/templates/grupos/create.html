@@ -122,8 +122,8 @@ function renderizarFilaCasa(id, nombre, cliente, abono) {
         <td class="text-center">
             <input class="form-check-input check-casa shadow-sm" type="checkbox" name="casas_ids[]" value="${id}" checked onchange="chequearBotonGuardar()">
         </td>
-        <td class="fw-bold text-dark">${nombre}</td>
-        <td class="text-muted small"><i class="bi bi-person-fill me-1"></i>${cliente}</td>
+        <td class="fw-bold text-dark">${escHtml(nombre)}</td>
+        <td class="text-muted small"><i class="bi bi-person-fill me-1"></i>${escHtml(cliente)}</td>
         <td class="text-end font-monospace pe-4">$${parseFloat(abono).toLocaleString('es-AR')}</td>
     `;
     tbody.appendChild(tr);
@@ -210,12 +210,12 @@ function mostrarSugerencias(query) {
         item.innerHTML = `
             <div class="d-flex justify-content-between align-items-center">
                 <div>
-                    <span class="fw-bold text-dark">${c.nombre}</span>
-                    <span class="text-muted small ms-2">(${c.country})</span>
+                    <span class="fw-bold text-dark">${escHtml(c.nombre)}</span>
+                    <span class="text-muted small ms-2">(${escHtml(c.country)})</span>
                 </div>
                 <span class="badge bg-light text-secondary border small font-monospace">$${parseFloat(c.abono).toLocaleString('es-AR')}</span>
             </div>
-            <div class="text-muted small"><i class="bi bi-person-fill me-1"></i>${c.cliente}</div>
+            <div class="text-muted small"><i class="bi bi-person-fill me-1"></i>${escHtml(c.cliente)}</div>
         `;
         item.addEventListener('mousedown', (e) => {
             e.preventDefault();

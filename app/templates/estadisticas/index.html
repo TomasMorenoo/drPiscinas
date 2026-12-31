@@ -241,7 +241,7 @@
 
 <script>
 // --- 1. DATOS Y CARGA DE SLIDER DE COUNTRIES ---
-    const listaCountries = JSON.parse('{{ lista_countries | safe }}');
+    const listaCountries = JSON.parse({{ lista_countries | tojson }});
     let currentCountryIdx = 0;
 
     function renderCountrySlider() {
@@ -281,17 +281,17 @@
     // --- 2. GRÁFICOS ANUALES DE DINERO ---
     const nombresMeses = {{ MESES_CORTO | tojson }};
     const nombresMesesLargo = {{ MESES_LARGO | tojson }};
-    const datosAbonos = JSON.parse('{{ meses_abonos | safe }}');
-    const datosProductos = JSON.parse('{{ meses_productos | safe }}');
-    const mesesProyectados = JSON.parse('{{ meses_proyectados | safe }}');
+    const datosAbonos = JSON.parse({{ meses_abonos | tojson }});
+    const datosProductos = JSON.parse({{ meses_productos | tojson }});
+    const mesesProyectados = JSON.parse({{ meses_proyectados | tojson }});
 
     // Años (definidos aquí para uso en secciones 2 y 3)
     const anioActual   = {{ anio_seleccionado }};
     const anioAnterior = {{ anio_seleccionado }} - 1;
 
     // Datos Nov-Dic año anterior para modo temporada
-    const _abonoAnt = JSON.parse('{{ abono_temporada_anterior | safe }}');
-    const _prodAnt  = JSON.parse('{{ meses_productos_anterior | safe }}');
+    const _abonoAnt = JSON.parse({{ abono_temporada_anterior | tojson }});
+    const _prodAnt  = JSON.parse({{ meses_productos_anterior | tojson }});
     // Construir arrays temporada: [Nov(año-1), Dic(año-1), Ene..Oct(año)]
     const labelsTemporada = [
         nombresMeses[10] + ' \'' + String(anioAnterior).slice(2),
@@ -552,7 +552,7 @@
     renderStatsTotal(false);
 
     // --- 3. LÓGICA DE TEMPORADA ALTA Y BAJA ---
-    const usoProductosDB = JSON.parse('{{ uso_productos_mes | safe }}');
+    const usoProductosDB = JSON.parse({{ uso_productos_mes | tojson }});
 
     const availableKeys = Object.keys(usoProductosDB).sort();
 
@@ -625,10 +625,10 @@
         productosOrdenados.forEach(([nombre, data]) => {
             tbody.innerHTML += `
                 <tr>
-                    <td class="fw-bold text-dark">${nombre}</td>
+                    <td class="fw-bold text-dark">${escHtml(nombre)}</td>
                     <td class="text-end font-monospace text-muted fs-5">
                         ${data.cant.toLocaleString('es-AR')} 
-                        <span class="fs-6 fw-bold text-secondary ms-1">${data.uni}</span>
+                        <span class="fs-6 fw-bold text-secondary ms-1">${escHtml(data.uni)}</span>
                     </td>
                 </tr>
             `;
@@ -639,7 +639,7 @@
     actualizarTablas();
 
     // --- 4. CONSUMO PROMEDIO DE PRODUCTOS ---
-    const _prodOcultosRaw = JSON.parse('{{ productos_ocultos_session | safe }}');
+    const _prodOcultosRaw = JSON.parse({{ productos_ocultos_session | tojson }});
     let productosOcultos = Array.isArray(_prodOcultosRaw) ? _prodOcultosRaw : [];
 
     // Todos los productos conocidos (union de todos los meses)
@@ -696,9 +696,9 @@
             const a = alta[nombre] || { prom: 0, unidad: baja[nombre]?.unidad || '', meses: 0 };
             const b = baja[nombre] || { prom: 0, unidad: a.unidad, meses: 0 };
             return `<tr>
-                <td class="fw-bold text-dark">${nombre}</td>
-                <td class="text-end font-monospace text-danger fw-bold">${fmt(a.prom)} <span class="text-secondary small fw-normal">${a.unidad}</span></td>
-                <td class="text-end font-monospace text-primary fw-bold">${fmt(b.prom)} <span class="text-secondary small fw-normal">${b.unidad}</span></td>
+                <td class="fw-bold text-dark">${escHtml(nombre)}</td>
+                <td class="text-end font-monospace text-danger fw-bold">${fmt(a.prom)} <span class="text-secondary small fw-normal">${escHtml(a.unidad)}</span></td>
+                <td class="text-end font-monospace text-primary fw-bold">${fmt(b.prom)} <span class="text-secondary small fw-normal">${escHtml(b.unidad)}</span></td>
             </tr>`;
         }).join('');
     }
@@ -711,9 +711,9 @@
         container.innerHTML = todos.map(nombre => {
             const visible = !productosOcultos.includes(nombre);
             return `<div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" role="switch" id="prod-${nombre}"
-                       ${visible ? 'checked' : ''} onchange="toggleProducto('${nombre}', this.checked)">
-                <label class="form-check-label fw-bold" for="prod-${nombre}">${nombre}</label>
+                <input class="form-check-input" type="checkbox" role="switch" id="prod-${escHtml(nombre)}" data-nombre="${escHtml(nombre)}"
+                       ${visible ? 'checked' : ''} onchange="toggleProducto(this.dataset.nombre, this.checked)">
+                <label class="form-check-label fw-bold" for="prod-${escHtml(nombre)}">${escHtml(nombre)}</label>
             </div>`;
         }).join('');
     }
@@ -756,8 +756,8 @@
         }
         tbody.innerHTML = rows.map(([nombre, d]) =>
             `<tr>
-                <td class="fw-bold text-dark">${nombre}</td>
-                <td class="text-end font-monospace text-muted fs-5">${d.cantidad.toLocaleString('es-AR')} <span class="fs-6 fw-bold text-secondary ms-1">${d.unidad}</span></td>
+                <td class="fw-bold text-dark">${escHtml(nombre)}</td>
+                <td class="text-end font-monospace text-muted fs-5">${d.cantidad.toLocaleString('es-AR')} <span class="fs-6 fw-bold text-secondary ms-1">${escHtml(d.unidad)}</span></td>
             </tr>`
         ).join('');
     }

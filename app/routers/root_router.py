@@ -8,7 +8,7 @@ import tempfile
 import time
 from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify, Response, send_file, abort, current_app
 from flask_login import login_required, current_user
-from werkzeug.utils import secure_filename
+from werkzeug.utils import safe_join, secure_filename
 from app.decorators import root_required
 from app.models.user import User
 from app.services import usuarios
@@ -84,6 +84,7 @@ BEGIN
         EXECUTE format('DROP SEQUENCE IF EXISTS public.%I CASCADE', r.sequencename);
     END LOOP;
 END $$;
+DROP FUNCTION IF EXISTS public.pausa_sin_superponer() CASCADE;
 """
 
 # Líneas del encabezado que fallan entre versiones de Postgres o con otro usuario de base, y no aportan datos.
@@ -96,6 +97,19 @@ def _sin_datos(sql):
     """Separa los bloques COPY para no tocar los datos al omitir líneas."""
     partes = re.split(rb"(^COPY [^\n]* FROM stdin;\r?\n.*?^\\\.\r?$)", sql, flags=re.MULTILINE | re.DOTALL)
     return b"".join(p if i % 2 else _LINEAS_OMITIDAS.sub(b"", p) for i, p in enumerate(partes))
+
+
+# Recorre el SQL como lo lee psql: lo que queda en el último grupo es un comando \\ fuera de textos y datos.
+_COMANDOS_PSQL = re.compile(
+    rb"""--[^\n]*|[eE]'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'|"[^"]*"|^\\(?:un)?restrict [A-Za-z0-9]+\r?$"""
+    rb"""|^COPY (?:[\w .,()]|"[^"\n]*")* FROM stdin;\r?\n(?:.*?^)?\\\.\r?$"""
+    rb"""|(?<![\w$\x80-\xff])(\$(?:[A-Za-z_]\w*)?\$).*?\1|[\w\x80-\xff][\w$\x80-\xff]*|(\\|/\*)""",
+    re.MULTILINE | re.DOTALL)
+
+
+def _trae_comandos(sql):
+    """Los backups no llevan comandos de psql: uno agregado a mano podría ejecutar programas en el servidor."""
+    return any(m.group(2) or m.group(0).upper() == b"PROGRAM" for m in _COMANDOS_PSQL.finditer(sql))
 
 
 def _primer_error(stderr):
@@ -118,6 +132,10 @@ def _run_restore_bg(sql_path, cmd, env):
 
         if b"-- PostgreSQL database dump\n" in sql_content.replace(b"\r", b"") and b"-- PostgreSQL database dump complete" not in sql_content:
             terminar("error", "El backup está incompleto (se cortó la descarga). No se restauró nada.")
+            return
+
+        if _trae_comandos(sql_content):
+            terminar("error", "El archivo tiene comandos que un backup no lleva. No se restauró nada.")
             return
 
         trae_tablas = re.search(rb"^CREATE TABLE ", sql_content, re.MULTILINE | re.IGNORECASE)
@@ -331,6 +349,7 @@ def reset_password(id):
         return redirect(url_for('root.panel'))
 
     usuario.set_password(nueva)
+    registrar_auditoria(current_user.username, 'CAMBIAR_CLAVE', usuario.visible)
     db.session.commit()
     flash(f"🔑 Contraseña actualizada para {usuario.username}.", "success")
     return redirect(url_for('root.panel'))
@@ -409,7 +428,7 @@ def backup_db():
         db_name = parsed.path.lstrip("/")
     else:
         db_user = os.getenv("DB_USER", "drPiscinas")
-        db_pass = os.getenv("DB_PASS", "administrador")
+        db_pass = os.getenv("DB_PASS", "")
         db_host = os.getenv("DB_HOST", "db")
         db_port = "5432"
         db_name = os.getenv("DB_NAME", "drPiscinas_db")
@@ -496,7 +515,7 @@ def backup_completo():
         db_name = parsed.path.lstrip("/")
     else:
         db_user = os.getenv("DB_USER", "drPiscinas")
-        db_pass = os.getenv("DB_PASS", "administrador")
+        db_pass = os.getenv("DB_PASS", "")
         db_host = os.getenv("DB_HOST", "db")
         db_port = "5432"
         db_name = os.getenv("DB_NAME", "drPiscinas_db")
@@ -585,7 +604,7 @@ def restore_db():
         db_name = parsed.path.lstrip("/")
     else:
         db_user = os.getenv("DB_USER", "drPiscinas")
-        db_pass = os.getenv("DB_PASS", "administrador")
+        db_pass = os.getenv("DB_PASS", "")
         db_host = os.getenv("DB_HOST", "db")
         db_port = "5432"
         db_name = os.getenv("DB_NAME", "drPiscinas_db")
@@ -608,7 +627,9 @@ def restore_db():
                 for name in zf.namelist():
                     if name.endswith('.sql') or name.endswith('/'):
                         continue
-                    dest = os.path.join(static_folder, name)
+                    dest = safe_join(static_folder, name) if name.startswith('uploads/') else None
+                    if not dest or not os.path.realpath(dest).startswith(os.path.realpath(os.path.join(static_folder, 'uploads')) + os.sep):
+                        continue
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
                     with zf.open(name) as src, open(dest, 'wb') as dst:
                         dst.write(src.read())

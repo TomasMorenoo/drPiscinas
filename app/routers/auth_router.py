@@ -18,11 +18,11 @@ def login():
 
     if request.method == 'POST':
         # Le quitamos los espacios en blanco al principio y al final por las dudas con .strip()
-        username = request.form.get('username').strip()
-        password = request.form.get('password')
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
         
-        # CAMBIO CLAVE: Usamos .ilike() para que ignore mayúsculas y minúsculas
-        user = User.activos().filter(User.username.ilike(username)).first()
+        # Ignora mayúsculas y minúsculas, sin comodines
+        user = User.activos().filter(db.func.lower(User.username) == db.func.lower(username)).first()
 
         # Verificamos credenciales
         if user and user.check_password(password):
@@ -54,9 +54,9 @@ def acceso_root():
         session.clear()
 
     if request.method == 'POST':
-        username = request.form.get('username').strip()
-        password = request.form.get('password')
-        user = User.activos().filter(User.username.ilike(username)).first()
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
+        user = User.activos().filter(db.func.lower(User.username) == db.func.lower(username)).first()
         if user and user.check_password(password):
             login_user(user, remember=False)
             session.permanent = False

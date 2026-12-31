@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_, and_, case
 from sqlalchemy.orm import joinedload, selectinload
 from app.utils import nombre_mes, registrar_auditoria, mover_stock, natural_sort_key, nombre_propio
-from app.services import facturacion as fact
+from app.services import cobros, facturacion as fact
 from app.greenville import (
     codigo_barrio_greenville,
     es_greenville,
@@ -27,19 +27,12 @@ import math
 
 DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 
-def _parse_dias(dia_visita_str):
-    if not dia_visita_str:
-        return []
-    return [int(d) for d in dia_visita_str.split(',') if d.strip().isdigit()]
-
-def _calcular_proporcional(fecha_alta, dia_visita_str, precio_base):
-    return fact.calcular_proporcional(fecha_alta, dia_visita_str, precio_base)
-
 from datetime import datetime, timedelta
 from app.models.casa import HistorialAumento, HistorialAumentoDetalle
 import os
 
 from app.services import pausas as _pausas_svc
+from app.services import precios
 
 casa_bp = Blueprint("casas", __name__, url_prefix="/casas")
 
@@ -101,75 +94,6 @@ def aplicar_redondeo(valor):
     """Redondea siempre hacia arriba al próximo múltiplo de 500."""
     # round(…, 2) evita que 115500.00000000001 salte a 116000
     return float(math.ceil(round(valor, 2) / 500) * 500)
-
-def asegurar_historial_pasado(casa, precio_viejo, mes_desde, anio_desde):
-    from datetime import datetime
-    limite_inferior = datetime(2026, 1, 1)
-
-    fecha_inicio = max(casa.fecha_creacion or limite_inferior, limite_inferior)
-
-    m_curr = fecha_inicio.month
-    y_curr = fecha_inicio.year
-    m_end = mes_desde - 1
-    y_end = anio_desde
-    if m_end == 0:
-        m_end = 12
-        y_end -= 1
-
-    while (y_curr < y_end) or (y_curr == y_end and m_curr <= m_end):
-        hist = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=m_curr, anio=y_curr).first()
-        if not hist:
-            from app.routers.dashboard_router import _casa_pausada_en_mes
-            monto = 0.0 if _casa_pausada_en_mes(casa, m_curr, y_curr) else precio_viejo
-            nuevo_hist = AbonoHistorico(
-                casa_id=casa.id,
-                mes=m_curr,
-                anio=y_curr,
-                monto=monto,
-                pagado=True,
-                monto_pagado=monto,
-                cobrado_por="SISTEMA (Historial Congelado)"
-            )
-            db.session.add(nuevo_hist)
-        m_curr += 1
-        if m_curr > 12:
-            m_curr = 1
-            y_curr += 1
-
-def actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, precio_viejo=None):
-    futuros = AbonoHistorico.query.filter(
-        AbonoHistorico.casa_id == casa.id,
-        or_(
-            AbonoHistorico.anio > anio_desde,
-            and_(AbonoHistorico.anio == anio_desde, AbonoHistorico.mes >= mes_desde)
-        ),
-        AbonoHistorico.pagado == False,
-        AbonoHistorico.monto_pagado == 0  # No tocar meses con pagos ya registrados
-    ).all()
-    _fref = fact.fecha_alta(casa)
-    for f in futuros:
-        es_mes_alta = bool(_fref and _fref.month == f.mes and _fref.year == f.anio)
-        if es_mes_alta and _fref.day > 14:
-            f.monto = 0.0
-            continue
-        elif es_mes_alta and _fref.day <= 14:
-            if precio_viejo and precio_viejo > 0:
-                f.monto = round(float(f.monto) * nuevo_precio / precio_viejo, 2)
-            else:
-                f.monto = _calcular_proporcional(_fref, casa.dia_visita, nuevo_precio)
-            continue
-
-        prop_ant = float(f.proporcional_anterior or 0)
-        if prop_ant > 0 and precio_viejo and precio_viejo > 0:
-            new_prop = round(prop_ant * nuevo_precio / precio_viejo)
-            extras = float(f.monto) - precio_viejo - prop_ant
-            f.monto = nuevo_precio + new_prop + extras
-            f.proporcional_anterior = new_prop
-        else:
-            f.monto = nuevo_precio
-
-    if casa.proporcional_pendiente and precio_viejo and precio_viejo > 0:
-        casa.proporcional_pendiente = round(float(casa.proporcional_pendiente) * nuevo_precio / precio_viejo, 2)
 
 # ==========================================
 # LISTADO
@@ -338,24 +262,71 @@ def _resumen_seleccion(casas):
 # ==========================================
 # HERRAMIENTA DE AUMENTOS GLOBALES
 # ==========================================
+def _con_mismo_aumento(casas, tipo, valor, mes_desde, anio_desde):
+    """Casas que ya tienen este aumento exacto desde ese mes: repetirlo lo cobraría dos veces."""
+    texto = f"{valor}%" if tipo == "porcentaje" else f"${format_money(valor)}"
+    filas = db.session.query(HistorialAumentoDetalle.casa_id).join(
+        HistorialAumento, HistorialAumento.id == HistorialAumentoDetalle.aumento_id
+    ).filter(
+        HistorialAumento.mes_desde == mes_desde, HistorialAumento.anio_desde == anio_desde,
+        HistorialAumento.descripcion.contains(f"({texto})", autoescape=True),
+        HistorialAumentoDetalle.casa_id.in_([c.id for c in casas]),
+    ).all()
+    ids = {x.casa_id for x in filas}
+    return [c for c in casas if c.id in ids]
+
+
+def _datos_aumento(tipo, campo):
+    if tipo not in ("porcentaje", "fijo"):
+        raise precios.ErrorPrecio("Elegí si el aumento es por porcentaje o por monto fijo.")
+    valor = precios.leer_monto(request.form.get(campo))
+    if not valor:
+        raise precios.ErrorPrecio("El aumento tiene que ser un número mayor a 0.")
+    if tipo == "porcentaje" and valor > 300:
+        raise precios.ErrorPrecio(f"{valor:g}% es demasiado. ¿Quisiste elegir monto fijo?")
+    hoy = datetime.now()
+    mes = request.form.get("mes_desde", hoy.month, type=int)
+    anio = request.form.get("anio_desde", hoy.year, type=int)
+    precios.validar_mes(mes, anio)
+    return valor, mes, anio
+
+
+def _aplicar_aumento(casas, tipo, valor, mes, anio):
+    """Aumenta sobre el precio que rige ese mes. Devuelve el detalle de cada casa, para poder revertirlo."""
+    detalles = []
+    for casa in casas:
+        viejo = precios.en(casa, mes, anio)
+        if viejo <= 0:
+            continue
+        nuevo = aplicar_redondeo(viejo * (1 + valor / 100) if tipo == "porcentaje" else viejo + valor)
+        precios.cambiar(casa, nuevo, mes, anio)
+        detalles.append(HistorialAumentoDetalle.de_casa(casa, viejo, nuevo))
+    return detalles
+
+
+def _anotar_txt(detalles, mes):
+    for d in detalles:
+        viejo, nuevo = float(d.precio_viejo), float(d.precio_nuevo)
+        log_aumento_txt(d.casa_nombre, viejo, nuevo - viejo, nuevo, mes)
+
+
+def _lista_corta(casas):
+    nombres = [c.nombre_formateado() for c in casas[:4]]
+    return ", ".join(nombres) + (f" y {len(casas) - 4} más" if len(casas) > 4 else "")
+
+
 @casa_bp.route("/aumento", methods=["GET", "POST"])
 @login_required
 @admin_required 
+@cobros.en_fila
 def herramienta_aumento():
     if request.method == "POST":
         tipo = request.form.get("tipo")
         country_id = request.form.get("country_id")
-        mes_desde = int(request.form.get("mes_desde", datetime.now().month))
-        anio_desde = int(request.form.get("anio_desde", datetime.now().year))
-        
         try:
-            valor = float(request.form.get("valor", 0).replace(',', '.'))
-        except ValueError:
-            flash("El valor ingresado no es válido.", "error")
-            return redirect(url_for("casas.herramienta_aumento"))
-
-        if valor <= 0:
-            flash("El aumento debe ser mayor a 0.", "error")
+            valor, mes_desde, anio_desde = _datos_aumento(tipo, "valor")
+        except precios.ErrorPrecio as e:
+            flash(str(e), "error")
             return redirect(url_for("casas.herramienta_aumento"))
 
         if country_id == "personalizado":
@@ -369,33 +340,19 @@ def herramienta_aumento():
             if country_id:
                 query = query.filter_by(country_id=country_id)
             casas_afectadas = query.all()
-        count = 0
-        detalles = []
+        repetidas = _con_mismo_aumento(casas_afectadas, tipo, valor, mes_desde, anio_desde)
+        if repetidas:
+            flash(f"No se aplicó nada: {_lista_corta(repetidas)} ya tiene ese mismo aumento desde {mes_desde}/{anio_desde}. "
+                  "Revertilo de la lista o sacá esas casas.", "error")
+            return redirect(url_for("casas.herramienta_aumento"))
 
-        db.session.query(Casa).update({Casa.precio_anterior: None})
-
-        for casa in casas_afectadas:
-            precio_actual = float(casa.precio_base) if casa.precio_base else 0.0
-            if precio_actual > 0:
-                casa.precio_anterior = precio_actual
-                if tipo == "porcentaje":
-                    nuevo_bruto = precio_actual * (1 + (valor / 100))
-                else:
-                    nuevo_bruto = precio_actual + valor
-                
-                nuevo_precio = aplicar_redondeo(nuevo_bruto)
-                casa.precio_base = nuevo_precio
-                
-                asegurar_historial_pasado(casa, precio_actual, mes_desde, anio_desde)
-                actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, precio_viejo=precio_actual)
-                count += 1
-                detalles.append(HistorialAumentoDetalle.de_casa(casa, precio_actual, nuevo_precio))
-
-                # --- GUARDAR EN EL TXT DE AUDITORÍA ---
-                diferencia = nuevo_precio - precio_actual
-                log_aumento_txt(casa.nombre_formateado(), precio_actual, diferencia, nuevo_precio, mes_desde)
-
-        db.session.commit()
+        try:
+            detalles = _aplicar_aumento(casas_afectadas, tipo, valor, mes_desde, anio_desde)
+        except precios.ErrorPrecio as e:
+            db.session.rollback()  # todo o nada
+            flash(f"No se aplicó nada: {e}", "error")
+            return redirect(url_for("casas.herramienta_aumento"))
+        count = len(detalles)
 
         # --- REGISTRO DEL AUMENTO ---
         if count > 0:
@@ -425,6 +382,7 @@ def herramienta_aumento():
             )
 
             db.session.commit()
+            _anotar_txt(detalles, mes_desde)
 
             flash(f"✅ Precios actualizados en {count} propiedades a partir de {mes_desde}/{anio_desde}.", "success")
             if country_id == "personalizado":
@@ -434,7 +392,6 @@ def herramienta_aumento():
             
         return redirect(url_for("casas.listar_casas"))
 
-    hay_backup = Casa.query.filter(Casa.precio_anterior.isnot(None), Casa.precio_anterior > 0).first() is not None
     ultimos_aumentos = HistorialAumento.query.order_by(HistorialAumento.fecha.desc()).limit(15).all()
     zonas = {}
     for casa in sorted(Casa.query.filter_by(activo=True).options(joinedload(Casa.country), joinedload(Casa.barrio)).all(), key=natural_sort_key):
@@ -442,7 +399,7 @@ def herramienta_aumento():
         zonas.setdefault(casa.country.nombre, {}).setdefault(barrio, []).append(casa)
     zonas = sorted(zonas.items(), key=lambda z: z[0].lower())
 
-    return render_template("casas/aumento.html", hay_backup=hay_backup, ultimos_aumentos=ultimos_aumentos, zonas=zonas)
+    return render_template("casas/aumento.html", ultimos_aumentos=ultimos_aumentos, zonas=zonas)
 
 # ==========================================
 # DETALLE DE UN AUMENTO
@@ -463,6 +420,7 @@ def detalle_aumento(id):
 @casa_bp.route("/aumento/revertir", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def revertir_aumentos():
     ids = request.form.getlist("aumento_ids", type=int)
     # Del más nuevo al más viejo, para desarmarlos en orden inverso
@@ -480,13 +438,19 @@ def revertir_aumentos():
         for d in aumento.detalles:
             casa = db.session.get(Casa, d.casa_id)
             viejo, nuevo = float(d.precio_viejo), float(d.precio_nuevo)
-            if casa is None or float(casa.precio_base) != nuevo:
-                error = (f"El precio de {d.casa_nombre} cambió después de '{aumento.descripcion}'. "
-                         "Incluí también los aumentos posteriores.")
+            if casa is None:
+                error = f"{d.casa_nombre} ya no existe."
                 break
-            actualizar_historial_futuro(casa, viejo, aumento.mes_desde, aumento.anio_desde, precio_viejo=nuevo)
-            casa.precio_base = viejo
-            casa.precio_anterior = None
+            if (precios.posterior(casa, aumento.mes_desde, aumento.anio_desde)
+                    or abs(precios.en(casa, aumento.mes_desde, aumento.anio_desde) - nuevo) >= 0.01):
+                error = (f"El precio de {d.casa_nombre} cambió después de '{aumento.descripcion}'. "
+                         "Incluí también los cambios posteriores.")
+                break
+            try:
+                precios.cambiar(casa, viejo, aumento.mes_desde, aumento.anio_desde, con_parciales=True)
+            except precios.ErrorPrecio as e:
+                error = str(e)
+                break
             casas_tocadas.add(casa.id)
         if error:
             break
@@ -506,60 +470,33 @@ def revertir_aumentos():
     return redirect(url_for("casas.herramienta_aumento"))
 
 # ==========================================
-# DESHACER EL ÚLTIMO AUMENTO
-# ==========================================
-@casa_bp.route("/deshacer_aumento")
-@login_required
-@admin_required
-def deshacer_aumento():
-    casas_modificadas = Casa.query.filter(Casa.precio_anterior.isnot(None), Casa.precio_anterior > 0).all()
-    
-    if not casas_modificadas:
-        flash("No hay cambios recientes válidos para deshacer.", "warning")
-        return redirect(url_for("casas.listar_casas"))
-    
-    count = 0
-    detalles = []
-    for casa in casas_modificadas:
-        precio_malo = float(casa.precio_base)
-        precio_bueno = float(casa.precio_anterior)
-        
-        historiales = AbonoHistorico.query.filter_by(casa_id=casa.id, pagado=False).all()
-        for h in historiales:
-            if float(h.monto) == precio_malo:
-                h.monto = precio_bueno
-        
-        casa.precio_base = precio_bueno
-        casa.precio_anterior = None 
-        count += 1
-        detalles.append(HistorialAumentoDetalle.de_casa(casa, precio_malo, precio_bueno))
-        
-    db.session.commit()
-    
-    # --- REGISTRO DEL DESHACER ---
-    if count > 0:
-        desc = "Reversión (Deshacer) del último aumento"
-        log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=count, detalles=detalles)
-        db.session.add(log)
-
-        # --- AUDITORÍA ---
-        registrar_auditoria(
-            current_user.username,
-            'DESHACER_AUMENTO',
-            f"Se revirtió el último aumento en {count} propiedades"
-        )
-
-        db.session.commit()
-
-    flash(f"⏪ Se restauraron los abonos originales en {count} propiedades.", "info")
-    return redirect(url_for("casas.listar_casas"))
-
-# ==========================================
 # EDITAR CLIENTE
 # ==========================================
+def _cobrar_meses_cerrados(casa):
+    """Crea los cobros de una casa cuya fecha de alta cae en meses ya cerrados: el del alta, el siguiente (ahí va el
+    proporcional si arrancó del 15 en adelante) y el actual."""
+    from app.models.cierre_mes import CierreMes
+    hoy = datetime.now()
+    alta = (casa.fecha_creacion.month, casa.fecha_creacion.year)
+    for mes, anio in dict.fromkeys((alta, fact.mes_siguiente(*alta), (hoy.month, hoy.year))):
+        if (anio, mes) < alta[::-1] or fact.historial(casa, mes, anio):
+            continue
+        if CierreMes.query.filter_by(mes=mes, anio=anio).first():
+            monto, prop = fact.monto_a_facturar(casa, mes, anio)
+            casa.historial_abonos.append(AbonoHistorico(mes=mes, anio=anio, monto=monto, proporcional_anterior=prop,
+                                                        pagado=False, monto_pagado=0))
+
+
+def _meses_precio():
+    hoy = datetime.now()
+    sm, sa = fact.mes_siguiente(hoy.month, hoy.year)
+    return f"{nombre_mes(hoy.month, largo=True)} {hoy.year}", f"{nombre_mes(sm, largo=True)} {sa}"
+
+
 @casa_bp.route("/edit/<int:id>", methods=["GET", "POST"])
 @login_required
 @admin_required 
+@cobros.en_fila
 def editar_casa(id):
     casa = Casa.query.get_or_404(id)
 
@@ -580,15 +517,12 @@ def editar_casa(id):
         except ValueError:
             nueva_fecha_creacion = casa.fecha_creacion
 
-        try:
-            raw_precio = request.form.get("precio_base", "0").replace(".", "").replace(",", ".")
-            nuevo_precio = float(raw_precio)
-        except ValueError:
-            flash("El precio debe ser un número válido.", "error")
-            return redirect(url_for("casas.editar_casa", id=id))
-            
         country_id = request.form.get("country_id")
         barrio_id = request.form.get("barrio_id") or None
+        nuevo_precio = precios.leer_monto(request.form.get("precio_base"))
+        if nuevo_precio is None:
+            flash("El abono mensual no es un número válido.", "error")
+            return redirect(url_for("casas.editar_casa", id=id))
 
         if not numero or not country_id or not telefono or nuevo_precio < 0:
             flash("Datos inválidos. Asegurate de completar el Teléfono y el Número.", "error")
@@ -622,26 +556,11 @@ def editar_casa(id):
             or casa.barrio_id != (barrio.id if barrio else None)
         )
 
-        # --- EL BLINDAJE PARA LA EDICIÓN MANUAL ---
-        if abs(precio_actual_db - nuevo_precio) > 0.01:
-            casa.precio_anterior = precio_actual_db
-
-            ahora = datetime.now()
-            asegurar_historial_pasado(casa, precio_actual_db, ahora.month, ahora.year)
-
-            casa.precio_base = nuevo_precio
-
-            hist_actual = AbonoHistorico.query.filter_by(
-                casa_id=casa.id, mes=ahora.month, anio=ahora.year, pagado=False
-            ).first()
-            if hist_actual:
-                hist_actual.monto = nuevo_precio
-
-            registrar_auditoria(
-                current_user.username,
-                'CAMBIO_PRECIO',
-                f"{casa.nombre_formateado()} — ${format_money(precio_actual_db)} → ${format_money(nuevo_precio)}"
-            )
+        ahora = datetime.now()
+        mes_desde, anio_desde = ahora.month, ahora.year
+        if request.form.get("precio_desde") == "siguiente":
+            mes_desde, anio_desde = fact.mes_siguiente(mes_desde, anio_desde)
+        cambio_precio = abs(precio_actual_db - nuevo_precio) > 0.01
 
         casa.numero = numero
         casa.country = country
@@ -649,11 +568,50 @@ def editar_casa(id):
         casa.nombre_cliente = nombre_cliente
         casa.telefono = telefono
         casa.email = email if email else None
-        casa.fecha_creacion = nueva_fecha_creacion
+        cambio_alta = (casa.fecha_creacion.date() if casa.fecha_creacion else None) != (
+            nueva_fecha_creacion.date() if nueva_fecha_creacion else None)
         dias_edit = request.form.getlist("dia_visita")
         casa.dia_visita = ','.join(sorted(dias_edit, key=int)) if dias_edit else None
+        if cambio_alta and not casa.activo:
+            db.session.rollback()
+            flash("No se guardó nada: está dada de baja. Restaurala primero para cambiar la fecha de alta.", "error")
+            return redirect(url_for("casas.editar_casa", id=id))
+        if cambio_alta and nueva_fecha_creacion:
+            corte = (nueva_fecha_creacion.year, nueva_fecha_creacion.month)
+            fa = casa.fecha_creacion
+            hasta = max(corte, (fa.year, fa.month) if fa else corte)
+            hasta = fact.mes_siguiente(hasta[1], hasta[0])[::-1]  # el proporcional puede haberse cobrado el mes siguiente
+            pago = next((h for h in fact.en_orden(casa) if (h.anio, h.mes) <= hasta and float(h.monto_pagado or 0) > 0.01), None)
+            venta = next((v.fecha for v in casa.visitas if (v.fecha.year, v.fecha.month) < corte and (v.productos or v.servicios or v.promo)), None)
+            if pago or venta:
+                texto = (f"cambiar la fecha de alta cambia lo cobrado en {nombre_mes(pago.mes)} {pago.anio}, que ya tiene un pago. Deshacelo primero."
+                         if pago else f"hay productos cargados en {nombre_mes(venta.month)} {venta.year}, antes de esa fecha de alta.")
+                db.session.rollback()
+                flash(f"No se guardó nada: {texto}", "error")
+                return redirect(url_for("casas.editar_casa", id=id))
+        if cambio_alta:
+            casa.fecha_creacion = nueva_fecha_creacion
+            casa.dia_visita_alta = casa.dia_visita or ''
         casa.no_usa_producto = "no_usa_producto" in request.form
         casa.notas_empleado = request.form.get("notas_empleado", "").strip() or None
+
+        if cambio_alta:
+            precios.recalcular_impagos(casa, 1, 2000, con_parciales=True)
+            if casa.activo and casa.fecha_creacion:
+                _cobrar_meses_cerrados(casa)
+        if cambio_precio:
+            try:
+                precios.cambiar(casa, nuevo_precio, mes_desde, anio_desde, con_parciales=True)
+            except precios.ErrorPrecio as e:
+                db.session.rollback()
+                flash(f"No se guardó nada. {e}", "error")
+                return redirect(url_for("casas.editar_casa", id=id))
+            texto = f"{casa.nombre_formateado()} — ${format_money(precio_actual_db)} → ${format_money(nuevo_precio)}"
+            registrar_auditoria(current_user.username, 'CAMBIO_PRECIO', f"{texto} (desde {mes_desde}/{anio_desde})")
+            db.session.add(HistorialAumento(
+                fecha=ahora, casas_afectadas=1, mes_desde=mes_desde, anio_desde=anio_desde,
+                descripcion=f"Cambio de precio: {texto}"[:255],
+                detalles=[HistorialAumentoDetalle.de_casa(casa, precio_actual_db, nuevo_precio)]))
 
         if ubicacion_cambio:
             registrar_auditoria(
@@ -679,6 +637,7 @@ def editar_casa(id):
 
     return render_template(
         "casas/edit.html",
+        meses_precio=_meses_precio(), programado=precios.programado(casa),
         guias=[g.como_dict() for g in CasaGuia.query.filter_by(casa_id=casa.id).order_by(CasaGuia.id)],
         casa=casa,
         countries=countries,
@@ -692,6 +651,7 @@ def editar_casa(id):
 @casa_bp.route("/create", methods=["GET", "POST"])
 @login_required
 @admin_required 
+@cobros.en_fila
 def crear_casa():
     if request.method == "POST":
         # --- LOGICA DEL S/N ---
@@ -718,6 +678,10 @@ def crear_casa():
 
         if not numeros_input or not precio_base or not country_id or not telefono:
             flash("Faltan datos obligatorios (incluyendo el Teléfono).", "error")
+            return redirect(url_for("casas.crear_casa"))
+        precio_base = precios.leer_monto(precio_base)
+        if precio_base is None:
+            flash("El abono mensual no es un número válido.", "error")
             return redirect(url_for("casas.crear_casa"))
 
         country, barrio, error_ubicacion = _country_y_barrio(country_id, barrio_id)
@@ -749,7 +713,7 @@ def crear_casa():
         restauradas = []
         if decision == "restaurar":
             for c in eliminadas:
-                c.precio_base = precio_base
+                precios.reiniciar(c, precio_base)
                 c.telefono = telefono
                 if nombre_cliente:
                     c.nombre_cliente = nombre_cliente
@@ -778,13 +742,6 @@ def crear_casa():
                 omitidos += 1
                 continue
 
-            try:
-                pb = float(precio_base.replace('.', '').replace(',', '.'))
-            except Exception:
-                pb = 0.0
-            _prop = _calcular_proporcional(fecha_creacion_obj, dia_visita, pb)
-            proporcional = _prop if _prop > 0 else None
-
             nueva_casa = Casa(
                 numero=num,
                 precio_base=precio_base,
@@ -795,9 +752,9 @@ def crear_casa():
                 email=email if email else None,
                 fecha_creacion=fecha_creacion_obj,
                 dia_visita=dia_visita,
+                dia_visita_alta=dia_visita or '',
                 no_usa_producto="no_usa_producto" in request.form,
                 notas_empleado=notas_empleado,
-                proporcional_pendiente=proporcional,
             )
             db.session.add(nueva_casa)
             casas_creadas.append(nueva_casa)
@@ -805,41 +762,8 @@ def crear_casa():
 
         db.session.flush()
 
-        from app.models.cierre_mes import CierreMes
-        from app.utils import proporcional_aplica
-        from app.models.configuracion import Configuracion
-        _prop_cfg = Configuracion.get('proporcional_desde')
-
         for nueva_casa in casas_creadas:
-            fc = fecha_creacion_obj
-            mes_alta = fc.month
-            anio_alta = fc.year
-            mes_cerrado = CierreMes.query.filter_by(mes=mes_alta, anio=anio_alta).first()
-            if not mes_cerrado:
-                continue
-            ya_existe = AbonoHistorico.query.filter_by(
-                casa_id=nueva_casa.id, mes=mes_alta, anio=anio_alta
-            ).first()
-            if ya_existe:
-                continue
-            _aplica = proporcional_aplica(fc, _prop_cfg)
-            if _aplica and fc.day <= 14:
-                monto_alta = float(nueva_casa.proporcional_pendiente or 0)
-                nueva_casa.proporcional_pendiente = None
-            elif _aplica and fc.day > 14:
-                monto_alta = 0.0
-            else:
-                pb_val = float(str(nueva_casa.precio_base).replace('.', '').replace(',', '.')) if nueva_casa.precio_base else 0.0
-                monto_alta = pb_val
-            abono_alta = AbonoHistorico(
-                casa_id=nueva_casa.id,
-                mes=mes_alta,
-                anio=anio_alta,
-                monto=monto_alta,
-                pagado=False,
-                monto_pagado=0,
-            )
-            db.session.add(abono_alta)
+            _cobrar_meses_cerrados(nueva_casa)
 
         from app.services import guia as guia_svc
         con_guia = casas_creadas + (eliminadas if decision == "restaurar" else [])
@@ -890,14 +814,20 @@ def crear_casa():
 # ==========================================
 @casa_bp.route("/perfil/<int:id>/agregar_extra", methods=["POST"])
 @login_required
+@cobros.en_fila
 def agregar_extra(id):
     casa = Casa.query.get_or_404(id)
     product_id = request.form.get("product_id")
-    cantidad = request.form.get("cantidad")
+    cantidad = cobros.monto_valido(request.form.get("cantidad"))
     mes = int(request.form.get("mes"))
     anio = int(request.form.get("anio"))
 
-    if product_id and cantidad:
+    motivo = "La cantidad tiene que ser mayor a cero." if cantidad is None else cobros.bloqueo_extra(casa, mes, anio)
+    if motivo:
+        flash(f"❌ {motivo}", "error")
+        return redirect(url_for('casas.perfil', id=casa.id, _anchor='extras'))
+
+    if product_id:
         producto = Product.query.get(product_id)
         
         ultimo_dia = calendar.monthrange(anio, mes)[1]
@@ -922,6 +852,14 @@ def agregar_extra(id):
 
         mover_stock(producto.id, -float(cantidad), 'visita', current_user.username, visit_id=nueva_visita.id, motivo='extra manual')
 
+        hist = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=mes, anio=anio).first()
+        if hist and cobros.es_auto(hist):
+            cobros.desmarcar_auto(hist)
+        db.session.flush()
+        db.session.expire(casa, ['visitas'])
+        fact.completar_de_baja(casa)
+        registrar_auditoria(current_user.username, 'CARGAR_EXTRA', f"{casa.nombre_formateado()} — {nombre_mes(mes)} {anio}: {producto.nombre} x {cantidad:g}")
+
         db.session.commit()
         flash("Producto extra cargado exitosamente.", "success")
         
@@ -930,13 +868,20 @@ def agregar_extra(id):
 @casa_bp.route("/eliminar_extra/<int:visit_id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def eliminar_extra(visit_id):
     visita = Visit.query.get_or_404(visit_id)
     casa_id = visita.casa_id
     if visita.observaciones == "[EXTRA_MANUAL]":
+        motivo = cobros.bloqueo_extra(visita.casa, visita.fecha.month, visita.fecha.year)
+        if motivo:
+            flash(f"❌ {motivo}", "error")
+            return redirect(url_for('casas.perfil', id=casa_id, _anchor='extras'))
         for vp in visita.productos:
             mover_stock(vp.product_id, float(vp.cantidad), 'ajuste', current_user.username, motivo='extra eliminado')
 
+        registrar_auditoria(current_user.username, 'ELIMINAR_EXTRA', f"{visita.casa.nombre_formateado()} — {nombre_mes(visita.fecha.month)} {visita.fecha.year}: "
+                            + ', '.join(f"{vp.product.nombre} x {vp.cantidad:g}" for vp in visita.productos))
         from app.models.movimiento_stock import MovimientoStock
         MovimientoStock.query.filter_by(visit_id=visita.id).update({'visit_id': None})
         VisitProduct.query.filter_by(visit_id=visita.id).delete()
@@ -997,10 +942,10 @@ def perfil(id):
         historial_asc = [h for h in historial_asc if (h.anio, h.mes) >= (_fc.year, _fc.month)]
 
     _cfg_prop = fact.cfg_proporcional()
-    for h in historial_asc:
+    for h in historial_asc if current_user.ve_montos() else []:
         _d = fact.desglose(casa, h.mes, h.anio, hist=h, cfg=_cfg_prop)
         total_mes = _d['total']
-        gastos = {'abono': round(_d['total'] - _d['productos'], 2), 'extras': _d['productos']}
+        gastos = {'abono': round(_d['total'] - _d['productos'] - _d['productos_ant'], 2), 'extras': _d['productos']}
         pagado_real = float(getattr(h, 'monto_pagado', 0) or 0)
         pausada = _d['pausado']
 
@@ -1030,6 +975,7 @@ def perfil(id):
             "costo_mes": total_mes,
             "abono": gastos['abono'],
             "producto": gastos['extras'],
+            "producto_anterior": _d['productos_ant'],
             "pagado": dinero_mostrado,
             "saldo": saldo_acumulado,
             "historial": h,
@@ -1044,7 +990,7 @@ def perfil(id):
     
     tiene_historial = _tiene_historial(casa)
     puede_borrar = casa.activo or not tiene_historial
-    return render_template("casas/perfil.html", casa=casa, visitas=visitas, visitas_mes=visitas_mes, extras=extras, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa), ultima_reanudada=_ultima_reanudada(casa))
+    return render_template("casas/perfil.html", casa=casa, visitas=visitas, visitas_mes=visitas_mes, extras=extras, detalles_pagos=detalles_pagos, productos=productos, now=datetime.now(), DIAS_SEMANA=DIAS_SEMANA, puede_borrar=puede_borrar, tiene_historial=tiene_historial, pausa_vigente=_pausas_svc.vigente(casa), ultima_reanudada=_ultima_reanudada(casa), proporcional_a_cobrar=fact.proporcional_a_cobrar(casa), precio_programado=precios.programado(casa))
 
 @casa_bp.route("/barrios/<int:country_id>")
 @login_required
@@ -1063,22 +1009,21 @@ def barrios_por_country(country_id):
     ])
 
 def _dar_de_baja(casa):
+    # Una pausa que ya empezó queda como está: si se cerrara hoy, los días de baja contarían como trabajados
+    _pausas_svc.quitar_futura(casa)
     casa.activo = False
     casa.inactivado_por = current_user.username
     casa.fecha_inactivacion = datetime.now()
-    casa.proporcional_pendiente = None
-    # Si estaba pausada, cerrar la pausa al dar de baja
-    from app.services import pausas
-    from datetime import date
-    p = pausas.vigente(casa)
-    if p:
-        hoy = date.today()
-        if p.desde >= hoy:
-            casa.historial_pausas.remove(p)
-            db.session.delete(p)
-        elif p.hasta is None or p.hasta > hoy:
-            p.hasta = hoy
     casa.pausado = False
+    db.session.flush()
+    hoy = casa.fecha_inactivacion
+    precios.recalcular_impagos(casa, hoy.month, hoy.year)
+    h = fact.historial(casa, hoy.month, hoy.year)
+    if h is not None and h.recalcular:
+        debia = fact.monto_a_facturar(casa, hoy.month, hoy.year, h)[0]
+        if abs(debia - float(h.monto or 0)) > 0.01:
+            flash(f"{casa.nombre_formateado()}: {nombre_mes(hoy.month)} ya tiene pagos y no se tocó. Se cobró ${format_money(float(h.monto or 0))} "
+                  f"y por lo trabajado serían ${format_money(debia)}. Para corregirlo, deshacé el pago.", "warning")
     registrar_auditoria(
         current_user.username,
         'INACTIVAR_CLIENTE',
@@ -1087,31 +1032,52 @@ def _dar_de_baja(casa):
 
 
 def _reactivar(casa, dias_sel):
+    previa = casa.fecha_reactivacion
+    if previa and not any(v[0][:10] == previa.date().isoformat() for v in casa.vueltas or []):
+        casa.vueltas = (casa.vueltas or []) + [[previa.isoformat(), casa.dia_visita or '']]
     if dias_sel:
         casa.dia_visita = ','.join(sorted(dias_sel, key=int))
     fecha_reac = datetime.now()
     fecha_inac = casa.fecha_inactivacion
-    casa.fecha_reactivacion = fecha_reac
-    casa.cobro_alta_inmediato = False
-    casa.activo = True
-    casa.inactivado_por = None
-    casa.fecha_inactivacion = None
-    try:
-        pb = float(casa.precio_base or 0)
-    except Exception:
-        pb = 0.0
-    _prop = _calcular_proporcional(fecha_reac, casa.dia_visita, pb)
-    casa.proporcional_pendiente = _prop if _prop > 0 else None
+    if fecha_inac and (fecha_inac.year, fecha_inac.month) == (fecha_reac.year, fecha_reac.month):
+        # Volvió el mismo mes: cuenta como una pausa, así se cobra lo trabajado antes y después
+        casa.activo = True
+        casa.inactivado_por = None
+        casa.fecha_inactivacion = None
+        _pausas_svc.volver_de_baja(casa, fecha_inac.date(), fecha_reac.date(), current_user.username)
+        precios.recalcular_impagos(casa, fecha_reac.month, fecha_reac.year)
+    else:
+        _pausas_svc.volver_de_baja(casa, None, fecha_reac.date())
+        casa.fecha_reactivacion = fecha_reac
+        casa.activo = True
+        casa.inactivado_por = None
+        casa.fecha_inactivacion = None
+        casa.vueltas = (casa.vueltas or []) + [[fecha_reac.isoformat(), casa.dia_visita or '']]
+        if fecha_inac:
+            casa.bajas = (casa.bajas or []) + [[fecha_inac.date().isoformat(), fecha_reac.date().isoformat()]]
+        precios.recalcular_impagos(casa, fecha_reac.month, fecha_reac.year)
+        h = fact.historial(casa, fecha_reac.month, fecha_reac.year)
+        if h is not None and h.recalcular:
+            # Pagó productos estando de baja y volvió ese mes: lo que falta del servicio se suma
+            fact.recalcular(casa, h)
+            if fact.desglose(casa, h.mes, h.anio, hist=h)['total'] > float(h.monto_pagado or 0) + 0.01:
+                h.pagado = False
+                h.mensaje_enviado = False
+    from app.models.cierre_mes import CierreMes
     # Crear registros BAJA para los meses inactivos
     if fecha_inac:
         m, y = fecha_inac.month, fecha_inac.year
         while (y, m) < (fecha_reac.year, fecha_reac.month):
             existe = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=m, anio=y).first()
             if not existe:
+                # El mes en que se fue se cobra al cerrarlo; si ya estaba cerrado sin registro, es de antes de esta regla
+                trabajo = (y, m) == (fecha_inac.year, fecha_inac.month) and not CierreMes.query.filter_by(mes=m, anio=y).first()
+                queda, prop = fact.monto_a_facturar(casa, m, y) if trabajo else (0.0, None)
+                debe = queda > 0.01 or fact.productos_mes(casa, m, y, True)[0] > 0
                 db.session.add(AbonoHistorico(
                     casa_id=casa.id, mes=m, anio=y,
-                    monto=0.0, monto_pagado=0.0, pagado=True,
-                    cobrado_por='BAJA'
+                    monto=queda, proporcional_anterior=prop, monto_pagado=0.0, sin_servicio=not trabajo,
+                    pagado=not debe, cobrado_por=None if debe else cobros.BAJA
                 ))
             m += 1
             if m > 12:
@@ -1123,10 +1089,6 @@ def _reactivar(casa, dias_sel):
         casa.nombre_formateado()
     )
 
-    from app.models.cierre_mes import CierreMes
-    from app.utils import proporcional_aplica
-    from app.models.configuracion import Configuracion
-    _prop_cfg = Configuracion.get('proporcional_desde')
     mes_reac = fecha_reac.month
     anio_reac = fecha_reac.year
     if CierreMes.query.filter_by(mes=mes_reac, anio=anio_reac).first():
@@ -1134,23 +1096,19 @@ def _reactivar(casa, dias_sel):
             casa_id=casa.id, mes=mes_reac, anio=anio_reac
         ).first()
         if not ya_existe:
-            _aplica = proporcional_aplica(fecha_reac, _prop_cfg)
-            if _aplica and fecha_reac.day <= 14:
-                monto_reac = float(casa.proporcional_pendiente or 0)
-                casa.proporcional_pendiente = None
-            elif _aplica and fecha_reac.day > 14:
-                monto_reac = 0.0
-            else:
-                monto_reac = float(casa.precio_base or 0)
+            db.session.flush()
+            db.session.expire(casa, ['historial_abonos'])
+            monto_reac, prop_reac = fact.monto_a_facturar(casa, mes_reac, anio_reac)
             db.session.add(AbonoHistorico(
                 casa_id=casa.id, mes=mes_reac, anio=anio_reac,
-                monto=monto_reac, pagado=False, monto_pagado=0,
+                monto=monto_reac, proporcional_anterior=prop_reac, pagado=False, monto_pagado=0,
             ))
 
 
-@casa_bp.route("/toggle/<int:id>", methods=["GET", "POST"])
+@casa_bp.route("/toggle/<int:id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def toggle_casa(id):
     casa = Casa.query.get_or_404(id)
     if casa.activo:
@@ -1198,6 +1156,7 @@ def _deuda_casa(casa):
 @casa_bp.route("/delete/<int:id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def eliminar_casa(id):
     casa = Casa.query.get_or_404(id)
     nombre_casa = casa.nombre_formateado()
@@ -1235,66 +1194,39 @@ def eliminar_casa(id):
 @casa_bp.route("/aumento-individual/<int:id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def aumento_individual(id):
     casa = Casa.query.get_or_404(id)
+    volver = redirect(request.referrer or url_for('casas.listar_casas'))
     tipo = request.form.get("tipo_aumento")
-    mes_desde = int(request.form.get("mes_desde", datetime.now().month))
-    anio_desde = int(request.form.get("anio_desde", datetime.now().year))
-    
     try:
-        valor = float(request.form.get("valor_aumento", 0).replace(',', '.'))
-    except ValueError:
-        flash("Valor inválido", "error")
-        return redirect(request.referrer or url_for('casas.listar_casas'))
-    
-    precio_actual = float(casa.precio_base) if casa.precio_base else 0.0
-
-    if valor > 0 and precio_actual > 0:
-        db.session.query(Casa).update({Casa.precio_anterior: None})
-        
-        casa.precio_anterior = precio_actual
-        if tipo == "porcentaje":
-            nuevo_bruto = precio_actual * (1 + (valor / 100))
-        else:
-            nuevo_bruto = precio_actual + valor
-            
-        nuevo_precio = aplicar_redondeo(nuevo_bruto)
-        casa.precio_base = nuevo_precio
-        
-        asegurar_historial_pasado(casa, precio_actual, mes_desde, anio_desde)
-        actualizar_historial_futuro(casa, nuevo_precio, mes_desde, anio_desde, precio_viejo=precio_actual)
-
-        db.session.commit()
-        
-        # --- GUARDAR EN EL TXT DE AUDITORÍA ---
-        diferencia = nuevo_precio - precio_actual
-        log_aumento_txt(casa.nombre_formateado(), precio_actual, diferencia, nuevo_precio, mes_desde)
-
-        # --- REGISTRO DEL AUMENTO ---
-        if tipo == "porcentaje":
-            texto_valor = f"{valor}%"
-        else:
-            texto_valor = f"${format_money(valor)}"
-        desc = f"Aumento Indiv. ({texto_valor}) a {casa.nombre_formateado()}"
-        log = HistorialAumento(fecha=datetime.now(), descripcion=desc, casas_afectadas=1, mes_desde=mes_desde, anio_desde=anio_desde,
-                               detalles=[HistorialAumentoDetalle.de_casa(casa, precio_actual, nuevo_precio)])
-        db.session.add(log)
-
-        # --- AUDITORÍA ---
-        diferencia_indiv = nuevo_precio - precio_actual
-        registrar_auditoria(
-            current_user.username,
-            'AUMENTO',
-            f"{casa.nombre_formateado()} — Antes: ${format_money(precio_actual)} → +${format_money(diferencia_indiv)} → Nuevo: ${format_money(nuevo_precio)} (desde {mes_desde}/{anio_desde})"
-        )
-
-        db.session.commit()
-        
-        flash(f"Aumento aplicado correctamente a {casa.nombre_formateado()} a partir de {mes_desde}/{anio_desde}", "success")
-    else:
+        valor, mes_desde, anio_desde = _datos_aumento(tipo, "valor_aumento")
+        if _con_mismo_aumento([casa], tipo, valor, mes_desde, anio_desde):
+            raise precios.ErrorPrecio(f"{casa.nombre_formateado()} ya tiene ese mismo aumento desde {mes_desde}/{anio_desde}. No se aplicó de nuevo.")
+        detalles = _aplicar_aumento([casa], tipo, valor, mes_desde, anio_desde)
+    except precios.ErrorPrecio as e:
+        db.session.rollback()
+        flash(str(e), "error")
+        return volver
+    if not detalles:
         flash("El cliente debe tener un abono mayor a $0 para aplicarle un aumento.", "warning")
-        
-    return redirect(request.referrer or url_for('casas.listar_casas'))
+        return volver
+
+    viejo, nuevo = float(detalles[0].precio_viejo), float(detalles[0].precio_nuevo)
+    texto_valor = f"{valor}%" if tipo == "porcentaje" else f"${format_money(valor)}"
+    db.session.add(HistorialAumento(
+        fecha=datetime.now(), descripcion=f"Aumento Indiv. ({texto_valor}) a {casa.nombre_formateado()}"[:255],
+        casas_afectadas=1, mes_desde=mes_desde, anio_desde=anio_desde, detalles=detalles))
+    registrar_auditoria(
+        current_user.username,
+        'AUMENTO',
+        f"{casa.nombre_formateado()} — Antes: ${format_money(viejo)} → +${format_money(nuevo - viejo)} → Nuevo: ${format_money(nuevo)} (desde {mes_desde}/{anio_desde})"
+    )
+    db.session.commit()
+    _anotar_txt(detalles, mes_desde)
+    flash(f"Aumento aplicado correctamente a {casa.nombre_formateado()} a partir de {mes_desde}/{anio_desde}", "success")
+    return volver
+
 
 @casa_bp.route("/create_form", methods=["GET"])
 @login_required
@@ -1358,6 +1290,7 @@ def _volver_pausa(id):
 @casa_bp.route("/<int:id>/pausar", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def pausar_casa(id):
     from app.services import pausas
     from datetime import date
@@ -1379,6 +1312,7 @@ def pausar_casa(id):
 @casa_bp.route("/<int:id>/reanudar", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def reanudar_casa(id):
     from app.services import pausas
     from datetime import date
@@ -1400,6 +1334,7 @@ def reanudar_casa(id):
 @casa_bp.route("/<int:id>/deshacer-pausa", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def deshacer_pausa(id):
     from app.services import pausas
     from datetime import date
@@ -1427,6 +1362,7 @@ def deshacer_pausa(id):
 @casa_bp.route("/<int:id>/corregir-hasta-pausa", methods=["POST"])
 @login_required
 @root_required
+@cobros.en_fila
 def corregir_hasta_pausa(id):
     from app.services import pausas
     casa = Casa.query.get_or_404(id)
@@ -1446,18 +1382,20 @@ def corregir_hasta_pausa(id):
     return redirect(url_for("casas.perfil", id=id))
 
 
-@casa_bp.route("/<int:id>/eliminar-ultima-pausa", methods=["POST"])
+@casa_bp.route("/<int:id>/eliminar-pausa/<int:pausa_id>", methods=["POST"])
 @login_required
 @root_required
-def eliminar_ultima_pausa(id):
+@cobros.en_fila
+def eliminar_pausa(id, pausa_id):
     from app.services import pausas
     casa = Casa.query.get_or_404(id)
     try:
-        detalle = pausas.eliminar_ultima(casa)
+        detalle = pausas.eliminar(casa, pausa_id)
     except pausas.ErrorPausa as e:
+        db.session.rollback()
         flash(str(e), "warning")
         return redirect(url_for("casas.perfil", id=id))
-    registrar_auditoria(current_user.username, "ELIMINAR_ULTIMA_PAUSA", f"{casa.nombre_formateado()} — {detalle}")
+    registrar_auditoria(current_user.username, "ELIMINAR_PAUSA", f"{casa.nombre_formateado()} — {detalle}")
     db.session.commit()
-    flash(f"Última pausa eliminada ({detalle}).", "success")
+    flash(f"Pausa eliminada ({detalle}).", "success")
     return redirect(url_for("casas.perfil", id=id))

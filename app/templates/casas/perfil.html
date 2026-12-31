@@ -2,6 +2,7 @@
 {% block title %}Perfil: {{ casa.nombre_formateado() }}{% endblock %}
 
 {% block content %}
+{% set ve = current_user.ve_montos() %}
 <div class="container-fluid py-4">
     <div class="d-flex align-items-center gap-2 mb-4">
         <a href="javascript:void(0);" onclick="if(document.referrer) { window.history.back(); } else { window.location.href='{{ url_for('casas.listar_casas') }}'; }" class="btn btn-sm btn-outline-secondary px-2 flex-shrink-0" title="Volver">
@@ -23,12 +24,7 @@
                 {% if current_user.username == 'root' and casa.historial_pausas %}
                 <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCorregirHasta"><i class="bi bi-pencil-square me-2 text-warning"></i>Corregir reanudación</button></li>
-                <li>
-                    <form method="POST" action="{{ url_for('casas.eliminar_ultima_pausa', id=casa.id) }}" onsubmit="return confirm('¿Eliminar la última pausa de esta casa?')">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="dropdown-item fw-semibold"><i class="bi bi-trash me-2 text-danger"></i>Borrar última pausa</button>
-                    </form>
-                </li>
+                <li><button type="button" class="dropdown-item fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBorrarPausa"><i class="bi bi-trash me-2 text-danger"></i>Borrar una pausa</button></li>
                 {% endif %}
                 {% if puede_borrar and (not request.referrer or '/dashboard' not in request.referrer) %}
                 <li><hr class="dropdown-divider"></li>
@@ -45,7 +41,7 @@
 
     {% if not casa.activo %}
     <div class="alert alert-secondary d-flex flex-wrap justify-content-between align-items-center gap-2 border-0 shadow-sm">
-        <span><i class="bi bi-archive me-2"></i><strong>Cliente {{ 'archivado' if casa.eliminada else 'dado de baja' }}{% if casa.fecha_inactivacion %} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y') }}{% endif %}.</strong> No se le cobra; su historial se conserva.</span>
+        <span><i class="bi bi-archive me-2"></i><strong>Cliente {{ 'archivado' if casa.eliminada else 'dado de baja' }}{% if casa.fecha_inactivacion %} el {{ casa.fecha_inactivacion.strftime('%d/%m/%Y') }}{% endif %}.</strong> Se le cobra lo trabajado hasta ese día; su historial se conserva.</span>
         <form method="POST" action="{{ url_for('casas.toggle_casa', id=casa.id) }}" class="m-0" onsubmit="return confirm('¿Restaurar {{ casa.nombre_formateado() }}? Vuelve a cobrarse desde hoy (proporcional).');">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ request.path }}">
@@ -88,10 +84,13 @@
                         {% endif %}
                     </div>
 
+                    {% if ve %}
                     <div class="perfil-field mb-3">
                         <small class="text-muted d-block text-uppercase fw-bold">Abono Base</small>
                         <span class="fs-5 perfil-val text-success fw-bold">${{ casa.precio_base | pesos }}</span>
+                        {% if precio_programado %}<small class="d-block text-primary fw-bold">Desde {{ MESES_LARGO[precio_programado.mes - 1] }} {{ precio_programado.anio }}: ${{ precio_programado.precio | pesos }}</small>{% endif %}
                     </div>
+                    {% endif %}
 
                     {% if casa.fecha_creacion %}
                     <div class="perfil-field mb-3">
@@ -136,11 +135,11 @@
                     </div>
                     {% endif %}
 
-                    {% if casa.activo and casa.proporcional_pendiente and casa.proporcional_pendiente > 0 %}
+                    {% if ve and casa.activo and proporcional_a_cobrar > 0 %}
                     <div class="perfil-field mb-3">
                         <small class="text-muted d-block text-uppercase fw-bold">Prop. Pendiente</small>
                         <div class="perfil-val">
-                            <span class="badge bg-warning text-dark">${{ casa.proporcional_pendiente | pesos }}</span>
+                            <span class="badge bg-warning text-dark">${{ proporcional_a_cobrar | pesos }}</span>
                             <div class="form-text small text-muted">Próximo cierre.</div>
                         </div>
                     </div>
@@ -178,11 +177,13 @@
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white pt-3 pb-0" style="border-bottom: 2px solid #dee2e6;">
                     <ul class="nav nav-tabs nav-justified border-0" id="perfilTabs" role="tablist">
+                        {% if ve %}
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active fw-bold border-0" id="pagos-tab" data-bs-toggle="tab" data-bs-target="#pagos" type="button" role="tab"><i class="bi bi-receipt me-1"></i><span class="d-sm-none">Cuenta</span><span class="d-none d-sm-inline">Estado de cuenta</span></button>
                         </li>
+                        {% endif %}
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link fw-bold border-0" id="visitas-tab" data-bs-toggle="tab" data-bs-target="#visitas" type="button" role="tab"><i class="bi bi-calendar-check me-1"></i>Visitas{% if visitas_mes %} <span class="badge rounded-pill bg-light text-secondary border ms-1">{{ visitas_mes | map(attribute='items') | map('length') | sum }}</span>{% endif %}</button>
+                            <button class="nav-link {{ '' if ve else 'active ' }}fw-bold border-0" id="visitas-tab" data-bs-toggle="tab" data-bs-target="#visitas" type="button" role="tab"><i class="bi bi-calendar-check me-1"></i>Visitas{% if visitas_mes %} <span class="badge rounded-pill bg-light text-secondary border ms-1">{{ visitas_mes | map(attribute='items') | map('length') | sum }}</span>{% endif %}</button>
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link fw-bold border-0" id="extras-tab" data-bs-toggle="tab" data-bs-target="#extras" type="button" role="tab"><i class="bi bi-stars me-1"></i>Productos<span class="d-none d-sm-inline"> manuales</span>{% if extras %} <span class="badge rounded-pill bg-warning text-dark ms-1">{{ extras | length }}</span>{% endif %}</button>
@@ -192,6 +193,7 @@
                 <div class="card-body p-0">
                     <div class="tab-content" id="perfilTabsContent">
 
+                        {% if ve %}
                         <div class="tab-pane fade show active" id="pagos" role="tabpanel">
                             <div class="table-responsive">
                                 <table class="table table-hover mb-0 align-middle bg-white text-center tabla-cuenta">
@@ -227,7 +229,7 @@
                                                     ${{ d.abono | pesos }}
                                                 {% endif %}
                                             </td>
-                                            <td class="font-monospace text-nowrap">${{ d.producto | pesos }}</td>
+                                            <td class="font-monospace text-nowrap">${{ d.producto | pesos }}{% if d.producto_anterior > 0 %} <span class="text-warning fw-bold ms-1" title="Productos mes anterior">+${{ d.producto_anterior | pesos }}</span>{% endif %}</td>
                                             <td class="font-monospace fw-bold text-nowrap">
                                                 {% if d.saldo_anterior > 0.1 %}
                                                 <span class="text-danger">+${{ d.saldo_anterior | pesos }}</span>
@@ -307,13 +309,14 @@
                             <div id="cuentaAnioNav" class="d-flex justify-content-between align-items-center px-2 py-2 border-top"></div>
                         </div>
 
-                        <div class="tab-pane fade p-3 bg-light" id="visitas" role="tabpanel">
+                        {% endif %}
+                        <div class="tab-pane fade p-3 bg-light {{ '' if ve else 'show active' }}" id="visitas" role="tabpanel">
                             {% set dias_cortos = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'] %}
                             {% for g in visitas_mes %}
                             <div class="visita-mes mb-3">
                                 <div class="d-flex justify-content-between align-items-baseline px-1 mb-2">
                                     <span class="fw-bold text-uppercase small text-secondary">{{ MESES_LARGO[g.mes - 1] }} {{ g.anio }}</span>
-                                    <span class="small text-muted">{{ g['items'] | length }} visita{{ 's' if g['items'] | length != 1 }}{% if g.total > 0 %} · <b class="text-dark">${{ g.total | pesos }}</b>{% endif %}</span>
+                                    <span class="small text-muted">{{ g['items'] | length }} visita{{ 's' if g['items'] | length != 1 }}{% if ve and g.total > 0 %} · <b class="text-dark">${{ g.total | pesos }}</b>{% endif %}</span>
                                 </div>
                                 <div class="list-group shadow-sm">
                                     {% for v, t in g['items'] %}
@@ -328,7 +331,7 @@
                                             {% for s in v.servicios %}<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-normal"><i class="bi bi-tools me-1"></i>{{ s.descripcion }}</span>{% endfor %}
                                             {% if not v.promo and not v.productos and not v.servicios %}<span class="text-muted small fst-italic">Sin productos</span>{% endif %}
                                         </div>
-                                        <span class="fw-bold font-monospace text-nowrap flex-shrink-0 {{ 'text-muted fw-normal' if t <= 0 else 'text-dark' }}">${{ t | pesos }}</span>
+                                        {% if ve %}<span class="fw-bold font-monospace text-nowrap flex-shrink-0 {{ 'text-muted fw-normal' if t <= 0 else 'text-dark' }}">${{ t | pesos }}</span>{% endif %}
                                     </a>
                                     {% endfor %}
                                 </div>
@@ -358,7 +361,7 @@
                                             <th class="ps-3">Período</th>
                                             <th>Producto</th>
                                             <th class="text-end">Cantidad</th>
-                                            <th class="text-end">Subtotal</th>
+                                            {% if ve %}<th class="text-end">Subtotal</th>{% endif %}
                                             <th class="text-end pe-3" style="width:1%;"><span class="visually-hidden">Acción</span></th>
                                         </tr>
                                     </thead>
@@ -368,7 +371,7 @@
                                             <td class="ps-3 text-nowrap text-muted fw-semibold">{{ MESES_LARGO[v.fecha.month - 1] }} {{ v.fecha.year }}</td>
                                             <td class="fw-semibold">{{ vp.product.nombre }}</td>
                                             <td class="text-end text-nowrap font-monospace">{{ vp.cantidad | num }} {{ vp.product.unidad }}</td>
-                                            <td class="text-end text-nowrap font-monospace fw-bold">${{ (vp.cantidad * (vp.precio_unitario or vp.product.precio)) | pesos }}</td>
+                                            {% if ve %}<td class="text-end text-nowrap font-monospace fw-bold">${{ (vp.cantidad * (vp.precio_unitario or vp.product.precio)) | pesos }}</td>{% endif %}
                                             <td class="text-end pe-3">
                                                 <button type="button" class="btn btn-sm btn-outline-danger" title="Eliminar"
                                                     onclick="confirmarEliminarExtra('{{ url_for('casas.eliminar_extra', visit_id=v.id) }}', '{{ vp.product.nombre }}', '{{ MESES_LARGO[v.fecha.month - 1] }} {{ v.fecha.year }}')">
@@ -406,7 +409,7 @@
                 </div>
                 <div class="modal-body p-4 bg-light">
                     <p class="text-muted text-center mb-4">
-                        Abono Actual: <span class="badge bg-secondary fs-6">${{ casa.precio_base | pesos }}</span>
+                        {% if ve %}Abono Actual: <span class="badge bg-secondary fs-6">${{ casa.precio_base | pesos }}</span>{% endif %}
                     </p>
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -480,7 +483,7 @@
                                 style="position:absolute;opacity:0;pointer-events:none;height:1px;width:1px;overflow:hidden;" required>
                             <option value="">Seleccionar...</option>
                             {% for p in productos %}
-                            <option value="{{ p.id }}">{{ p.nombre }} (${{ p.precio | pesos }})</option>
+                            <option value="{{ p.id }}">{{ p.nombre }}{% if ve %} (${{ p.precio | pesos }}){% endif %}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -530,13 +533,13 @@
                 a.className = 'dropdown-item rounded-2 py-2 px-3 d-flex align-items-center gap-2';
                 a.href = '#';
                 a.innerHTML = `<i class="bi bi-droplet-fill text-primary opacity-75 flex-shrink-0" style="font-size:.75rem;"></i>
-                               <span class="flex-grow-1">${name}</span>
+                               <span class="flex-grow-1">${escHtml(name)}</span>
                                ${price ? `<span class="text-muted small">$${price}</span>` : ''}`;
                 a.onclick = e => {
                     e.preventDefault();
                     sel.value = opt.value;
                     const lbl = btn.querySelector('.product-pick-label');
-                    lbl.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1" style="font-size:.8rem;"></i>${name}`;
+                    lbl.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1" style="font-size:.8rem;"></i>${escHtml(name)}`;
                     lbl.classList.remove('text-muted');
                 };
                 li.appendChild(a);
@@ -681,7 +684,7 @@
 document.addEventListener('DOMContentLoaded', function initTabHash() {
     var tabs = { pagos: 'pagos-tab', visitas: 'visitas-tab', extras: 'extras-tab' };
     var h = location.hash.replace('#', '');
-    if (tabs[h]) bootstrap.Tab.getOrCreateInstance(document.getElementById(tabs[h])).show();
+    if (tabs[h] && document.getElementById(tabs[h])) bootstrap.Tab.getOrCreateInstance(document.getElementById(tabs[h])).show();
     document.querySelectorAll('#perfilTabs [data-bs-toggle="tab"]').forEach(function(b) {
         b.addEventListener('shown.bs.tab', function() {
             history.replaceState(null, '', location.href.split('#')[0] + b.dataset.bsTarget);
@@ -858,6 +861,32 @@ document.addEventListener('DOMContentLoaded', function initTabHash() {
         </div>
     </div>
 </div>
+
+{% if current_user.username == 'root' and casa.historial_pausas %}
+<div class="modal fade" id="modalBorrarPausa" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Borrar una pausa</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <ul class="list-group list-group-flush">
+                {% for p in casa.historial_pausas | sort(attribute='desde', reverse=True) %}
+                {% set rango = 'del ' ~ p.desde.strftime('%d/%m/%Y') ~ (' al ' ~ p.hasta.strftime('%d/%m/%Y') if p.hasta else ', sin reanudar') %}
+                <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <span>{{ rango[0] | upper }}{{ rango[1:] }}</span>
+                    <form method="POST" action="{{ url_for('casas.eliminar_pausa', id=casa.id, pausa_id=p.id) }}" class="m-0" onsubmit="return confirm('¿Borrar la pausa {{ rango }}?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Borrar</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="small text-muted px-3 pt-2 mb-3">Los meses con pagos no se recalculan.</p>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <div class="modal fade" id="modalCorregirHasta" tabindex="-1">
     <div class="modal-dialog modal-sm modal-dialog-centered">

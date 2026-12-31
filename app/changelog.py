@@ -5,6 +5,21 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.34.0",
+        "fecha": "31/12/2026",
+        "items": [
+            {"texto": "Cada casa guarda su precio mes por mes. Un aumento ya no puede aplicarse dos veces ni cambiar meses anteriores.", "admin": True},
+            {"texto": "Al editar el precio de una casa, te pregunta si va desde este mes o desde el que viene.", "admin": True},
+            {"texto": "Para deshacer aumentos, marcalos en la lista de Aumentos. El botón Deshacer de arriba ya no está.", "admin": True},
+            {"texto": "Al reanudar una pausa, se cobra desde el primer día de visita marcado. Si cae el 15 o después, el proporcional y los productos pasan al mes siguiente, sin mora.", "admin": True},
+            {"texto": "Los cobros se registran de a uno: dos personas a la vez o un doble toque ya no duplican un pago.", "admin": True},
+            {"texto": "Extras masivos ya no carga productos en un mes pagado o con el mensaje enviado, y te avisa en qué casas no los cargó.", "admin": True},
+            {"texto": "Se corrigieron los montos de diciembre de 6 casas que tenían mal el aumento o la pausa.", "admin": True},
+            {"texto": "Los empleados ya no ven montos en la ficha del cliente.", "admin": True},
+            {"texto": "Al cambiar una contraseña, se cierran las sesiones que ese usuario tenía abiertas en otros dispositivos."},
+        ],
+    },
+    {
         "version": "V2.33.0",
         "fecha": "30/12/2026",
         "items": [

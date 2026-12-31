@@ -19,6 +19,12 @@ class User(UserMixin, db.Model):
     equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="SET NULL"), nullable=True)
     eliminado = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text('false'))
 
+    # Sube con cada cambio de contraseña: las sesiones abiertas con la anterior dejan de valer
+    sesion = db.Column(db.Integer, nullable=False, default=0, server_default=db.text('0'))
+
+    def get_id(self):
+        return f"{self.id}.{self.sesion or 0}"
+
     @classmethod
     def activos(cls):
         return cls.query.filter(cls.eliminado.is_(False))
@@ -26,6 +32,7 @@ class User(UserMixin, db.Model):
     # Función para crear la contraseña encriptada
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
+        self.sesion = (self.sesion or 0) + 1
 
     # Función para verificar si la contraseña es correcta
     def check_password(self, password):

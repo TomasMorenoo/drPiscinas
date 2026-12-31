@@ -112,7 +112,7 @@ def editar_product(id):
         return redirect(url_for("products.listar_products"))
     return render_template("products/create.html", product=prod)
 
-@product_bp.route("/toggle/<int:id>")
+@product_bp.route("/toggle/<int:id>", methods=["POST"])
 @login_required
 @admin_required
 def toggle_product(id):

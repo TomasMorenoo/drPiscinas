@@ -361,14 +361,14 @@ function abrirVisor(src, tipo) {
             a.className = 'dropdown-item rounded-2 py-2 px-3 d-flex align-items-center gap-2';
             a.href = '#';
             a.innerHTML = `<i class="bi bi-droplet-fill text-primary opacity-75 flex-shrink-0" style="font-size:.75rem;"></i>
-                           <span class="flex-grow-1">${name}</span>
+                           <span class="flex-grow-1">${escHtml(name)}</span>
                            ${unit ? `<span class="text-muted small">${unit}</span>` : ''}`;
             a.onclick = e => {
                 e.preventDefault();
                 sel.value = opt.value;
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
                 const lbl = btn.querySelector('.product-pick-label');
-                lbl.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1" style="font-size:.8rem;"></i>${name}`;
+                lbl.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1" style="font-size:.8rem;"></i>${escHtml(name)}`;
                 lbl.classList.remove('text-muted');
             };
             li.appendChild(a);

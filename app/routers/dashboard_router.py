@@ -20,6 +20,7 @@ dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
 
 from app.utils import natural_sort_key
 from app.services import facturacion as fact
+from app.services import cobros
 
 # ==========================================
 # UTILIDADES Y FORMATOS
@@ -101,12 +102,14 @@ def _wa_breakdown(casa, mes, anio, hist, pausado=False, prop_cfg=None):
     proporcional_ant/extras_prop_ant = proporcional diferido del mes anterior (día 15+)
     """
     from app.services.mora import recargo_vigente
-    if pausado:
-        return {**_BD_EMPTY, 'recargo': recargo_vigente(hist)}
     d = fact.desglose(casa, mes, anio, hist=hist, cfg=prop_cfg)
     if d['es_mes_alta']:
         if d['alta_diferida']:
             return {**_BD_EMPTY, 'recargo': d['recargo']}
+        if d['alta_completa']:
+            return {**_BD_EMPTY, 'recargo': d['recargo'], 'abono': d['proporcional'],
+                    'extras': round(d['productos'] - d['servicios'], 2), 'detalle_extras': d['detalle_productos'],
+                    'servicios': d['servicios'], 'detalle_servicios': d['detalle_servicios']}
         return {**_BD_EMPTY, 'recargo': d['recargo'], 'proporcional': d['proporcional'],
                 'extras_prop': round(d['productos'] - d['servicios'], 2), 'detalle_extras_prop': d['detalle_productos'],
                 'servicios': d['servicios'], 'detalle_servicios': d['detalle_servicios']}
@@ -284,6 +287,13 @@ def generar_wa_grupo(grupo_nombre, casas_data, mes, anio, total_grupo_mes, total
 # LOGICA DE PAGOS Y CASCADA
 # ==========================================
 
+def _antes_del_alta(h):
+    fa = h.casa.fecha_creacion
+    return bool(fa and (h.anio, h.mes) < (fa.year, fa.month))
+
+def _sin_alta(h):
+    return jsonify({"success": False, "message": f"{h.casa.nombre_formateado()} todavía no era cliente en {nombre_mes(h.mes)} {h.anio}."})
+
 def _perdonar_si(decision, casa, mes, anio):
     """Si al cobrar eligieron 'pagó 100%', perdona los recargos pendientes de la casa."""
     if decision != 'perdonar':
@@ -297,6 +307,14 @@ def _vincular_perdon(hs, txn):
         mora.vincular_txn(hs, txn)
 
 def revertir_transaccion(h, txn_id):
+    baja = h.cobrado_por == cobros.BAJA
+    _revertir_transaccion(h, txn_id)
+    if baja:
+        h.pagado = True
+        h.cobrado_por = cobros.BAJA
+
+
+def _revertir_transaccion(h, txn_id):
     if getattr(h, 'recargo_txn', None) and h.recargo_txn == txn_id:
         h.recargo_perdonado = False
         h.recargo_txn = None
@@ -326,6 +344,7 @@ def revertir_transaccion(h, txn_id):
             h.pagado = False
             
         if h.monto_pagado <= 0.01:
+            h.pagado = False  # sin plata no queda pago, aunque el mes sea de $0: puede deber de antes
             h.monto_pagado = 0.0
             h.fecha_pago = None
             h.cobrado_por = None
@@ -384,16 +403,7 @@ def aplicar_pago_en_cascada(casa, monto_ingresado, username, mes_contexto, anio_
 
         if deuda_efectiva <= 0.01:
             # El crédito acumulado cubre este mes completo
-            h.pagado = True
-            h.mensaje_enviado = True
-            h.cobrado_por = username
-            h.fecha_pago = marca_tiempo
-            h.transaccion_id = txn_id
-            actual = getattr(h, 'detalle_pagos', None)
-            if not actual:
-                h.detalle_pagos = f"{txn_id}:0.0"
-            elif txn_id not in actual:
-                h.detalle_pagos = f"{actual}|{txn_id}:0.0"
+            cobros.marcar_cubierto(h, txn_id, marca_tiempo, username)
             saldo_arrastrado = deuda_efectiva  # crédito restante (negativo) para el próximo mes
             continue
 
@@ -432,7 +442,8 @@ def aplicar_pago_en_cascada(casa, monto_ingresado, username, mes_contexto, anio_
             plata -= a_aplicar
             ultimo.pagado = True
             ultimo.mensaje_enviado = True
-            ultimo.cobrado_por = username
+            if ultimo.cobrado_por != cobros.BAJA:
+                ultimo.cobrado_por = username
             ultimo.fecha_pago = marca_tiempo
             ultimo.transaccion_id = txn_id
             detalle_str = f"{txn_id}:{a_aplicar}"
@@ -464,18 +475,17 @@ def aplicar_pago_en_cascada(casa, monto_ingresado, username, mes_contexto, anio_
 
     return aplicaciones
 
+def _se_fue_en(casa, mes, anio):
+    ina = casa.fecha_inactivacion
+    return not casa.activo and bool(ina) and (ina.year, ina.month) == (anio, mes)
+
+
 def _casa_pausada_en_mes(casa, mes, anio, extras=0.0):
     return fact.pausado_en_mes(casa, mes, anio)
 
 def _saldo_grupo_para_mes(grupo, mes, anio):
     """Retorna el saldo_a_favor del grupo solo si aplica al mes consultado (mes posterior al de origen)."""
-    saldo = float(grupo.saldo_a_favor or 0)
-    if saldo <= 0.01:
-        return 0.0
-    sm, sy = grupo.saldo_desde_mes, grupo.saldo_desde_anio
-    if sm and sy and (anio, mes) > (sy, sm):
-        return saldo
-    return 0.0
+    return cobros.saldo_usable(grupo, mes, anio)
 
 # ==========================================
 # OPTIMIZACIÓN: SALDO ANTERIOR EN BATCH
@@ -557,10 +567,13 @@ def index():
         if c.fecha_creacion:
             if c.fecha_creacion.year > anio or (c.fecha_creacion.year == anio and c.fecha_creacion.month > mes):
                 continue
-        if not c.activo and not ver_inactivas:
+        if not c.activo and not ver_inactivas and not _se_fue_en(c, mes, anio):
+            continue
+        _d = fact.desglose(c, mes, anio, hist=historial_dict.get(c.id), cfg=_prop_cfg)
+        if not c.activo and not ver_inactivas and _d['total'] <= 0.01:
             continue
         _cache_datos[c.id] = {
-            "desglose": fact.desglose(c, mes, anio, hist=historial_dict.get(c.id), cfg=_prop_cfg),
+            "desglose": _d,
             "saldo_anterior": saldos_batch.get(c.id, 0.0),
         }
         casas.append(c)
@@ -613,17 +626,12 @@ def index():
         if saldo_anterior_visual > 0:
             total_deuda_anterior += saldo_anterior_visual
 
-        if mes_congelado and historial and not casa.grupo_id:
+        if mes_congelado and historial and not (casa.grupo_id and casa.activo):
             if saldo_restante <= 0.01 and not historial.pagado:
                 esta_pagado = True
                 mensaje_enviado = True
-                historial.pagado = True
-                historial.mensaje_enviado = True
-                historial.cobrado_por = "SISTEMA (Auto $0)"
-                historial.fecha_pago = obtener_marca_tiempo(mes, anio)
-                txn_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
-                historial.transaccion_id = txn_id
-                historial.detalle_pagos = f"{txn_id}:{abono_mes + extras}"
+                cobros.marcar_cubierto(historial, f"TXN-{uuid.uuid4().hex[:8].upper()}",
+                                       obtener_marca_tiempo(mes, anio), etiqueta="SISTEMA (Auto $0)")
                 hubo_cambios = True
 
         # Estado para filtros: pagado > notificado > saldar > pendiente
@@ -680,7 +688,7 @@ def index():
 
         _skip_pausada = pausado_mes and total_mes <= 0.01 and saldo_anterior_visual <= 0.01
 
-        if casa.grupo_id:
+        if casa.grupo_id and casa.activo:  # el pago del grupo no incluye a las que están de baja
             if casa.grupo_id not in reporte_grupos:
                 reporte_grupos[casa.grupo_id] = {
                     "grupo_id": casa.grupo_id,
@@ -725,12 +733,8 @@ def index():
                 c["pagado"] = True; c["mensaje_enviado"] = True
                 hist_obj = c["historial_obj"]
                 if hist_obj and not hist_obj.pagado:
-                    hist_obj.pagado = True
-                    hist_obj.mensaje_enviado = True
-                    txn_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
-                    hist_obj.transaccion_id = txn_id
-                    total_c = float(hist_obj.monto) + c["extras"]
-                    hist_obj.detalle_pagos = f"{txn_id}:{total_c}"
+                    cobros.marcar_cubierto(hist_obj, f"TXN-{uuid.uuid4().hex[:8].upper()}",
+                                           obtener_marca_tiempo(mes, anio))
                     hubo_cambios = True
         else:
             g["pagado"] = all(c["pagado"] for c in g["casas"])
@@ -843,17 +847,14 @@ def api_wa_url_recordatorio_grupo(grupo_id):
     recargo_pct = None
     for c in casas_grupo:
         h = hist_dict.get(c.id)
-        datos = c.obtener_gastos_mensuales(mes, anio, hist=h)
-        extras = float(datos.get("extras", 0))
-        pausado = _casa_pausada_en_mes(c, mes, anio, extras)
-        abono = 0.0 if pausado else (float(h.monto) if h and float(h.monto) > 0 else float(c.precio_base or 0))
+        total_mes = float(c.obtener_gastos_mensuales(mes, anio, hist=h)['total'])
         saldo = c.obtener_saldo_anterior(mes, anio)
         pagos = float(h.monto_pagado or 0) if h else 0.0
         rec = recargo_vigente(h)
         if rec > 0.01:
             recargo_total += rec
             recargo_pct = recargo_pct or h.recargo_pct
-        total_deuda += abono + extras + rec + saldo - pagos
+        total_deuda += total_mes + saldo - pagos
     saldo_a_favor = _saldo_grupo_para_mes(grupo, mes, anio)
     total_deuda = max(0.0, total_deuda - saldo_a_favor)
     saludo = obtener_saludo_tiempo(grupo.nombre)
@@ -914,6 +915,7 @@ def api_wa_url_recordatorio(id_historial):
 @dashboard_bp.route("/toggle-pago/<int:id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def toggle_pago(id):
     data = request.get_json(silent=True) or {}
     action = data.get("action")
@@ -932,8 +934,15 @@ def toggle_pago(id):
         return jsonify({"success": True})
 
     if action == 'undo' or (pagado and action != 'advance'):
-        # --- AUDITORÍA: deshacer pago ---
         casa_undo = registro.casa
+        casa_ids = ([c.id for c in Casa.query.filter_by(grupo_id=casa_undo.grupo_id)] if casa_undo.grupo_id
+                    else [casa_undo.id])
+        motivo, _ = cobros.deshacer([registro], casa_ids, revertir_transaccion)
+        if motivo:
+            db.session.rollback()
+            return jsonify({"success": False, "message": motivo})
+
+        # --- AUDITORÍA: deshacer pago ---
         mes_nombre_undo = nombre_mes(registro.mes)
         registrar_auditoria(
             current_user.username,
@@ -941,28 +950,9 @@ def toggle_pago(id):
             f"{casa_undo.nombre_formateado()} — {mes_nombre_undo} {registro.anio}"
         )
 
-        txns_to_revert = []
-        if getattr(registro, 'detalle_pagos', None):
-            for p in registro.detalle_pagos.split('|'):
-                if ':' in p:
-                    txns_to_revert.append(p.split(':')[0])
-        elif getattr(registro, 'transaccion_id', None):
-            txns_to_revert.append(registro.transaccion_id)
-
-        if txns_to_revert:
-            for t_id in txns_to_revert:
-                hermanos = AbonoHistorico.query.filter(
-                    or_(
-                        AbonoHistorico.transaccion_id == t_id,
-                        AbonoHistorico.detalle_pagos.like(f"%{t_id}%")
-                    )
-                ).all()
-                for h in hermanos:
-                    revertir_transaccion(h, t_id)
-        else:
-            revertir_transaccion(registro, "VIEJO")
-
     elif action == 'advance' or not pagado:
+        if _antes_del_alta(registro):
+            return _sin_alta(registro)
         if not pagado and not enviado:
             registro.mensaje_enviado = True
             casa = registro.casa
@@ -1005,17 +995,8 @@ def toggle_pago(id):
             if total_a_pagar > 0.01:
                 aplicar_pago_en_cascada(casa, total_a_pagar, current_user.username, registro.mes, registro.anio)
             else:
-                registro.pagado = True
-                registro.mensaje_enviado = True
-                registro.cobrado_por = current_user.username
-                registro.fecha_pago = obtener_marca_tiempo(registro.mes, registro.anio)
-
-                if hasattr(registro, 'transaccion_id'):
-                    txn_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
-                    registro.transaccion_id = txn_id
-                    detalle_str = f"{txn_id}:{total_a_pagar}"
-                    actual = getattr(registro, 'detalle_pagos', None)
-                    registro.detalle_pagos = f"{actual}|{detalle_str}" if actual else detalle_str
+                cobros.marcar_cubierto(registro, f"TXN-{uuid.uuid4().hex[:8].upper()}",
+                                       obtener_marca_tiempo(registro.mes, registro.anio), current_user.username)
 
             _vincular_perdon(perdonados, registro.transaccion_id)
             wa_chat_url = generar_wa_chat_url(casa)
@@ -1027,6 +1008,7 @@ def toggle_pago(id):
 @dashboard_bp.route("/cobrar-alta/<int:id_historial>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def cobrar_alta(id_historial):
     registro = AbonoHistorico.query.get_or_404(id_historial)
     casa = registro.casa
@@ -1034,29 +1016,27 @@ def cobrar_alta(id_historial):
     if modo not in ("proporcional", "completo"):
         return jsonify({"success": False, "error": "Modo inválido"}), 400
     d = fact.desglose(casa, registro.mes, registro.anio, hist=registro)
-    if not d['alta_diferida'] or float(registro.monto_pagado or 0) > 0.01:
+    if not d['alta_diferida'] or registro.sin_servicio or float(registro.monto_pagado or 0) > 0.01:
         return jsonify({"success": False, "error": "No aplica"}), 400
 
     nm, na = fact.mes_siguiente(registro.mes, registro.anio)
     h_next = AbonoHistorico.query.filter_by(casa_id=casa.id, mes=nm, anio=na).first()
 
-    monto = fact.proporcional_diferido(casa, d['fecha_alta']) if modo == "proporcional" else float(casa.precio_base or 0)
+    if h_next is not None and not cobros.es_auto(h_next) and (h_next.pagado or float(h_next.monto_pagado or 0) > 0.01):
+        return jsonify({"success": False, "error": f"Ya se cobró en {nombre_mes(nm)} {na}. Deshacé primero ese pago."}), 400
 
+    registro.cobro_alta = modo
+    fact.recalcular(casa, registro)
     if h_next is not None:
-        ed = fact.desglose(casa, nm, na, hist=h_next)['productos_ant']
-        pa = float(h_next.proporcional_anterior or 0)
-        h_next.monto = round(float(h_next.monto or 0) - pa - ed, 2)
         h_next.proporcional_anterior = None
-
-    registro.monto = monto
+        fact.recalcular(casa, h_next)
+    monto = float(registro.monto)
     registro.pagado = False
     registro.mensaje_enviado = False
     registro.cobrado_por = None
     registro.fecha_pago = None
     registro.transaccion_id = None
     registro.detalle_pagos = None
-    casa.proporcional_pendiente = None
-    casa.cobro_alta_inmediato = True
 
     registrar_auditoria(
         current_user.username,
@@ -1070,9 +1050,12 @@ def cobrar_alta(id_historial):
 @dashboard_bp.route("/marcar-pagado-directo/<int:id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def marcar_pagado_directo(id):
     registro = AbonoHistorico.query.get_or_404(id)
     casa = registro.casa
+    if _antes_del_alta(registro):
+        return _sin_alta(registro)
     perdonados = _perdonar_si((request.get_json(silent=True) or {}).get("recargo"), casa, registro.mes, registro.anio)
     datos = casa.obtener_gastos_mensuales(registro.mes, registro.anio)
     saldo_ant = casa.obtener_saldo_anterior(registro.mes, registro.anio)
@@ -1090,48 +1073,58 @@ def marcar_pagado_directo(id):
     if total_a_pagar > 0.01:
         aplicar_pago_en_cascada(casa, total_a_pagar, current_user.username, registro.mes, registro.anio)
     else:
-        registro.pagado = True
-        registro.mensaje_enviado = True
-        registro.cobrado_por = current_user.username
-        registro.fecha_pago = obtener_marca_tiempo(registro.mes, registro.anio)
-        if hasattr(registro, 'transaccion_id'):
-            txn_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
-            registro.transaccion_id = txn_id
-            detalle_str = f"{txn_id}:{total_a_pagar}"
-            actual = getattr(registro, 'detalle_pagos', None)
-            registro.detalle_pagos = f"{actual}|{detalle_str}" if actual else detalle_str
+        cobros.marcar_cubierto(registro, f"TXN-{uuid.uuid4().hex[:8].upper()}",
+                               obtener_marca_tiempo(registro.mes, registro.anio), current_user.username)
 
     _vincular_perdon(perdonados, registro.transaccion_id)
     db.session.commit()
     return jsonify({"success": True, "wa_chat_url": generar_wa_chat_url(casa)})
 
 
+def _es_mes_futuro(mes, anio):
+    hoy = datetime.now()
+    return (anio, mes) > (hoy.year, hoy.month)
+
+
 @dashboard_bp.route("/sync-abonos", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def sync_abonos():
     mes = request.form.get("mes", type=int)
     anio = request.form.get("anio", type=int)
     if not mes or not anio: return redirect(url_for('dashboard.index'))
+    if _es_mes_futuro(mes, anio):
+        flash(f"{nombre_mes(mes, largo=True)} {anio} todavía no empezó: no se puede cerrar.", "error")
+        return redirect(url_for('dashboard.index', mes=mes, anio=anio))
     _cerrar_mes(mes, anio, current_user.username)
     return redirect(url_for('dashboard.index', mes=mes, anio=anio))
 
 
 def _auto_cerrar_mes_anterior():
     from app.models.configuracion import Configuracion
-    _now = datetime.now()
-    mes = 12 if _now.month == 1 else _now.month - 1
-    anio = _now.year - 1 if _now.month == 1 else _now.year
-    clave = f"{anio}-{mes:02d}"
-    if Configuracion.get('auto_cierre_ultimo') == clave:
+    hoy = datetime.now()
+    fin = hoy.year * 12 + hoy.month - 2
+    ultimo = Configuracion.get('auto_cierre_ultimo')
+    if ultimo == f"{fin // 12}-{fin % 12 + 1:02d}":
         return
     try:
-        if not CierreMes.query.filter_by(mes=mes, anio=anio).first():
-            _cerrar_mes(mes, anio, 'SISTEMA (Cierre automático)')
-        Configuracion.set('auto_cierre_ultimo', clave)
+        a, m = (int(x) for x in ultimo.split('-'))
+        ini = max(a * 12 + m, fin - 23)  # si el sistema estuvo apagado, cierra también los meses que se saltearon
+    except (AttributeError, ValueError):
+        ini = fin
+    try:
+        cobros.tomar_turno()
+        for n in range(ini, fin + 1):
+            mes, anio = n % 12 + 1, n // 12
+            if not CierreMes.query.filter_by(mes=mes, anio=anio).first():
+                _cerrar_mes(mes, anio, 'SISTEMA (Cierre automático)')
+                cobros.tomar_turno()
+            Configuracion.set('auto_cierre_ultimo', f"{anio}-{mes:02d}")
         db.session.commit()
-    except Exception:
+    except Exception as e:
         db.session.rollback()
+        print(f"[cierre automático] error: {e}")
 
 
 def _cerrar_mes(mes, anio, usuario):
@@ -1150,31 +1143,23 @@ def _cerrar_mes(mes, anio, usuario):
     _prop_cfg_sync = fact.cfg_proporcional()
 
     for casa in casas_sync:
+        if casa.fecha_creacion and (casa.fecha_creacion.year, casa.fecha_creacion.month) > (anio, mes):
+            continue
         hist = hist_sync_dict.get(casa.id)
         d = fact.desglose(casa, mes, anio, hist=None, cfg=_prop_cfg_sync)
-        if not casa.activo and d['productos'] <= 0:
+        # El mes en que se dio de baja se cobra lo trabajado; en los siguientes, solo si hubo productos
+        ina = casa.fecha_inactivacion
+        if not casa.activo and not (ina and (ina.year, ina.month) >= (anio, mes)) and d['productos'] <= 0:
             continue
 
         prop = d['proporcional_ant']
-        alta_inmediata = d['es_mes_alta'] and not d['alta_diferida']
-
         if hist is not None:
-            if prop > 0:
-                if not getattr(hist, 'proporcional_anterior', None):
-                    hist.proporcional_anterior = prop
-                    hist.monto = float(hist.monto or 0) + prop
-                casa.proporcional_pendiente = None
-            elif alta_inmediata:
-                casa.proporcional_pendiente = None
+            if prop > 0 and not hist.sin_servicio and not hist.proporcional_anterior and not hist.pagado and float(hist.monto_pagado or 0) <= 0.01:
+                hist.proporcional_anterior = prop
+                hist.monto = float(hist.monto or 0) + prop
             continue
-
-        nuevo = AbonoHistorico(casa_id=casa.id, mes=mes, anio=anio, monto=round(d['total'] - d['productos'], 2))
-        if prop > 0:
-            nuevo.proporcional_anterior = prop
-            casa.proporcional_pendiente = None
-        elif alta_inmediata:
-            casa.proporcional_pendiente = None
-        db.session.add(nuevo)
+        monto = fact.monto_a_facturar(casa, mes, anio)[0] if casa.activo or ina else round(d['total'] - d['productos'], 2)
+        db.session.add(AbonoHistorico(casa_id=casa.id, mes=mes, anio=anio, monto=monto, proporcional_anterior=prop or None))
 
     mes_nombre_s = nombre_mes(mes)
     registrar_auditoria(usuario, 'CERRAR_MES', f"{mes_nombre_s} {anio}")
@@ -1183,6 +1168,7 @@ def _cerrar_mes(mes, anio, usuario):
 @dashboard_bp.route("/unsync-abonos", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def unsync_abonos():
     mes = request.form.get("mes", type=int)
     anio = request.form.get("anio", type=int)
@@ -1215,6 +1201,7 @@ def marcar_mensaje_grupo(grupo_id):
 @dashboard_bp.route("/toggle-pago-grupo/<int:grupo_id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def toggle_pago_grupo(grupo_id):
     from app.models.configuracion import Configuracion
     mes = request.json.get("mes")
@@ -1235,6 +1222,7 @@ def toggle_pago_grupo(grupo_id):
         AbonoHistorico.mes == mes,
         AbonoHistorico.anio == anio
     ).all()
+    historiales = [h for h in historiales if not _antes_del_alta(h)]
 
     if not historiales:
         return jsonify({"success": False, "message": "Sin historiales para este período. Cerrá el mes primero."})
@@ -1257,47 +1245,24 @@ def toggle_pago_grupo(grupo_id):
         # ── DESHACER PAGO ────────────────────────────────────────────
         from app.models.grupo import GrupoCliente
         grupo_undo = GrupoCliente.query.get(grupo_id)
-        if grupo_undo:
-            if grupo_undo.saldo_a_favor_previo is not None:
-                grupo_undo.saldo_a_favor = grupo_undo.saldo_a_favor_previo
-                grupo_undo.saldo_desde_mes = grupo_undo.saldo_desde_mes_previo
-                grupo_undo.saldo_desde_anio = grupo_undo.saldo_desde_anio_previo
-                grupo_undo.saldo_a_favor_previo = None
-                grupo_undo.saldo_desde_mes_previo = None
-                grupo_undo.saldo_desde_anio_previo = None
-                grupo_undo.ultimo_saldo_aplicado = 0
-            # else: pago via toggle (no modificó saldo) → no tocar saldo
-        if casas_grupo:
-            grupo_obj_aud = casas_grupo[0].grupo
-            mes_nombre_gu = nombre_mes(mes)
-            registrar_auditoria(
-                current_user.username,
-                'DESHACER_PAGO',
-                f"Grupo {grupo_obj_aud.nombre if grupo_obj_aud else grupo_id} — {mes_nombre_gu} {anio}"
-            )
-
-        txns_to_revert = set()
-        for h in historiales:
-            if getattr(h, 'detalle_pagos', None):
-                for p in h.detalle_pagos.split('|'):
-                    if ':' in p:
-                        txns_to_revert.add(p.split(':')[0])
-            elif getattr(h, 'transaccion_id', None):
-                txns_to_revert.add(h.transaccion_id)
-
-        if txns_to_revert:
-            for t_id in txns_to_revert:
-                hermanos = AbonoHistorico.query.filter(
-                    or_(
-                        AbonoHistorico.transaccion_id == t_id,
-                        AbonoHistorico.detalle_pagos.like(f"%{t_id}%")
-                    )
-                ).all()
-                for hm in hermanos:
-                    revertir_transaccion(hm, t_id)
-        else:
-            for h in historiales:
-                revertir_transaccion(h, "VIEJO")
+        motivo, movio_saldo = cobros.deshacer(historiales, [c.id for c in casas_grupo], revertir_transaccion, grupo_id)
+        if motivo:
+            db.session.rollback()
+            return jsonify({"success": False, "message": motivo})
+        if grupo_undo and not movio_saldo and grupo_undo.saldo_a_favor_previo is not None:
+            # Pago anterior a movimientos_saldo_grupo: solo quedó guardado el saldo previo
+            grupo_undo.saldo_a_favor = grupo_undo.saldo_a_favor_previo
+            grupo_undo.saldo_desde_mes = grupo_undo.saldo_desde_mes_previo
+            grupo_undo.saldo_desde_anio = grupo_undo.saldo_desde_anio_previo
+            grupo_undo.saldo_a_favor_previo = None
+            grupo_undo.saldo_desde_mes_previo = None
+            grupo_undo.saldo_desde_anio_previo = None
+            grupo_undo.ultimo_saldo_aplicado = 0
+        registrar_auditoria(
+            current_user.username,
+            'DESHACER_PAGO',
+            f"Grupo {grupo_undo.nombre if grupo_undo else grupo_id} — {nombre_mes(mes)} {anio}"
+        )
 
     elif action == 'advance':
         if all_pagado:
@@ -1314,44 +1279,38 @@ def toggle_pago_grupo(grupo_id):
                     'PAGO',
                     f"Grupo {grupo_obj_p.nombre if grupo_obj_p else grupo_id} — {mes_nombre_gp} {anio}"
                 )
-                # Snapshot
-                grupo_obj_p.saldo_a_favor_previo = grupo_obj_p.saldo_a_favor
-                grupo_obj_p.saldo_desde_mes_previo = grupo_obj_p.saldo_desde_mes
-                grupo_obj_p.saldo_desde_anio_previo = grupo_obj_p.saldo_desde_anio
                 _saldo_toggle = _saldo_grupo_para_mes(grupo_obj_p, mes, anio)
 
             txn_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
             deuda_casas = 0.0
+            txns_pago = []
+            perdonados_de = {h.id: _perdonar_si(request.json.get("recargo"), h.casa, mes, anio) for h in historiales}
+            # Lo que una casa tiene a favor baja lo que paga el grupo: se cobra el total del mensaje
+            a_favor = -sum(min(0.0, float(h.casa.obtener_gastos_mensuales(mes, anio)['total'])
+                               + h.casa.obtener_saldo_anterior(mes, anio) - float(h.monto_pagado or 0)) for h in historiales)
             for h in historiales:
                 c = h.casa
-                perdonados = _perdonar_si(request.json.get("recargo"), c, mes, anio)
+                perdonados = perdonados_de[h.id]
                 datos = c.obtener_gastos_mensuales(mes, anio)
                 saldo_ant = c.obtener_saldo_anterior(mes, anio)
                 total_a_pagar = float(datos['total']) + saldo_ant - float(h.monto_pagado or 0)
 
+                usa = min(a_favor, max(0.0, total_a_pagar))
+                a_favor -= usa
+                total_a_pagar = round(total_a_pagar - usa, 2)
+
                 if total_a_pagar > 0.01:
                     deuda_casas += total_a_pagar
                     aplicar_pago_en_cascada(c, total_a_pagar, current_user.username, mes, anio)
+                    txns_pago.append(h.transaccion_id)
+                    if not h.pagado:
+                        cobros.marcar_cubierto(h, h.transaccion_id, obtener_marca_tiempo(mes, anio), current_user.username)
                 else:
-                    h.pagado = True
-                    h.mensaje_enviado = True
-                    h.cobrado_por = current_user.username
-                    h.fecha_pago = obtener_marca_tiempo(mes, anio)
-                    if hasattr(h, 'transaccion_id'):
-                        h.transaccion_id = txn_id
-                        detalle_str = f"{txn_id}:0.0"
-                        actual = getattr(h, 'detalle_pagos', None)
-                        h.detalle_pagos = f"{actual}|{detalle_str}" if actual else detalle_str
+                    cobros.marcar_cubierto(h, txn_id, obtener_marca_tiempo(mes, anio), current_user.username)
                 _vincular_perdon(perdonados, h.transaccion_id)
 
             if grupo_obj_p:
-                saldo_aplicado = min(_saldo_toggle, deuda_casas)
-                grupo_obj_p.saldo_a_favor = float(grupo_obj_p.saldo_a_favor or 0) - saldo_aplicado
-                if grupo_obj_p.saldo_a_favor <= 0.01:
-                    grupo_obj_p.saldo_a_favor = 0.0
-                    grupo_obj_p.saldo_desde_mes = None
-                    grupo_obj_p.saldo_desde_anio = None
-                grupo_obj_p.ultimo_saldo_aplicado = saldo_aplicado
+                cobros.mover_saldo(grupo_obj_p, mes, anio, min(_saldo_toggle, deuda_casas), 0.0, txns_pago)
 
             wa_chat_url = next((generar_wa_chat_url(c) for c in casas_grupo if c.telefono), None)
 
@@ -1394,14 +1353,18 @@ def toggle_pago_grupo(grupo_id):
 @dashboard_bp.route("/registrar-pago-grupo/<int:grupo_id>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def registrar_pago_grupo(grupo_id):
     mes = request.json.get("mes")
     anio = request.json.get("anio")
-    monto_ingresado = float(request.json.get("monto", 0))
+    monto_ingresado = cobros.monto_valido(request.json.get("monto"))
+    if monto_ingresado is None:
+        return jsonify({"success": False, "message": "Ingresá un monto mayor a cero."}), 400
     monto_usd = request.json.get("monto_usd")
     cotizacion_usd = request.json.get("cotizacion_usd")
 
     from app.models.grupo import GrupoCliente
+    grupo_obj = GrupoCliente.query.get_or_404(grupo_id)
     casas_grupo = Casa.query.filter_by(grupo_id=grupo_id, activo=True).options(
         selectinload(Casa.historial_abonos),
         selectinload(Casa.historial_pausas),
@@ -1409,12 +1372,12 @@ def registrar_pago_grupo(grupo_id):
         selectinload(Casa.visitas).joinedload(Visit.promo),
         selectinload(Casa.visitas).selectinload(Visit.servicios)
     ).all()
-    grupo_obj = GrupoCliente.query.get(grupo_id)
     historiales = AbonoHistorico.query.filter(
         AbonoHistorico.casa_id.in_([c.id for c in casas_grupo]),
         AbonoHistorico.mes == mes,
         AbonoHistorico.anio == anio
     ).all()
+    historiales = [h for h in historiales if not _antes_del_alta(h)]
 
     # --- AUDITORÍA ---
     if casas_grupo and monto_ingresado > 0:
@@ -1443,50 +1406,21 @@ def registrar_pago_grupo(grupo_id):
         total_deuda_grupo += deuda_restante
         deudas.append({"hist": h, "restante": deuda_restante})
 
-    # Solo usar saldo_a_favor si fue generado en un mes anterior al actual
-    saldo_grupo = 0.0
-    if grupo_obj and float(grupo_obj.saldo_a_favor or 0) > 0.01:
-        sm, sy = grupo_obj.saldo_desde_mes, grupo_obj.saldo_desde_anio
-        if sm and sy and (anio, mes) > (sy, sm):
-            saldo_grupo = float(grupo_obj.saldo_a_favor)
-    disponible_total = monto_ingresado + saldo_grupo
-
-    if disponible_total >= total_deuda_grupo:
-        # Pagar cada casa exactamente su deuda (sin distribuir sobrante a las casas)
-        for d in deudas:
-            if d["restante"] > 0.01:
-                aplicar_pago_en_cascada(d["hist"].casa, d["restante"], current_user.username, mes, anio)
-        # El sobrante queda a favor del grupo, registrado desde este mes
-        if grupo_obj is not None:
-            grupo_obj.saldo_a_favor_previo = grupo_obj.saldo_a_favor
-            grupo_obj.saldo_desde_mes_previo = grupo_obj.saldo_desde_mes
-            grupo_obj.saldo_desde_anio_previo = grupo_obj.saldo_desde_anio
-            grupo_obj.saldo_a_favor = disponible_total - total_deuda_grupo
-            grupo_obj.saldo_desde_mes = mes
-            grupo_obj.saldo_desde_anio = anio
-            grupo_obj.ultimo_saldo_aplicado = saldo_grupo
-    else:
-        # Pago parcial: aplica en cascada hasta agotar el disponible (incluyendo saldo del grupo)
-        if grupo_obj is not None:
-            grupo_obj.saldo_a_favor_previo = grupo_obj.saldo_a_favor
-            grupo_obj.saldo_desde_mes_previo = grupo_obj.saldo_desde_mes
-            grupo_obj.saldo_desde_anio_previo = grupo_obj.saldo_desde_anio
-            grupo_obj.saldo_a_favor = 0.0
-            grupo_obj.saldo_desde_mes = None
-            grupo_obj.saldo_desde_anio = None
-            grupo_obj.ultimo_saldo_aplicado = saldo_grupo
-        plata_disponible = disponible_total
-        for d in deudas:
-            if plata_disponible <= 0.01:
-                break
-            if d["restante"] <= 0.01:
-                continue  # casa con saldo a favor, no requiere pago
-            if plata_disponible >= d["restante"]:
-                aplicar_pago_en_cascada(d["hist"].casa, d["restante"], current_user.username, mes, anio)
-                plata_disponible -= d["restante"]
-            else:
-                aplicar_pago_en_cascada(d["hist"].casa, plata_disponible, current_user.username, mes, anio)
-                plata_disponible = 0
+    # El saldo del grupo solo se usa si se generó en un mes anterior; si no, se conserva
+    saldo_grupo = cobros.saldo_usable(grupo_obj, mes, anio)
+    plata_disponible = monto_ingresado + saldo_grupo
+    sobrante = max(0.0, plata_disponible - total_deuda_grupo)
+    txns_pago = []
+    for d in deudas:
+        if plata_disponible <= 0.01:
+            break
+        if d["restante"] <= 0.01:
+            continue  # casa con saldo a favor, no requiere pago
+        a_aplicar = min(plata_disponible, d["restante"])
+        aplicar_pago_en_cascada(d["hist"].casa, a_aplicar, current_user.username, mes, anio)
+        txns_pago.append(d["hist"].transaccion_id)
+        plata_disponible -= a_aplicar
+    cobros.mover_saldo(grupo_obj, mes, anio, saldo_grupo, sobrante, txns_pago)
 
     for h in historiales:
         _vincular_perdon(perdonados_por_hist.get(h.id), h.transaccion_id)
@@ -1498,9 +1432,14 @@ def registrar_pago_grupo(grupo_id):
 @dashboard_bp.route("/registrar-pago-especial/<int:id_historial>", methods=["POST"])
 @login_required
 @admin_required
+@cobros.en_fila
 def registrar_pago_especial(id_historial):
     registro = AbonoHistorico.query.get_or_404(id_historial)
-    monto_ingresado = float(request.json.get("monto", 0))
+    monto_ingresado = cobros.monto_valido(request.json.get("monto"))
+    if monto_ingresado is None:
+        return jsonify({"success": False, "message": "Ingresá un monto mayor a cero."}), 400
+    if _antes_del_alta(registro):
+        return _sin_alta(registro)
     monto_usd = request.json.get("monto_usd")
     cotizacion_usd = request.json.get("cotizacion_usd")
 
@@ -1560,7 +1499,7 @@ def planilla_impresion():
             if (c.fecha_creacion.year, c.fecha_creacion.month) > (anio, mes):
                 continue
         datos_v = c.obtener_gastos_mensuales(mes, anio, hist=historial_dict.get(c.id))
-        if not c.activo and float(datos_v.get("extras", 0)) <= 0:
+        if not c.activo and float(datos_v.get("extras", 0)) <= 0 and not (_se_fue_en(c, mes, anio) and datos_v["total"] > 0.01):
             continue
         casas.append(c)
 
@@ -1649,7 +1588,7 @@ def planilla_impresion():
             "estado": estado,
         }
 
-        if casa.grupo_id:
+        if casa.grupo_id and casa.activo:  # el pago del grupo no incluye a las que están de baja
             if casa.grupo_id not in reporte_grupos:
                 reporte_grupos[casa.grupo_id] = {
                     "nombre": casa.grupo.nombre,
@@ -1720,7 +1659,7 @@ def api_totales():
         _d = fact.desglose(casa, mes, anio, hist=historial)
         extras_v = _d['productos']
 
-        if not casa.activo and extras_v <= 0:
+        if not casa.activo and extras_v <= 0 and not (_se_fue_en(casa, mes, anio) and _d['total'] > 0.01):
             continue
 
         saldo_anterior_real = saldos_batch.get(casa.id, 0.0)

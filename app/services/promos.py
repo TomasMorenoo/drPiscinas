@@ -41,12 +41,38 @@ def resolver(cant, promo_id=None):
     return mejor, n_mejor, {}
 
 
+def _composicion(promo):
+    return {pp.product_id: float(pp.cantidad) for pp in promo.productos}
+
+
+def precio(visit):
+    if visit.promo_foto:
+        return float(visit.promo_foto['precio'])
+    return float(visit.promo.precio or 0) if visit.promo else 0.0
+
+
 def cobertura(visit):
     """{product_id: cantidad} que paga la promo de la visita (no se cobra aparte)."""
-    if visit.promo and visit.promo.productos:
-        n = visit.promo_cantidad or 1
-        return {pp.product_id: float(pp.cantidad) * n for pp in visit.promo.productos}
-    return {}
+    if not visit.promo:
+        return {}
+    n = visit.promo_cantidad or 1
+    comp = ({int(k): v for k, v in visit.promo_foto['productos'].items()} if visit.promo_foto
+            else _composicion(visit.promo))
+    return {pid: cant * n for pid, cant in comp.items()}
+
+
+def conservar_meses_cerrados(promo):
+    """Llamar antes de editar la promo: los meses ya facturados siguen con el precio y los productos de entonces."""
+    from app import db
+    from app.models.abono_historico import AbonoHistorico as A
+    from app.models.visit import Visit
+    foto = {'precio': float(promo.precio or 0), 'productos': {str(k): v for k, v in _composicion(promo).items()}}
+    facturada = db.session.query(A.id).filter(
+        A.casa_id == Visit.casa_id, A.mes == db.extract('month', Visit.fecha), A.anio == db.extract('year', Visit.fecha)
+    ).exists()
+    for v in Visit.query.filter(Visit.promo_id == promo.id, facturada):
+        if not v.promo_foto:
+            v.promo_foto = foto
 
 
 def nombre(visit):

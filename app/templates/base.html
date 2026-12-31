@@ -256,6 +256,7 @@
         @keyframes toast-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(16px); } }
         @keyframes toast-bar { from { width: 100%; } to { width: 0%; } }
     </style>
+    <script>window.escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));</script>
 </head>
 <body>
 
@@ -709,7 +710,7 @@ document.addEventListener('DOMContentLoaded', function() {
 document.addEventListener('submit', function(e) {
     if (e.defaultPrevented) return;
     const f = e.target;
-    if (!/\/casas\/\d+\/(pausar|reanudar|deshacer-pausa|corregir-hasta-pausa|eliminar-ultima-pausa)$/.test(f.getAttribute('action') || '')) return;
+    if (!/\/casas\/\d+\/(pausar|reanudar|deshacer-pausa|corregir-hasta-pausa|eliminar-pausa\/\d+)$/.test(f.getAttribute('action') || '')) return;
     if (f.dataset.enviado) { e.preventDefault(); return; }
     f.dataset.enviado = '1';
     f.querySelectorAll('[type=submit]').forEach(b => b.disabled = true);

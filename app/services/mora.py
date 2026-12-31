@@ -63,6 +63,17 @@ def vincular_txn(hs, txn):
         h.recargo_txn = txn
 
 
+def calcular(h, pct):
+    """Recargo que le corresponde al mes: sobre lo que falta pagar de ese mes, descontando lo que tenga a favor."""
+    from app.services import facturacion as fact
+    casa = h.casa
+    if casa.fecha_creacion and (h.anio, h.mes) < (casa.fecha_creacion.year, casa.fecha_creacion.month):
+        return 0.0
+    d = fact.desglose(casa, h.mes, h.anio, hist=h)
+    base = d['total'] - d['recargo'] - float(h.monto_pagado or 0) + min(0.0, fact.saldo_anterior(casa, h.mes, h.anio))
+    return round(base * float(pct or 0) / 100, 2) if base > 0.01 else 0.0
+
+
 def aplicar(ahora=None):
     """Aplica el recargo del mes anterior si ya pasó el día. Idempotente."""
     from app.models.configuracion import Configuracion
@@ -81,24 +92,21 @@ def aplicar(ahora=None):
     clave = f"{anio}-{mes:02d}"
     if Configuracion.get(CLAVE_ULTIMO) == clave:
         return 0
+    from app.services import cobros
+    cobros.tomar_turno()
+    if Configuracion.get(CLAVE_ULTIMO) == clave:
+        return 0
     if not CierreMes.query.filter_by(mes=mes, anio=anio).first():
         return 0
 
-    cfg_prop = fact.cfg_proporcional()
     n, total = 0, 0.0
     for h in AbonoHistorico.query.filter_by(mes=mes, anio=anio, pagado=False).all():
         if h.recargo:
             continue
-        casa = h.casa
-        d = fact.desglose(casa, mes, anio, hist=h, cfg=cfg_prop)
-        base = d['total'] - float(h.monto_pagado or 0)
-        sa = fact.saldo_anterior(casa, mes, anio, cfg_prop)
-        if sa < 0:
-            base += sa
-        base = round(base, 2)
-        if base <= 0.01:
+        recargo = calcular(h, cfg['pct'])
+        if recargo <= 0.01:
             continue
-        h.recargo = round(base * cfg['pct'] / 100, 2)
+        h.recargo = recargo
         h.recargo_pct = cfg['pct']
         h.recargo_fecha = ahora
         h.recargo_perdonado = False

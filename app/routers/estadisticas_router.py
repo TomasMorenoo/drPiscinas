@@ -7,7 +7,7 @@ from app.models.visit import Visit
 from app.models.country import Country
 from app.models.visit_product import VisitProduct
 from app.models.configuracion import Configuracion
-from app.services.promos import cobertura
+from app.services.promos import cobertura, precio as precio_promo
 from app import db
 from sqlalchemy import extract, func, distinct
 from sqlalchemy.orm import selectinload, joinedload
@@ -80,12 +80,13 @@ def index():
         meses_con_datos.add(mes)
 
     # Para los meses sin cierre oficial, estimar desde precio_base de clientes activos
+    from app.services.precios import en as precio_en
     casas_activas = Casa.query.filter_by(activo=True).all()
     for i in range(12):
         mes = i + 1
         if mes not in meses_con_datos:
             estimado = sum(
-                float(c.precio_base or 0)
+                precio_en(c, mes, anio_actual)
                 for c in casas_activas
                 if not c.fecha_creacion or
                    (c.fecha_creacion.year, c.fecha_creacion.month) <= (anio_actual, mes)
@@ -126,9 +127,9 @@ def index():
         total_v_dinero = 0.0
 
         if v_anio == anio_actual and v.promo and v.promo.precio:
-            total_v_dinero += float(v.promo.precio) * (v.promo_cantidad or 1)
+            total_v_dinero += precio_promo(v) * (v.promo_cantidad or 1)
         elif v_anio == anio_anterior and v_mes in (11, 12) and v.promo and v.promo.precio:
-            total_v_dinero += float(v.promo.precio) * (v.promo_cantidad or 1)
+            total_v_dinero += precio_promo(v) * (v.promo_cantidad or 1)
 
         _cub = cobertura(v)
         for vp in v.productos:

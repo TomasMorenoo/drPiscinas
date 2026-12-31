@@ -56,8 +56,23 @@
                             <label class="form-label fw-bold small text-uppercase text-muted">Abono Mensual <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white text-secondary">$</span>
-                                <input type="text" name="precio_base" id="inputPrecio" class="form-control fw-bold text-end" value="{{ '{:,.0f}'.format(casa.precio_base).replace(',', '.') }}" required oninput="formatearMoneda(this)">
+                                <input type="text" name="precio_base" id="inputPrecio" class="form-control fw-bold text-end" value="{{ '{:,.0f}'.format(casa.precio_base).replace(',', '.') }}" required oninput="formatearMoneda(this)" data-actual="{{ '{:.2f}'.format(casa.precio_base) }}">
                             </div>
+                        </div>
+                    </div>
+
+                    {% if programado %}
+                    <div class="alert alert-info py-2 small">Ya tiene un cambio programado: <strong>${{ programado.precio | pesos }}</strong> desde {{ programado.mes }}/{{ programado.anio }}. Para cambiar el precio, primero revertilo desde Aumentos.</div>
+                    {% endif %}
+                    <div class="alert alert-warning py-2 d-none" id="precioDesde">
+                        <div class="fw-bold mb-1">¿Desde cuándo va el precio nuevo?</div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="precio_desde" id="pdActual" value="actual">
+                            <label class="form-check-label" for="pdActual">Desde este mes ({{ meses_precio[0] }})</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="precio_desde" id="pdSiguiente" value="siguiente">
+                            <label class="form-check-label" for="pdSiguiente">Desde el mes que viene ({{ meses_precio[1] }})</label>
                         </div>
                     </div>
 
@@ -227,13 +242,26 @@
         input.value = newValue;
     }
 
+    (function () {
+        const precio = document.getElementById('inputPrecio');
+        const caja = document.getElementById('precioDesde');
+        const opciones = caja.querySelectorAll('input');
+        function revisar() {
+            const nuevo = parseFloat(precio.value.replace(/\./g, '').replace(',', '.'));
+            const cambia = Math.abs((nuevo || 0) - parseFloat(precio.dataset.actual)) > 0.01;
+            caja.classList.toggle('d-none', !cambia);
+            opciones.forEach(o => { o.required = cambia; if (!cambia) o.checked = false; });
+        }
+        precio.addEventListener('input', revisar);
+        revisar();
+    })();
+
     // 4. Limpieza para Python (Quitar puntos, cambiar coma por punto al enviar form)
     document.getElementById('formEditar').addEventListener('submit', function(e) {
         const input = document.getElementById('inputPrecio');
         if (input) {
             let valor = input.value;
             valor = valor.replace(/\./g, "");   // Borra puntos (miles)
-            valor = valor.replace(",", ".");     // Coma decimal → punto
             input.value = valor;
         }
     });

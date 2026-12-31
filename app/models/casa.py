@@ -35,6 +35,9 @@ class Casa(db.Model):
     grupo = db.relationship("GrupoCliente", backref=db.backref("casas", lazy=True))
     
     dia_visita = db.Column(db.String(20), nullable=True)
+    vueltas = db.Column(db.JSON, nullable=True)  # cada reactivación: [['2026-09-18', '1,4'], ...] con los días que tenía
+    bajas = db.Column(db.JSON, nullable=True)  # bajas ya terminadas en otro mes: [['2026-07-20', '2026-09-18'], ...] (se fue, volvió)
+    dia_visita_alta = db.Column(db.String(20), nullable=True)  # los días que tenía al arrancar: cambiarlos después no mueve el proporcional
     notas_empleado = db.Column(db.Text, nullable=True)
     empleado_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="SET NULL"), nullable=True)

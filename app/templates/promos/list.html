@@ -56,12 +56,14 @@
                                 <a href="{{ url_for('promo.editar_promo', id=promo.id) }}" class="btn btn-sm btn-outline-primary" title="Editar">
                                     <i class="bi bi-pencil"></i>
                                 </a>
-                                <a href="{{ url_for('promo.toggle_promo', id=promo.id) }}" 
-                                   class="btn btn-sm {{ 'btn-outline-danger' if promo.activo else 'btn-outline-success' }}"
-                                   onclick="return confirm('¿Seguro que querés cambiar el estado de esta promo?')"
-                                   title="{{ 'Desactivar' if promo.activo else 'Activar' }}">
-                                    <i class="bi {{ 'bi-slash-circle' if promo.activo else 'bi-check-circle' }}"></i>
-                                </a>
+                                <form action="{{ url_for('promo.toggle_promo', id=promo.id) }}" method="POST" style="display:inline;"
+                                      onsubmit="return confirm('¿Seguro que querés cambiar el estado de esta promo?')">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                    <button type="submit" class="btn btn-sm {{ 'btn-outline-danger' if promo.activo else 'btn-outline-success' }}"
+                                            title="{{ 'Desactivar' if promo.activo else 'Activar' }}">
+                                        <i class="bi {{ 'bi-slash-circle' if promo.activo else 'bi-check-circle' }}"></i>
+                                    </button>
+                                </form>
                             </div>
                         </td>
                     </tr>

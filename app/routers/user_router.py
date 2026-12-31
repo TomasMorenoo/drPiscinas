@@ -1,5 +1,5 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_required, current_user
+from flask import Blueprint, abort, render_template, request, redirect, url_for, flash
+from flask_login import login_required, login_user, current_user
 from werkzeug.security import generate_password_hash
 from app.decorators import admin_required
 from app import db
@@ -21,6 +21,14 @@ def listar_usuarios():
     return render_template("users/list.html", usuarios=usuarios, casas=casas, equipos=svc_equipos.activos())
 
 
+def _usuario(id):
+    """A root solo lo toca root."""
+    u = User.activos().filter_by(id=id).first_or_404()
+    if u.username == 'root' and current_user.username != 'root':
+        abort(404)
+    return u
+
+
 def _nombre_ok(nombre, usuario=None):
     """Nombre visible limpio, o None si quedó vacío. No puede confundirse con otro usuario."""
     nombre = ' '.join((nombre or '').split())[:64] or None
@@ -33,7 +41,7 @@ def _nombre_ok(nombre, usuario=None):
 @login_required
 @admin_required
 def cambiar_nombre(id):
-    usuario = User.activos().filter_by(id=id).first_or_404()
+    usuario = _usuario(id)
     antes = usuario.visible
     try:
         usuario.nombre = _nombre_ok(request.form.get("nombre"), usuario)
@@ -89,7 +97,7 @@ def quitar_equipo(id):
 @login_required
 @admin_required
 def cambiar_equipo(id):
-    usuario = User.activos().filter_by(id=id).first_or_404()
+    usuario = _usuario(id)
     equipo = _equipo_elegido()
     n, cancelada = svc_equipos.mover(usuario, equipo)
     nombre = equipo.nombre if equipo else "Sin equipo"
@@ -138,16 +146,31 @@ def crear_usuario():
         
     return render_template("users/create.html", equipos=svc_equipos.activos())
 
+def _cambiar_clave(usuario, clave):
+    """Cierra sus sesiones abiertas. Si es la propia, sigue adentro en este dispositivo."""
+    usuario.set_password(clave)
+    registrar_auditoria(current_user.username, 'CAMBIAR_CLAVE', usuario.visible)
+    if usuario.id == current_user.id:
+        login_user(usuario)
+
+
 @user_bp.route("/edit/<int:id>", methods=["GET", "POST"])
 @login_required
 @admin_required
 def editar_usuario(id):
-    usuario = User.activos().filter_by(id=id).first_or_404()
+    usuario = _usuario(id)
     
     if request.method == "POST":
-        username = request.form.get("username").strip()
-        rol = request.form.get("rol").strip()
-        new_password = request.form.get("new_password").strip()
+        username = (request.form.get("username") or "").strip()
+        rol = (request.form.get("rol") or usuario.rol).strip()
+        new_password = (request.form.get("new_password") or "").strip()
+
+        if rol != usuario.rol and (rol not in svc_usuarios.ROLES or usuario.username == 'root'
+                                   or ('cm' in (rol, usuario.rol) and current_user.username != 'root')):
+            flash("Elegí un rol válido.", "error")
+            return redirect(url_for("users.editar_usuario", id=id))
+        if usuario.username == 'root':
+            username = 'root'
         
         if not username:
             flash("El nombre de usuario no puede estar vacío.", "error")
@@ -161,7 +184,7 @@ def editar_usuario(id):
         usuario.rol = rol
         
         if new_password:
-            usuario.set_password(new_password)
+            _cambiar_clave(usuario, new_password)
             
         db.session.commit()
         flash("Usuario actualizado con éxito.", "success")
@@ -173,8 +196,11 @@ def editar_usuario(id):
 @login_required
 @admin_required
 def eliminar_usuario(id):
-    usuario = User.activos().filter_by(id=id).first_or_404()
+    usuario = _usuario(id)
     
+    if usuario.username == 'root':
+        flash("El usuario root no se elimina.", "error")
+        return redirect(url_for("users.listar_usuarios"))
     if usuario.id == current_user.id:
         flash("No podés eliminar tu propio usuario mientras estás logueado.", "error")
         return redirect(url_for("users.listar_usuarios"))
@@ -194,13 +220,13 @@ def eliminar_usuario(id):
 @login_required
 @admin_required
 def reset_password(id):
-    usuario = User.activos().filter_by(id=id).first_or_404()
+    usuario = _usuario(id)
     nueva_password = request.form.get("nueva_password", "").strip()
     
     if not nueva_password:
         flash("La contraseña no puede estar vacía.", "error")
     else:
-        usuario.set_password(nueva_password)
+        _cambiar_clave(usuario, nueva_password)
         db.session.commit()
         flash(f"Contraseña actualizada con éxito para {usuario.username}.", "success")
         
@@ -210,7 +236,7 @@ def reset_password(id):
 @login_required
 @admin_required
 def toggle_admin(id):
-    usuario = User.activos().filter_by(id=id).first_or_404()
+    usuario = _usuario(id)
     
     # Protección de seguridad
     if usuario.id == current_user.id:
