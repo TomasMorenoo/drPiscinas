@@ -14,6 +14,15 @@ from app.models.visit_media import VisitMedia
 ROTULOS = {'antes': 'Antes', 'despues': 'Después', 'motor': 'Motor'}
 
 
+def numeros(medias):
+    """{id: ' 2'} para distinguir las fotos del mismo momento de una visita; las que son únicas no llevan número."""
+    grupos = {}
+    for m in sorted(medias, key=lambda m: m.id):
+        if m.momento:
+            grupos.setdefault((m.visit_id, m.momento), []).append(m.id)
+    return {i: f" {n}" for ids in grupos.values() if len(ids) > 1 for n, i in enumerate(ids, 1)}
+
+
 def dias():
     """[(fecha, cantidad)] del más nuevo al más viejo."""
     return db.session.query(Visit.fecha, db.func.count(VisitMedia.id)).join(VisitMedia, VisitMedia.visit_id == Visit.id)\
@@ -47,13 +56,15 @@ def lista(fecha=None, casa_id=None):
     if casa_id:
         q = q.filter(Visit.casa_id == casa_id)
     veces, out = Counter(), []
-    for m in q.order_by(VisitMedia.id):
+    medias = q.order_by(VisitMedia.id).all()
+    numero = numeros(medias)
+    for m in medias:
         casa = m.visit.casa.nombre_formateado()
         rotulo = ROTULOS.get(m.momento) or ('Video' if m.tipo == 'video' else 'Foto')
         base = f"{_limpio(casa)} {m.visit.fecha.strftime('%d-%m-%Y')} {rotulo.lower()}"
         veces[base] += 1
         n = f" {veces[base]}" if veces[base] > 1 else ''
-        out.append({'casa_id': m.visit.casa_id, 'casa': casa, 'fecha': m.visit.fecha, 'rotulo': rotulo, 'momento': m.momento, 'video': m.tipo == 'video',
+        out.append({'casa_id': m.visit.casa_id, 'casa': casa, 'fecha': m.visit.fecha, 'rotulo': rotulo + numero.get(m.id, ''), 'momento': m.momento, 'video': m.tipo == 'video',
                     'ruta': f"uploads/visits/{m.visit_id}/{m.filename}",
                     'archivo': f"{base}{n}.{m.filename.rsplit('.', 1)[-1].lower()}"})
     return out

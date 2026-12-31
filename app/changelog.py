@@ -5,6 +5,15 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.36.0",
+        "fecha": "31/12/2026",
+        "items": [
+            {"texto": "En el recorrido podés sacar hasta 5 fotos de antes. Al terminar te pide la misma cantidad de después y te muestra cada una para repetirla desde el mismo lugar."},
+            {"texto": "Los días que no se trabaja, el recorrido queda bloqueado."},
+            {"texto": "Si al final se trabaja, tocá Se trabaja en Equipo, Semana, y el recorrido se desbloquea.", "admin": True},
+        ],
+    },
+    {
         "version": "V2.35.0",
         "fecha": "31/12/2026",
         "items": [

@@ -17,7 +17,8 @@ from app.utils import registrar_auditoria
 TZ_AR = timezone(timedelta(hours=-3))
 DIAS_FOTOS = 30
 DIAS_ATRASO = 7
-MOMENTOS = ('antes', 'despues', 'motor', 'motor2', 'motor3', 'motor4', 'motor5')
+MAX_FOTOS = 5
+MOMENTOS = tuple(f"{m}{n if n > 1 else ''}" for m in ('antes', 'despues', 'motor') for n in range(1, MAX_FOTOS + 1))
 PRINCIPALES = ('pastilla de cloro', 'pastillas de cloro', 'cloro', 'clarificador', 'granulado', 'boya')
 
 
@@ -128,7 +129,7 @@ def _ruta(visit_id, filename=''):
 
 
 def guardar(d, fotos, user):
-    """fotos: {momento de MOMENTOS: bytes}. Devuelve (parada, nueva). El motor puede faltar.
+    """fotos: {momento de MOMENTOS: bytes}. Devuelve (parada, nueva). El motor puede faltar. Cada foto de antes lleva la suya de después.
     Con sin_fotos el empleado se olvidó de sacarlas: entran las que haya y no se mide el tiempo."""
     uid = str(_uuid.UUID(str(d['uuid'])))
     previa = Parada.query.filter_by(uuid=uid).first()
@@ -161,7 +162,7 @@ def guardar(d, fotos, user):
                                 f"{casa.nombre_formateado()} — {fecha.strftime('%d/%m/%Y')}: {p.motivo}")
         elif d['estado'] == 'hecha':
             p.sin_fotos, p.motor_propio = bool(d.get('sin_fotos')), bool(d.get('motor_propio'))
-            pedidas = set() if p.sin_fotos else {'antes', 'despues'}
+            pedidas = set() if p.sin_fotos else {'antes', 'despues', *(m.replace('antes', 'despues') for m in fotos if m.startswith('antes'))}
             if any(not (fotos.get(m) or b'').startswith(b'\xff\xd8') for m in {*pedidas, *fotos}):
                 raise ErrorRecorrido("Faltan las fotos de la visita.")
             if not p.fin or not (p.inicio or p.sin_fotos):
@@ -182,7 +183,7 @@ def guardar(d, fotos, user):
                 with open(escritos[-1], 'wb') as f:
                     f.write(fotos[momento])
                 db.session.add(VisitMedia(visit_id=visit.id, filename=nombre, tipo='foto',
-                                          subido_por=user.username, momento=momento.rstrip('2345')))
+                                          subido_por=user.username, momento=momento.rstrip('0123456789')))
         else:
             raise ErrorRecorrido("Estado inválido.")
         semana.terminar(casa.id, user.id)

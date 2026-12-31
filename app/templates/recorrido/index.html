@@ -218,7 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function verDia() {
         const d = proximos().find(x => x.fecha === diaSel);
         if (!d || datos.fecha !== hoyLocal()) { paso = 'lista'; verLista(); return; }
-        const libres = d.casas.filter(c => !c.hecha), otras = deOtros(d), puede = !cerrado() && !datos.falta && libres.length + otras.length > 0;
+        const libres = d.casas.filter(c => !c.hecha), otras = deOtros(d), puede = !cerrado() && !datos.falta && !datos.no_se_trabaja && libres.length + otras.length > 0;
         const todas = libres.length && libres.every(c => elegidas.has(c.id));
         elegidas = new Set(puede ? [...libres, ...otras].filter(c => elegidas.has(c.id)).map(c => c.id) : []);
         cab('Tus próximos días', `${d.nombre} ${d.corta}`, d.casas.length ? plural(d.casas.length, 'casa') : d.no_se_trabaja ? `No se trabaja: ${d.no_se_trabaja}` : 'No tenés casas ese día');
@@ -267,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `<div id="recLista">${casas.map(fila).join('')}</div>` +
             (datos.falta || cerro ? '' : `<div class="opciones mt-3">
                 ${nOtros ? '<button type="button" class="btn btn-outline-dark" data-a="otros">Ayudar</button>' : ''}
-                ${proximos().some(porAdelantar) ? '<button type="button" class="btn btn-outline-dark" data-a="verAdelantar">Adelantar</button>' : ''}
+                ${!datos.no_se_trabaja && proximos().some(porAdelantar) ? '<button type="button" class="btn btn-outline-dark" data-a="verAdelantar">Adelantar</button>' : ''}
                 ${faltan.length ? '<button type="button" class="btn btn-outline-danger" data-a="falta">Hoy no voy</button>' : ''}</div>`);
         if (mueve) arrastrable(datos.fecha);
     }
@@ -314,24 +314,40 @@ document.addEventListener('DOMContentLoaded', () => {
         despues: ['Foto de la pileta', 'Final 1 de 2: cómo quedó la pileta'],
         motor: ['Foto del motor', 'Final 2 de 2: cómo quedó el motor']
     };
-    const fotoQueFalta = () => Object.keys(FOTOS).find(m => !act.fotos[m]);
-    const MAX_MOTOR = 5;
-    const fotosMotor = () => Object.keys(act.fotos).filter(m => m.startsWith('motor')).length;
-    let masMotor = false;
+    const MAX_FOTOS = 5;
+    const momento = clave => clave.replace(/\d+$/, '');
+    const cuantas = m => Object.keys(act.fotos).filter(c => momento(c) === m).length;
+    const clave = (m, n) => n > 1 ? m + n : m;
+    // Cada foto de antes pide la suya de después
+    function fotoQueFalta() {
+        if (!act.fotos.antes) return 'antes';
+        for (let n = 1; n <= cuantas('antes'); n++) if (!act.fotos[clave('despues', n)]) return clave('despues', n);
+        return act.fotos.motor ? undefined : 'motor';
+    }
+    let otraDe = null, urlAntes = null;
+    const NOMBRE_OTRA = { antes: 'de antes', motor: 'del motor' };
+
+    function comoAntes(n) {
+        urlAntes = URL.createObjectURL(new Blob([act.fotos[clave('antes', n)]], { type: 'image/jpeg' }));
+        return `<div class="d-flex align-items-center gap-3 mb-3"><img src="${urlAntes}" alt="Foto ${n} de antes" class="rounded" style="width:104px;height:78px;object-fit:cover;flex-shrink:0;"><span class="fw-semibold">Sacala desde el mismo lugar que esta de antes.</span></div>`;
+    }
 
     async function verCamara() {
-        const falta = fotoQueFalta(), inicial = falta === 'antes', motor = masMotor || falta === 'motor';
-        cab(act.nombre, ...(masMotor ? ['Otra foto del motor', `Foto ${fotosMotor() + 1} del motor`] : FOTOS[falta]));
+        const falta = fotoQueFalta(), m = otraDe || momento(falta), inicial = m === 'antes', motor = m === 'motor';
+        const total = cuantas('antes'), n = cuantas(m) + 1, varias = m === 'despues' && total > 1;
+        cab(act.nombre, ...(otraDe ? [`Otra foto ${NOMBRE_OTRA[m]}`, `Foto ${n} ${NOMBRE_OTRA[m]}`] : varias ? [`Foto de después ${n} de ${total}`, 'Cómo quedó la pileta'] : FOTOS[m]));
+        const guiaAntes = varias ? comoAntes(n) : '';
         if (captura) {
-            cuerpo.innerHTML = `<div class="cam mb-3"><img src="${captura.url}" alt="Foto recién sacada"></div>
+            cuerpo.innerHTML = guiaAntes + `<div class="cam mb-3"><img src="${captura.url}" alt="Foto recién sacada"></div>
                 <button type="button" class="btn btn-dark grande mb-2" data-a="usar">${motor ? 'Usar y continuar' : 'Usar esta foto'}</button>
-                ${motor && fotosMotor() + 1 < MAX_MOTOR ? '<button type="button" class="btn btn-outline-dark grande mb-2" data-a="otraMotor"><i class="bi bi-plus-lg me-1"></i>Usar y sacar otra del motor</button>' : ''}
+                ${NOMBRE_OTRA[m] && n < MAX_FOTOS ? `<button type="button" class="btn btn-outline-dark grande mb-2" data-a="otra"><i class="bi bi-plus-lg me-1"></i>Usar y sacar otra ${NOMBRE_OTRA[m]}</button>` : ''}
+                ${inicial && n < MAX_FOTOS ? '<p class="text-muted small text-center mb-2">Al terminar vas a sacar la misma cantidad de fotos de después.</p>' : ''}
                 <button type="button" class="btn btn-link w-100" data-a="repetir">Repetir esta foto</button>`;
             return;
         }
-        cuerpo.innerHTML = `<div class="cam mb-3" id="cam"><span>Abriendo cámara...</span></div>
+        cuerpo.innerHTML = guiaAntes + `<div class="cam mb-3" id="cam"><span>Abriendo cámara...</span></div>
             <button type="button" class="btn btn-dark grande mb-2" data-a="sacar" id="btnSacar" disabled><i class="bi bi-camera-fill me-2"></i>Sacar foto</button>
-            ${masMotor ? '<button type="button" class="btn btn-outline-dark grande" data-a="listoMotor">No saco más, continuar</button>' : `
+            ${otraDe ? '<button type="button" class="btn btn-outline-dark grande" data-a="listo">No saco más, continuar</button>' : `
             ${motor ? '<button type="button" class="btn btn-outline-dark grande mb-2" data-a="motorPropio">Se usó motor propio</button>' : ''}
             <button type="button" class="btn btn-outline-dark grande mb-2" data-a="olvide">Me olvidé de sacar las fotos</button>
             <button type="button" class="btn btn-link w-100" data-a="${inicial ? 'cancelar' : 'seguir'}">${inicial ? 'Cancelar' : 'Volver a la visita'}</button>`}`;
@@ -357,10 +373,21 @@ document.addEventListener('DOMContentLoaded', () => {
         stream = null;
     }
 
-    function guardarMotor() {
-        const n = fotosMotor();
-        act.fotos[n ? `motor${n + 1}` : 'motor'] = captura.bytes;
-        act.fin = captura.hora;
+    // Guarda la captura y devuelve de qué momento es
+    function guardarFoto() {
+        const m = otraDe || momento(fotoQueFalta()), { hora, bytes, url } = captura;
+        captura = null;
+        URL.revokeObjectURL(url);
+        act.fotos[clave(m, cuantas(m) + 1)] = bytes;
+        if (m === 'antes' && !act.inicio) act.inicio = hora;
+        if (m === 'motor') act.fin = hora;
+        return m;
+    }
+
+    function trasFotos(m) {
+        otraDe = null;
+        ir(m === 'antes' ? 'visita' : m === 'despues' ? 'camara' : 'cierre');
+        if (m === 'antes') avisarCurso();
     }
 
     async function sacar() {
@@ -500,6 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (arrastrando) return;
         clearInterval(reloj);
         apagar();
+        if (urlAntes) { URL.revokeObjectURL(urlAntes); urlAntes = null; }
         if (['otros', 'falta', 'casa', 'motivo'].includes(paso) && cerrado()) { paso = 'lista'; casa = null; }
         ({ lista: verLista, dia: verDia, otros: verOtros, falta: verFalta, casa: verCasa, motivo: verMotivo, camara: verCamara, visita: verVisita, cierre: verCierre, confundi: verConfundi })[paso]();
         avisoCola();
@@ -629,19 +657,15 @@ document.addEventListener('DOMContentLoaded', () => {
             acciones.lista();
         },
         empezar: () => {
+            otraDe = null;
             act = { uuid: nuevoId(), casa_id: casa.id, nombre: casa.nombre, notas: casa.notas, guia: casa.guia, fecha: datos.fecha,
                     llegada: Date.now(), inicio: null, fin: null, fotos: {}, observaciones: '', usa: casa.sin_producto ? false : null, cant: {}, quedo: null };
             ir('camara');
         },
         sacar,
         repetir: () => ir('camara'),
-        otraMotor: async () => {
-            guardarMotor();
-            masMotor = true;
-            await recordar();
-            ir('camara');
-        },
-        listoMotor: () => { masMotor = false; ir('cierre'); },
+        otra: async () => { if (!captura) return; otraDe = guardarFoto(); await recordar(); ir('camara'); },
+        listo: () => trasFotos(otraDe),
         motorPropio: async () => { act.motorPropio = true; act.fin = Date.now(); await recordar(); ir('cierre'); },
         olvide: async () => {
             if (!confirm('La visita se guarda sin las fotos que faltan y queda anotado que te las olvidaste. ¿Seguimos?')) return;
@@ -651,15 +675,9 @@ document.addEventListener('DOMContentLoaded', () => {
             ir('cierre');
         },
         volverFotos: async () => { act.sinFotos = act.motorPropio = false; act.fin = null; await recordar(); ir('camara'); },
-        usar: async () => {
-            const m = masMotor ? 'motor' : fotoQueFalta();
-            if (m !== 'motor') act.fotos[m] = captura.bytes;
-            if (m === 'antes') { act.inicio = captura.hora; await recordar(); ir('visita'); avisarCurso(); }
-            else if (m === 'despues') { await recordar(); ir('camara'); }
-            else { guardarMotor(); masMotor = false; await recordar(); ir('cierre'); }
-        },
+        usar: async () => { if (!captura) return; const m = guardarFoto(); await recordar(); trasFotos(m); },
         finalizar: () => ir('camara'),
-        seguir: async () => { delete act.fotos.despues; act.fin = null; await recordar(); ir('visita'); },
+        seguir: async () => { Object.keys(act.fotos).filter(c => momento(c) === 'despues').forEach(c => { delete act.fotos[c]; }); act.fin = null; await recordar(); ir('visita'); },
         confundi: () => { volverA = paso; ir('confundi'); actualizar(); },
         noConfundi: () => ir(volverA),
         esEsta: async b => {

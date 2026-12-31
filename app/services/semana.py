@@ -325,6 +325,9 @@ def adelantar(casa_ids, de_fecha, user):
     _persona(user.id)
     if not hoy < de_fecha <= hoy + timedelta(days=DIAS_ADELANTO):
         raise ErrorSemana(f"Solo podés adelantar casas de los próximos {DIAS_ADELANTO} días.")
+    from app.services import dias_libres
+    if dias_libres.motivo(hoy):
+        raise ErrorSemana("Hoy no se trabaja. Si van a trabajar igual, el administrador lo cambia en Semana.")
     ids = set(casa_ids)
     if not ids:
         raise ErrorSemana("Elegí al menos una casa.")

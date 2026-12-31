@@ -160,8 +160,9 @@
                             {% else %}Terminaste las casas de hoy.{% endif %}
                         </p>
                         <div class="d-flex flex-wrap align-items-center gap-2">
-                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm">
-                            <i class="bi bi-play-fill me-1"></i> <span>{{ 'Ver recorrido' if hoy.falta or hoy.cerrado or not hoy.faltan else 'Continuar recorrido' if hoy.faltan < hoy.total else 'Empezar recorrido' }}</span>
+                        {% set sin_trabajo = hoy.no_se_trabaja and not hoy.total %}
+                        <a href="{{ url_for('recorrido.index') }}" id="recIr" class="btn btn-light fw-bold px-4 py-2 rounded-1 text-uppercase shadow-sm{{ ' disabled' if sin_trabajo }}" {% if sin_trabajo %}aria-disabled="true" tabindex="-1"{% endif %}>
+                            <i class="bi bi-{{ 'lock' if sin_trabajo else 'play' }}-fill me-1"></i> <span>{{ 'Hoy no se trabaja' if sin_trabajo else 'Ver recorrido' if hoy.falta or hoy.cerrado or not hoy.faltan else 'Continuar recorrido' if hoy.faltan < hoy.total else 'Empezar recorrido' }}</span>
                         </a>
                         </div>
                     </div>
@@ -446,7 +447,14 @@
         const b = document.querySelector('#recIr span');
         if (!b || !window.RecorridoCola || !window.indexedDB) return;
         const a = await RecorridoCola.actual().catch(() => null);
-        if (a && a.fotos && (a.fotos.antes || a.sinFotos)) b.textContent = 'Continuar recorrido';
+        if (a && a.fotos && (a.fotos.antes || a.sinFotos)) {
+            b.textContent = 'Continuar recorrido';
+            // Una visita empezada se puede terminar aunque sea un día sin trabajo
+            const ir = b.parentElement;
+            ir.classList.remove('disabled');
+            ir.removeAttribute('aria-disabled');
+            ir.removeAttribute('tabindex');
+        }
     };
     document.addEventListener('DOMContentLoaded', continuarRecorrido);
     window.addEventListener('pageshow', ev => { if (ev.persisted) continuarRecorrido(); });

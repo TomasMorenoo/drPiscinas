@@ -458,7 +458,8 @@ def editar_visit(id):
 @login_required
 def detalle_visit(id):
     visit = Visit.query.get_or_404(id)
-    return render_template("visits/detalle.html", visit=visit, motivos_foto=MOTIVOS_FOTO)
+    from app.services.fotos import numeros
+    return render_template("visits/detalle.html", visit=visit, motivos_foto=MOTIVOS_FOTO, numero_foto=numeros(visit.media))
 
 
 ALLOWED_FOTO = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic'}
