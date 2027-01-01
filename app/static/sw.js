@@ -63,6 +63,23 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Guarda pantallas para usarlas sin señal, de a una y cediendo el paso a lo que el usuario abre
+let navegando = 0;
+let precarga = null;
+const esperar = ms => new Promise(ok => setTimeout(ok, ms));
+
+async function precargar(urls) {
+  const c = await caches.open(CACHE_PAGES);
+  for (const url of urls) {
+    for (let i = 0; navegando > 0 && i < 50; i++) await esperar(200);
+    try {
+      const r = await fetch(url, { credentials: 'include' });
+      if (r.ok) await c.put(url, r);
+    } catch (_) {}
+    await esperar(300);
+  }
+}
+
 // ── Fetch ─────────────────────────────────────────────────────────────────────
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
@@ -120,8 +137,10 @@ self.addEventListener('fetch', e => {
 
   // Páginas HTML → network-first, guardar en cache, fallback inteligente a cache
   if (e.request.mode === 'navigate' || e.request.headers.get('Accept')?.includes('text/html')) {
+    const abre = e.request.mode === 'navigate';
+    if (abre) navegando++;
     e.respondWith(
-      fetch(e.request, { credentials: 'include' }).then(r => {
+      fetch(e.request, { credentials: 'include' }).finally(() => { if (abre) navegando--; }).then(r => {
         if (r.ok) {
           const clone = r.clone();
           caches.open(CACHE_PAGES).then(c => c.put(e.request, clone));
@@ -176,13 +195,8 @@ self.addEventListener('message', e => {
   }
 
   if (e.data.type === 'CACHE_ALL') {
-    caches.open(CACHE_PAGES).then(c => {
-      e.data.urls.forEach(url => {
-        fetch(url, { credentials: 'include' })
-          .then(r => { if (r.ok) c.put(url, r); })
-          .catch(() => {});
-      });
-    });
+    precarga = precarga || precargar(e.data.urls).finally(() => { precarga = null; });
+    e.waitUntil(precarga);
   }
 });
 

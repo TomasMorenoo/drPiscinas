@@ -66,11 +66,12 @@ class Visit(db.Model):
                 out.append((vp, round(cant - usado, 2)))
         return out
 
-    def calcular_total(self):
+    def calcular_total(self, mes_cerrado=None):
         from app.models.abono_historico import AbonoHistorico
         
         total = 0.0
-        mes_cerrado = AbonoHistorico.query.filter_by(mes=self.fecha.month, anio=self.fecha.year).first() is not None
+        if mes_cerrado is None:
+            mes_cerrado = AbonoHistorico.query.filter_by(mes=self.fecha.month, anio=self.fecha.year).first() is not None
 
         from app.services.promos import cobertura, precio as precio_promo
         if self.promo:

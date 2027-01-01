@@ -554,11 +554,19 @@ document.addEventListener('DOMContentLoaded', function() {
                     registration.update().catch(() => {});
                     const sw = registration.active || registration.installing || registration.waiting;
                     if (sw) {
+                        const _quien = {{ (current_user.id if current_user.is_authenticated else 0) | tojson }};
                         const _doCache = function() {
-                            sw.postMessage({ type: 'CACHE_ALL', urls: [
-                                '/', '/visits/', '/visits', '/visits/create',
-                                '/casas/', '/dashboard/', '/estadisticas/', '/stock/', '/recorrido/'
-                            ]});
+                            if (!_quien) return;
+                            let previa = {};
+                            try { previa = JSON.parse(localStorage.getItem('drp_precarga')) || {}; } catch (_) {}
+                            if (previa.quien === _quien && Math.abs(Date.now() - previa.hora) < 15 * 60000) return;
+                            setTimeout(() => {
+                                try { localStorage.setItem('drp_precarga', JSON.stringify({ quien: _quien, hora: Date.now() })); } catch (_) {}
+                                sw.postMessage({ type: 'CACHE_ALL', urls: [
+                                    '/', '/visits/', '/visits/create',
+                                    '/casas/', '/dashboard/', '/estadisticas/', '/stock/', '/recorrido/'
+                                ]});
+                            }, 3000);
                         };
                         if (sw.state === 'activated') {
                             _doCache();

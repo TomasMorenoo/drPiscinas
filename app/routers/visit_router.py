@@ -94,7 +94,8 @@ def listar_visits():
 
     # --- 1. OCULTAMOS LOS EXTRAS DE LA LISTA PRINCIPAL ---
     visits = Visit.query.options(
-        joinedload(Visit.usuario), joinedload(Visit.promo), joinedload(Visit.casa),
+        joinedload(Visit.usuario), joinedload(Visit.promo),
+        joinedload(Visit.casa).options(joinedload(Casa.country), joinedload(Casa.barrio)),
         selectinload(Visit.parada), selectinload(Visit.servicios), selectinload(Visit.productos).joinedload(VisitProduct.product)
     ).filter(
         extract('month', Visit.fecha) == mes_sel,
@@ -102,7 +103,8 @@ def listar_visits():
         db.or_(Visit.observaciones != '[EXTRA_MANUAL]', Visit.observaciones.is_(None))
     ).order_by(Visit.id.desc()).all()
 
-    total_mes = sum(v.calcular_total() for v in visits)
+    con_abonos = AbonoHistorico.query.filter_by(mes=mes_sel, anio=anio_sel).first() is not None
+    total_mes = sum(v.calcular_total(con_abonos) for v in visits)
     total_visitas = len(visits)
 
     from collections import defaultdict, Counter

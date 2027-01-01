@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.36.1",
+        "fecha": "31/12/2026",
+        "items": [
+            {"texto": "Pasar de una pantalla a otra es mucho más rápido."},
+        ],
+    },
+    {
         "version": "V2.36.0",
         "fecha": "31/12/2026",
         "items": [
