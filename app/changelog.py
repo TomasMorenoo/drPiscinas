@@ -5,6 +5,13 @@ import re
 
 CHANGELOG = [
     {
+        "version": "V2.36.2",
+        "fecha": "31/12/2026",
+        "items": [
+            {"texto": "En Visitas por Día también ves en cuántas casas se dejaron productos."},
+        ],
+    },
+    {
         "version": "V2.36.1",
         "fecha": "31/12/2026",
         "items": [

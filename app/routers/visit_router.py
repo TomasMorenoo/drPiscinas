@@ -109,9 +109,12 @@ def listar_visits():
 
     from collections import defaultdict, Counter
     _vpd = defaultdict(int)
+    _con_productos = defaultdict(set)
     for v in visits:
         _vpd[v.fecha.day] += 1
-    visitas_por_dia = sorted(_vpd.items())
+        if v.productos or v.promo:
+            _con_productos[v.fecha.day].add(v.casa_id)
+    visitas_por_dia = [(dia, n, len(_con_productos[dia])) for dia, n in sorted(_vpd.items())]
     max_vpd = max(_vpd.values()) if _vpd else 1
 
     conteos_casa_dia = Counter((v.casa_id, v.fecha) for v in visits)

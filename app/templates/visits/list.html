@@ -350,14 +350,14 @@
         document.addEventListener('click', ev => { if (!ev.target.closest('.v-pop')) cerrarInfo(); });
 
         {% if visitas_por_dia %}
-        const vpd = [{% for dia, cnt in visitas_por_dia %}{ dia: {{ dia }}, cnt: {{ cnt }} }{% if not loop.last %},{% endif %}{% endfor %}];
+        const vpd = [{% for dia, cnt, con in visitas_por_dia %}{ dia: {{ dia }}, cnt: {{ cnt }}, con: {{ con }} }{% if not loop.last %},{% endif %}{% endfor %}];
         let idx = vpd.length - 1;
 
         function renderDia() {
-            const { dia, cnt } = vpd[idx];
+            const { dia, cnt, con } = vpd[idx];
             const meses = {{ MESES_LARGO | tojson }};
             const fechaTxt = dia.toString().padStart(2,'0') + ' de ' + meses[{{ mes_sel }} - 1];
-            const cntTxt = cnt + (cnt === 1 ? ' visita' : ' visitas');
+            const cntTxt = cnt + (cnt === 1 ? ' visita' : ' visitas') + ' | ' + con + ' con productos';
             ['', '-lg'].forEach(function(sfx) {
                 var f = document.getElementById('vpd-fecha' + sfx);
                 var c = document.getElementById('vpd-cnt' + sfx);
